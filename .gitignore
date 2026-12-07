@@ -1,0 +1,18 @@
+# Godot 4+ auto-generated cache & mono/export artifacts
+.godot/
+.mono/
+data_*/
+mono_crash.*.json
+export_presets.cfg
+
+# Intermediate sprite-forge raw staging & local agent metadata
+assets/sprites/_forge_staging/
+.agents/
+
+# Temporary / OS files
+*.tmp
+*.bak
+*.log
+_tmp_*
+.DS_Store
+Thumbs.db

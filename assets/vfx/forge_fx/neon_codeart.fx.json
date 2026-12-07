@@ -1,0 +1,114 @@
+{
+  "schema": "codeart2d.fx.v1",
+  "canvas": [96, 96],
+  "origin": [48, 52],
+  "palette": {
+    "white": "#ffffff",
+    "pink_hi": "#ff9ad8",
+    "pink": "#ff2a85",
+    "magenta": "#9e125c",
+    "cyan_hi": "#c8ffff",
+    "cyan": "#00e5ff",
+    "blue": "#1258a8",
+    "gold": "#ffe055",
+    "ink": "#12081c"
+  },
+  "effects": [
+    {
+      "id": "dash_burst",
+      "durationMs": 300,
+      "impactMs": 50,
+      "frameMs": 50,
+      "seed": 21,
+      "outline": "ink",
+      "ramps": {
+        "jet": ["white", "cyan_hi", "cyan", "blue"],
+        "trail": ["pink_hi", "pink", "magenta"]
+      },
+      "primitives": [
+        {
+          "type": "ring",
+          "ramp": "jet",
+          "origin": [36, 52],
+          "atMs": 0,
+          "lifeMs": 250,
+          "radius": [5, 28],
+          "width": [6, 1],
+          "squash": 1.4
+        },
+        {
+          "type": "flash",
+          "ramp": "jet",
+          "origin": [38, 52],
+          "atMs": "impact",
+          "lifeMs": 120,
+          "radius": 9,
+          "rays": 4,
+          "rayLength": 24,
+          "rotation": 0
+        },
+        {
+          "type": "sparks",
+          "ramp": "trail",
+          "origin": [36, 52],
+          "atMs": "impact",
+          "count": 12,
+          "angle": 180,
+          "spread": 75,
+          "speed": 135,
+          "lifeMs": 240,
+          "length": 9,
+          "width": 2
+        }
+      ]
+    },
+    {
+      "id": "forge_slash_arc",
+      "durationMs": 350,
+      "impactMs": 100,
+      "frameMs": 50,
+      "seed": 42,
+      "outline": "ink",
+      "ramps": {
+        "plasma": ["white", "pink_hi", "pink", "magenta"],
+        "volt": ["white", "cyan_hi", "cyan", "blue"]
+      },
+      "primitives": [
+        {
+          "type": "slash",
+          "ramp": "plasma",
+          "center": [40, 48],
+          "radius": 34,
+          "from": -135,
+          "to": 45,
+          "width": 12,
+          "squash": 0.92,
+          "trail": 0.78
+        },
+        {
+          "type": "flash",
+          "ramp": "volt",
+          "origin": [68, 62],
+          "atMs": "impact",
+          "lifeMs": 100,
+          "radius": 8,
+          "rays": 4,
+          "rayLength": 20
+        },
+        {
+          "type": "sparks",
+          "ramp": "volt",
+          "origin": [64, 54],
+          "atMs": "impact",
+          "count": 10,
+          "angle": 15,
+          "spread": 110,
+          "speed": 120,
+          "lifeMs": 220,
+          "length": 8,
+          "width": 1.8
+        }
+      ]
+    }
+  ]
+}

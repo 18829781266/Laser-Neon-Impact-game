@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="SpriteFrames" path="res://assets/sprites/enemies_forge/drone_forge/godot/drone_forge.tres" id="1_frames"]
+
+[node name="drone_forge" type="AnimatedSprite2D"]
+texture_filter = 1
+sprite_frames = ExtResource("1_frames")
+animation = &"hover"
+autoplay = "hover"
+centered = false
+offset = Vector2(-48.0, -48.0)

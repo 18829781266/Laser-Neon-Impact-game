@@ -1,0 +1,381 @@
+{
+  "schema": "generate2dsprite.engine_export.v1",
+  "name": "shield_mech_forge",
+  "tool": {
+    "name": "export_engine.py",
+    "version": "0.6.0"
+  },
+  "source": {
+    "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/animation-clips.json",
+    "sha256": "a44efae7a8377ed7856d2e73f8631519d09c729aa287b422381a115de609c9d7",
+    "bytes": 23359,
+    "schema": "generate2dsprite.animation_clips.v2"
+  },
+  "targets": [
+    "godot-spriteframes"
+  ],
+  "frame_size": [
+    176,
+    160
+  ],
+  "anchor_px": [
+    88.0,
+    148.0
+  ],
+  "sampling": "nearest",
+  "pixel_art": true,
+  "art_source": "host_image",
+  "placeholder": false,
+  "default_clip": "walk",
+  "atlas": {
+    "max_size": 4096,
+    "padding": 2,
+    "extrude": 1,
+    "pages": [
+      {
+        "index": 0,
+        "size": [
+          542,
+          494
+        ],
+        "cells": 8,
+        "clips": [
+          "walk",
+          "bash_windup",
+          "bash_charge"
+        ]
+      }
+    ]
+  },
+  "scale": {
+    "pixel_size": 0.01,
+    "subject_height_px": 110.0,
+    "world_height": 1.1,
+    "source": "Godot default pixel size",
+    "subject_height_source": "body_height_px"
+  },
+  "clips": {
+    "walk": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "duration_ms": [
+        133,
+        134,
+        133,
+        133
+      ],
+      "total_duration_ms": 533,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "player",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.333,
+        "frame_ticks": [
+          8,
+          8,
+          8,
+          8
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 31.98,
+        "cycle_aligned": false,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        8,
+        8,
+        8,
+        8
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          8.0,
+          8.0,
+          8.0,
+          8.0
+        ]
+      }
+    },
+    "bash_windup": {
+      "frames": [
+        4,
+        5
+      ],
+      "duration_ms": [
+        100,
+        100
+      ],
+      "total_duration_ms": 200,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "player",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.0,
+        "frame_ticks": [
+          6,
+          6
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 12.0,
+        "cycle_aligned": true,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        6,
+        6
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          6.0,
+          6.0
+        ]
+      }
+    },
+    "bash_charge": {
+      "frames": [
+        6,
+        7
+      ],
+      "duration_ms": [
+        67,
+        66
+      ],
+      "total_duration_ms": 133,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "player",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.333,
+        "frame_ticks": [
+          4,
+          4
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 7.98,
+        "cycle_aligned": false,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        4,
+        4
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          4.0,
+          4.0
+        ]
+      }
+    }
+  },
+  "states": {
+    "idle": "walk"
+  },
+  "unused_frames": [],
+  "mapping": {
+    "anchor_px": [
+      88.0,
+      148.0
+    ],
+    "frame_size": [
+      176,
+      160
+    ],
+    "anchor_normalized_top_left": [
+      0.5,
+      0.925
+    ],
+    "sampling": "nearest",
+    "godot": {
+      "animated_sprite_2d": {
+        "centered": false,
+        "offset": [
+          -88.0,
+          -148.0
+        ],
+        "texture_filter": 1
+      },
+      "animated_sprite_3d": {
+        "centered": true,
+        "offset": [
+          0.0,
+          68.0
+        ],
+        "pixel_size": 0.01,
+        "texture_filter": 0
+      }
+    },
+    "unity": {
+      "pivot": [
+        0.5,
+        0.07499999999999996
+      ],
+      "pixels_per_unit": 100.0,
+      "filter_mode": "Point"
+    },
+    "phaser": {
+      "origin": [
+        0.5,
+        0.925
+      ],
+      "pixel_art": true
+    },
+    "pixi": {
+      "anchor": [
+        0.5,
+        0.925
+      ],
+      "scale_mode": "nearest"
+    },
+    "pitch_compensation": {
+      "applies_to": "yaw-only (fixed-y) billboards seen by a pitched camera",
+      "formula": "scale_y = 1 / cos(camera_pitch), applied about the anchor"
+    }
+  },
+  "files": [
+    {
+      "path": "godot/shield_mech_forge-atlas-00.png",
+      "sha256": "7df4626640dce9629268fb973a107d04d6ca894cba2a26a77a418ae562fa160b",
+      "bytes": 32344
+    },
+    {
+      "path": "godot/shield_mech_forge.tres",
+      "sha256": "59472781487eebfa6674a572fc191c49b8a61a43fd14665b8153633fdbf06f82",
+      "bytes": 2053
+    },
+    {
+      "path": "godot/shield_mech_forge.tscn",
+      "sha256": "f4688c73158b1bfc088143c436421357079ed9ab942811da3890ab32ebd95dd0",
+      "bytes": 316
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "round trip: every written atlas, Aseprite JSON, SpriteFrames .tres, scene .tscn and Sprite3D contract was parsed back and compared with the source frames (exact RGBA), integer durations, loop flags, events and the shared anchor",
+    "notProven": [
+      "Imports into the Aseprite, Godot 4, Phaser, PixiJS and Unity editors or runtimes were not run; only parse-level round trips were checked.",
+      "Engine import settings (filter, compression, mipmaps) are not written; set them as engine-export.md describes.",
+      "Animation quality, timing feel and silhouette consistency are not judged."
+    ],
+    "checks": [
+      {
+        "id": "godot_spriteframes_roundtrip",
+        "status": "pass",
+        "value": {
+          "animations": 3
+        },
+        "threshold": null
+      },
+      {
+        "id": "godot_spriteframes_duration_error_ms",
+        "status": "pass",
+        "value": 0.6666666666666714,
+        "threshold": 1.0
+      },
+      {
+        "id": "atlas_max_side_px",
+        "status": "pass",
+        "value": 542,
+        "threshold": 4096
+      },
+      {
+        "id": "source_frame_hashes",
+        "status": "pass",
+        "value": {
+          "verified": 8,
+          "frames": 8
+        },
+        "threshold": null
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/animation-clips.json",
+        "sha256": "a44efae7a8377ed7856d2e73f8631519d09c729aa287b422381a115de609c9d7",
+        "bytes": 23359
+      },
+      {
+        "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/frames/frame-00.png",
+        "sha256": "3e337d7bd703d02a23f436ae0410fb26c987ecdaea4080427831b321b47d1946",
+        "bytes": 7288
+      },
+      {
+        "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/frames/frame-01.png",
+        "sha256": "be3e608bc9d80521aad3903530c9fb57c83bf40646cd6dc53ed0df3744095225",
+        "bytes": 7079
+      },
+      {
+        "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/frames/frame-02.png",
+        "sha256": "63fe95dfb66932df145675a244bb9807f0c06fd9db2b702c9b68188464fcace2",
+        "bytes": 7443
+      },
+      {
+        "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/frames/frame-03.png",
+        "sha256": "4613b6427fa67213bf5aa2f005c77dfc6af99c3dac961b277b4980897a77bd86",
+        "bytes": 7159
+      },
+      {
+        "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/frames/frame-04.png",
+        "sha256": "30873d99633f4b7d1e6480d2787b5ec707b2e562efb4077e0ba851bbc7df9961",
+        "bytes": 7252
+      },
+      {
+        "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/frames/frame-05.png",
+        "sha256": "7a17c913287026a184f4c2955b5176d724350072fe36437fccb68718ed49822c",
+        "bytes": 7301
+      },
+      {
+        "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/frames/frame-06.png",
+        "sha256": "4ef43c4b54e3bde7e1d4d1881638b31e77cc6acba41eef6b396675db9e4071bf",
+        "bytes": 7627
+      },
+      {
+        "path": "../../_forge_staging/monsters_v2/shield_mech/built_clips/frames/frame-07.png",
+        "sha256": "a1b015e91f973b5786a5c122ef7f4bc66970b401266939605db4b59ff3387af4",
+        "bytes": 7447
+      }
+    ],
+    "outputs": [
+      {
+        "path": "godot/shield_mech_forge-atlas-00.png",
+        "sha256": "7df4626640dce9629268fb973a107d04d6ca894cba2a26a77a418ae562fa160b"
+      },
+      {
+        "path": "godot/shield_mech_forge.tres",
+        "sha256": "59472781487eebfa6674a572fc191c49b8a61a43fd14665b8153633fdbf06f82"
+      },
+      {
+        "path": "godot/shield_mech_forge.tscn",
+        "sha256": "f4688c73158b1bfc088143c436421357079ed9ab942811da3890ab32ebd95dd0"
+      }
+    ],
+    "tool": {
+      "name": "export_engine.py",
+      "version": "0.6.0"
+    }
+  }
+}

@@ -1,0 +1,268 @@
+{
+  "schema": "codeart2d.codeart_meta.v1",
+  "art_source": "code",
+  "placeholder": false,
+  "disclosure": "code-drawn, no image model",
+  "generator": "codeart2d/fx_build.py",
+  "spec_sha256": "cf96265c81bfae9a6dd69b5c8e17c879abdaf519a784bbef3f80b999417b70df",
+  "renderer": {
+    "backend": "resvg_py",
+    "name": "resvg-py",
+    "version": "0.5.0",
+    "engine": "resvg 0.48.1",
+    "zoom": 1,
+    "size": [
+      96,
+      96
+    ],
+    "route": "pixel",
+    "coverage_ss": 8,
+    "coverage": 0.5,
+    "finish": "codeart_core.pixel_finish route D"
+  },
+  "palette": {
+    "colors": {
+      "white": "#ffffff",
+      "pink_hi": "#ff9ad8",
+      "pink": "#ff2a85",
+      "magenta": "#9e125c",
+      "cyan_hi": "#c8ffff",
+      "cyan": "#00e5ff",
+      "blue": "#1258a8",
+      "gold": "#ffe055",
+      "ink": "#12081c"
+    },
+    "variants": {}
+  },
+  "outputs": [
+    {
+      "path": "frames/dash_burst-00.png",
+      "sha256": "add08f08456f8822b3c8c117c6947a85f358e69287ba579ca259f5666753e0ae",
+      "bytes": 369
+    },
+    {
+      "path": "frames/dash_burst-01.png",
+      "sha256": "f33fea2ad24db37875968f8610cf6df1add8bdfcf22e5831fa5e90da7a94d5f4",
+      "bytes": 751
+    },
+    {
+      "path": "frames/dash_burst-02.png",
+      "sha256": "a7801b67a01a539c5236fd506e7e66bcfdb8f2363c50f47fb2e7dd8a9d8fc865",
+      "bytes": 875
+    },
+    {
+      "path": "frames/dash_burst-03.png",
+      "sha256": "98b01716df291e35a6710b83ba9e5c0f3e5114d438f7271b3579c9c9a3d94f80",
+      "bytes": 838
+    },
+    {
+      "path": "frames/dash_burst-04.png",
+      "sha256": "199b91917f04a17563723a0a204cf0ebd4ac2444540eb1ff8c4a75360146441f",
+      "bytes": 701
+    },
+    {
+      "path": "frames/dash_burst-05.png",
+      "sha256": "ca34109c668d15a666be3e4613a9fa193eda8df880324084921766b9a16f2b5e",
+      "bytes": 170
+    },
+    {
+      "path": "frames/forge_slash_arc-00.png",
+      "sha256": "800d163b5641d8da324b0d85882a3a061d6ed0fc15af91be5a791967aa64a77c",
+      "bytes": 434
+    },
+    {
+      "path": "frames/forge_slash_arc-01.png",
+      "sha256": "0aeb179f7530e1fe2114f72fa3b5bf90e5b1956b19e0d75303b7df5affe8208b",
+      "bytes": 511
+    },
+    {
+      "path": "frames/forge_slash_arc-02.png",
+      "sha256": "ab397dea0aed6ebd2c86d54143b10914a07b4b6cb24b7dccce6e71bc86465ce5",
+      "bytes": 671
+    },
+    {
+      "path": "frames/forge_slash_arc-03.png",
+      "sha256": "e7e67bb0b0a81b91c667a06d9922e6b7cfaf5143d6584deebff027823b4a888d",
+      "bytes": 754
+    },
+    {
+      "path": "frames/forge_slash_arc-04.png",
+      "sha256": "c3ed392dbe2df8826eff4406071c62bc2e6678827da2a0f7cd94ff6a6353cac0",
+      "bytes": 718
+    },
+    {
+      "path": "frames/forge_slash_arc-05.png",
+      "sha256": "344940b556eb1b9ae50ba645943c42524812a6aad8cb92a2ab5be2684312fde7",
+      "bytes": 557
+    },
+    {
+      "path": "frames/forge_slash_arc-06.png",
+      "sha256": "50be31278e76a4139cf2b888d078dd84273d47dc11ce66c01d8cedae1222e3dc",
+      "bytes": 272
+    },
+    {
+      "path": "clips.json",
+      "sha256": "276e4185be6bb9b97e5cb4c38da52533cfa00b0a164f9fa1e782d231ff5333d9",
+      "bytes": 2533
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "fx_build: frames cut at impactMs and sampled mid-frame; codeart_core.qa_pixels per frame against the spec palette (pixel route); slash head progress at each frame; forge_core.seam_report on loops; transparent margin; optional build_animation_clips and fx_verify.mjs runs",
+    "notProven": [
+      "Readability and impact at game scale and in motion: look at review/*.png and play the clips.",
+      "That the effect suits the move it accompanies; the checks prove timing and palette only."
+    ],
+    "checks": [
+      {
+        "id": "partial_alpha",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "off_palette",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "outline_gaps",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "l_corners",
+        "status": "pass",
+        "value": 7,
+        "threshold": 10
+      },
+      {
+        "id": "arc_on_hit",
+        "status": "pass",
+        "value": [],
+        "threshold": "slash head completes on the hit frame"
+      },
+      {
+        "id": "margins",
+        "status": "pass",
+        "value": 0,
+        "threshold": 1
+      },
+      {
+        "id": "timing",
+        "status": "pass",
+        "value": {
+          "dash_burst": 300,
+          "forge_slash_arc": 350
+        },
+        "threshold": {
+          "dash_burst": 300,
+          "forge_slash_arc": 350
+        }
+      },
+      {
+        "id": "build_clips",
+        "status": "pass",
+        "value": 0,
+        "threshold": 0
+      },
+      {
+        "id": "runtime_verify",
+        "status": "skipped",
+        "value": null,
+        "threshold": "pass"
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../neon_codeart.fx.json",
+        "sha256": "cf96265c81bfae9a6dd69b5c8e17c879abdaf519a784bbef3f80b999417b70df",
+        "bytes": 2509
+      }
+    ],
+    "outputs": [
+      {
+        "path": "frames/dash_burst-00.png",
+        "sha256": "add08f08456f8822b3c8c117c6947a85f358e69287ba579ca259f5666753e0ae",
+        "bytes": 369
+      },
+      {
+        "path": "frames/dash_burst-01.png",
+        "sha256": "f33fea2ad24db37875968f8610cf6df1add8bdfcf22e5831fa5e90da7a94d5f4",
+        "bytes": 751
+      },
+      {
+        "path": "frames/dash_burst-02.png",
+        "sha256": "a7801b67a01a539c5236fd506e7e66bcfdb8f2363c50f47fb2e7dd8a9d8fc865",
+        "bytes": 875
+      },
+      {
+        "path": "frames/dash_burst-03.png",
+        "sha256": "98b01716df291e35a6710b83ba9e5c0f3e5114d438f7271b3579c9c9a3d94f80",
+        "bytes": 838
+      },
+      {
+        "path": "frames/dash_burst-04.png",
+        "sha256": "199b91917f04a17563723a0a204cf0ebd4ac2444540eb1ff8c4a75360146441f",
+        "bytes": 701
+      },
+      {
+        "path": "frames/dash_burst-05.png",
+        "sha256": "ca34109c668d15a666be3e4613a9fa193eda8df880324084921766b9a16f2b5e",
+        "bytes": 170
+      },
+      {
+        "path": "frames/forge_slash_arc-00.png",
+        "sha256": "800d163b5641d8da324b0d85882a3a061d6ed0fc15af91be5a791967aa64a77c",
+        "bytes": 434
+      },
+      {
+        "path": "frames/forge_slash_arc-01.png",
+        "sha256": "0aeb179f7530e1fe2114f72fa3b5bf90e5b1956b19e0d75303b7df5affe8208b",
+        "bytes": 511
+      },
+      {
+        "path": "frames/forge_slash_arc-02.png",
+        "sha256": "ab397dea0aed6ebd2c86d54143b10914a07b4b6cb24b7dccce6e71bc86465ce5",
+        "bytes": 671
+      },
+      {
+        "path": "frames/forge_slash_arc-03.png",
+        "sha256": "e7e67bb0b0a81b91c667a06d9922e6b7cfaf5143d6584deebff027823b4a888d",
+        "bytes": 754
+      },
+      {
+        "path": "frames/forge_slash_arc-04.png",
+        "sha256": "c3ed392dbe2df8826eff4406071c62bc2e6678827da2a0f7cd94ff6a6353cac0",
+        "bytes": 718
+      },
+      {
+        "path": "frames/forge_slash_arc-05.png",
+        "sha256": "344940b556eb1b9ae50ba645943c42524812a6aad8cb92a2ab5be2684312fde7",
+        "bytes": 557
+      },
+      {
+        "path": "frames/forge_slash_arc-06.png",
+        "sha256": "50be31278e76a4139cf2b888d078dd84273d47dc11ce66c01d8cedae1222e3dc",
+        "bytes": 272
+      },
+      {
+        "path": "clips.json",
+        "sha256": "276e4185be6bb9b97e5cb4c38da52533cfa00b0a164f9fa1e782d231ff5333d9",
+        "bytes": 2533
+      }
+    ],
+    "tool": {
+      "name": "codeart2d/fx_build.py",
+      "version": "0.6.0"
+    }
+  },
+  "route": "pixel",
+  "spec": {
+    "path": "../neon_codeart.fx.json",
+    "sha256": "cf96265c81bfae9a6dd69b5c8e17c879abdaf519a784bbef3f80b999417b70df",
+    "bytes": 2509
+  }
+}

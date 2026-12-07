@@ -1,0 +1,478 @@
+{
+  "ryan_slash_1": {
+    "id": "melee/sword-slash",
+    "fps": 30,
+    "frames": 24,
+    "cols": 5,
+    "rows": 5,
+    "w": 136,
+    "h": 104,
+    "pivot": [
+      44,
+      92
+    ],
+    "loop": false
+  },
+  "ryan_slash_2": {
+    "id": "melee/double-slash",
+    "fps": 30,
+    "frames": 25,
+    "cols": 5,
+    "rows": 5,
+    "w": 164,
+    "h": 108,
+    "pivot": [
+      44,
+      92
+    ],
+    "loop": false
+  },
+  "ryan_cleave": {
+    "id": "melee/spin-slash",
+    "fps": 30,
+    "frames": 25,
+    "cols": 4,
+    "rows": 7,
+    "w": 208,
+    "h": 104,
+    "pivot": [
+      104,
+      84
+    ],
+    "loop": false
+  },
+  "ryan_uppercut": {
+    "id": "melee/uppercut",
+    "fps": 30,
+    "frames": 27,
+    "cols": 6,
+    "rows": 5,
+    "w": 132,
+    "h": 128,
+    "pivot": [
+      48,
+      110
+    ],
+    "loop": false
+  },
+  "muzzle_pulse": {
+    "id": "projectiles/muzzle-smg",
+    "fps": 30,
+    "frames": 30,
+    "cols": 5,
+    "rows": 6,
+    "w": 112,
+    "h": 72,
+    "pivot": [
+      48,
+      40
+    ],
+    "loop": true
+  },
+  "hit_spark": {
+    "id": "impacts/bullet-impact",
+    "fps": 30,
+    "frames": 43,
+    "cols": 6,
+    "rows": 8,
+    "w": 152,
+    "h": 100,
+    "pivot": [
+      116,
+      84
+    ],
+    "loop": false
+  },
+  "crit_burst": {
+    "id": "impacts/crit-hit",
+    "fps": 30,
+    "frames": 28,
+    "cols": 5,
+    "rows": 6,
+    "w": 216,
+    "h": 136,
+    "pivot": [
+      84,
+      106
+    ],
+    "loop": false
+  },
+  "shield_ricochet": {
+    "id": "impacts/shield-block",
+    "fps": 30,
+    "frames": 34,
+    "cols": 5,
+    "rows": 7,
+    "w": 148,
+    "h": 104,
+    "pivot": [
+      40,
+      88
+    ],
+    "loop": false
+  },
+  "emp_nova": {
+    "id": "explosions/plasma-explosion",
+    "fps": 30,
+    "frames": 52,
+    "cols": 7,
+    "rows": 8,
+    "w": 224,
+    "h": 200,
+    "pivot": [
+      112,
+      100
+    ],
+    "loop": false
+  },
+  "chain_zap": {
+    "id": "lightning/zap-hit",
+    "fps": 30,
+    "frames": 28,
+    "cols": 5,
+    "rows": 6,
+    "w": 144,
+    "h": 112,
+    "pivot": [
+      76,
+      56
+    ],
+    "loop": false
+  },
+  "plasma_boom": {
+    "id": "explosions/plasma-explosion",
+    "fps": 30,
+    "frames": 52,
+    "cols": 7,
+    "rows": 8,
+    "w": 224,
+    "h": 200,
+    "pivot": [
+      112,
+      100
+    ],
+    "loop": false
+  },
+  "barrel_boom": {
+    "id": "explosions/barrel-explosion",
+    "fps": 30,
+    "frames": 157,
+    "cols": 12,
+    "rows": 14,
+    "w": 300,
+    "h": 240,
+    "pivot": [
+      150,
+      204
+    ],
+    "loop": false
+  },
+  "firework_ult": {
+    "id": "explosions/firework-burst",
+    "fps": 30,
+    "frames": 90,
+    "cols": 10,
+    "rows": 9,
+    "w": 240,
+    "h": 248,
+    "pivot": [
+      120,
+      100
+    ],
+    "loop": false
+  },
+  "cyber_warp": {
+    "id": "spawn/poof",
+    "fps": 30,
+    "frames": 49,
+    "cols": 7,
+    "rows": 7,
+    "w": 112,
+    "h": 92,
+    "pivot": [
+      56,
+      80
+    ],
+    "loop": false
+  },
+  "shatter_debris": {
+    "id": "explosions/small-explosion",
+    "fps": 30,
+    "frames": 163,
+    "cols": 12,
+    "rows": 14,
+    "w": 300,
+    "h": 240,
+    "pivot": [
+      150,
+      196
+    ],
+    "loop": false
+  },
+  "pickup_star": {
+    "id": "pickups/collect-burst",
+    "fps": 30,
+    "frames": 42,
+    "cols": 7,
+    "rows": 6,
+    "w": 112,
+    "h": 108,
+    "pivot": [
+      56,
+      94
+    ],
+    "loop": false
+  },
+  "neon_custom": {
+    "id": "scifi/neon-breaker-burst",
+    "fps": 30,
+    "frames": 27,
+    "cols": 5,
+    "rows": 6,
+    "w": 224,
+    "h": 160,
+    "pivot": [
+      112,
+      82
+    ],
+    "loop": false
+  },
+  "skill_rising_pillar": {
+    "id": "fire/flame-pillar",
+    "fps": 30,
+    "frames": 151,
+    "cols": 15,
+    "rows": 11,
+    "w": 184,
+    "h": 256,
+    "pivot": [
+      92,
+      232
+    ],
+    "loop": false
+  },
+  "skill_ground_slam": {
+    "id": "impacts/ground-slam",
+    "fps": 30,
+    "frames": 97,
+    "cols": 9,
+    "rows": 11,
+    "w": 288,
+    "h": 208,
+    "pivot": [
+      144,
+      164
+    ],
+    "loop": false
+  },
+  "proj_emp_orb": {
+    "id": "scifi/energy-core",
+    "fps": 30,
+    "frames": 72,
+    "cols": 9,
+    "rows": 8,
+    "w": 112,
+    "h": 100,
+    "pivot": [
+      56,
+      88
+    ],
+    "loop": true
+  },
+  "skill_emp_dome": {
+    "id": "scifi/emp-blast",
+    "fps": 30,
+    "frames": 50,
+    "cols": 7,
+    "rows": 8,
+    "w": 152,
+    "h": 116,
+    "pivot": [
+      76,
+      84
+    ],
+    "loop": false
+  },
+  "proj_pulse_bolt": {
+    "id": "projectiles/laser-bolt",
+    "fps": 30,
+    "frames": 15,
+    "cols": 2,
+    "rows": 8,
+    "w": 128,
+    "h": 32,
+    "pivot": [
+      108,
+      16
+    ],
+    "loop": true
+  },
+  "proj_spread_laser": {
+    "id": "projectiles/plasma-shot",
+    "fps": 30,
+    "frames": 24,
+    "cols": 4,
+    "rows": 6,
+    "w": 144,
+    "h": 60,
+    "pivot": [
+      108,
+      30
+    ],
+    "loop": true
+  },
+  "proj_arc_ball": {
+    "id": "lightning/ball-lightning",
+    "fps": 30,
+    "frames": 120,
+    "cols": 10,
+    "rows": 12,
+    "w": 136,
+    "h": 104,
+    "pivot": [
+      73,
+      56
+    ],
+    "loop": true
+  },
+  "proj_rocket": {
+    "id": "projectiles/rocket",
+    "fps": 30,
+    "frames": 36,
+    "cols": 4,
+    "rows": 9,
+    "w": 288,
+    "h": 76,
+    "pivot": [
+      252,
+      42
+    ],
+    "loop": true
+  },
+  "proj_sword_beam": {
+    "id": "projectiles/energy-disc",
+    "fps": 30,
+    "frames": 15,
+    "cols": 3,
+    "rows": 5,
+    "w": 120,
+    "h": 52,
+    "pivot": [
+      92,
+      26
+    ],
+    "loop": true
+  },
+  "proj_homing_missile": {
+    "id": "projectiles/homing-missile",
+    "fps": 30,
+    "frames": 115,
+    "cols": 9,
+    "rows": 13,
+    "w": 248,
+    "h": 140,
+    "pivot": [
+      160,
+      120
+    ],
+    "loop": false
+  },
+  "fx_chain_arc_beam": {
+    "id": "lightning/chain-lightning",
+    "fps": 30,
+    "frames": 55,
+    "cols": 5,
+    "rows": 11,
+    "w": 248,
+    "h": 104,
+    "pivot": [
+      40,
+      82
+    ],
+    "loop": false
+  },
+  "ult_ryan_beam": {
+    "id": "arcane/arcane-beam",
+    "fps": 30,
+    "frames": 36,
+    "cols": 4,
+    "rows": 9,
+    "w": 264,
+    "h": 100,
+    "pivot": [
+      26,
+      84
+    ],
+    "loop": true
+  },
+  "ult_lightning": {
+    "id": "lightning/lightning-strike",
+    "fps": 30,
+    "frames": 91,
+    "cols": 11,
+    "rows": 9,
+    "w": 240,
+    "h": 264,
+    "pivot": [
+      120,
+      228
+    ],
+    "loop": false
+  },
+  "ult_lock_ring": {
+    "id": "arcane/rune-circle",
+    "fps": 30,
+    "frames": 120,
+    "cols": 10,
+    "rows": 12,
+    "w": 136,
+    "h": 100,
+    "pivot": [
+      68,
+      80
+    ],
+    "loop": true
+  },
+  "fx_air_jump": {
+    "id": "impacts/heavy-landing",
+    "fps": 30,
+    "frames": 49,
+    "cols": 5,
+    "rows": 10,
+    "w": 176,
+    "h": 80,
+    "pivot": [
+      88,
+      60
+    ],
+    "loop": false
+  },
+  "fx_leech_heal": {
+    "id": "holy/heal",
+    "fps": 30,
+    "frames": 58,
+    "cols": 9,
+    "rows": 7,
+    "w": 80,
+    "h": 104,
+    "pivot": [
+      40,
+      92
+    ],
+    "loop": false
+  },
+  "fx_echo_trap": {
+    "id": "lightning/tesla-coil",
+    "fps": 30,
+    "frames": 72,
+    "cols": 7,
+    "rows": 11,
+    "w": 224,
+    "h": 136,
+    "pivot": [
+      112,
+      120
+    ],
+    "loop": true
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "schema": "generate2dsprite.animation_clips.v2",
+  "frames": [
+    {
+      "name": "dash_burst-00",
+      "file": "frames/dash_burst-00.png"
+    },
+    {
+      "name": "dash_burst-01",
+      "file": "frames/dash_burst-01.png"
+    },
+    {
+      "name": "dash_burst-02",
+      "file": "frames/dash_burst-02.png"
+    },
+    {
+      "name": "dash_burst-03",
+      "file": "frames/dash_burst-03.png"
+    },
+    {
+      "name": "dash_burst-04",
+      "file": "frames/dash_burst-04.png"
+    },
+    {
+      "name": "dash_burst-05",
+      "file": "frames/dash_burst-05.png"
+    },
+    {
+      "name": "forge_slash_arc-00",
+      "file": "frames/forge_slash_arc-00.png"
+    },
+    {
+      "name": "forge_slash_arc-01",
+      "file": "frames/forge_slash_arc-01.png"
+    },
+    {
+      "name": "forge_slash_arc-02",
+      "file": "frames/forge_slash_arc-02.png"
+    },
+    {
+      "name": "forge_slash_arc-03",
+      "file": "frames/forge_slash_arc-03.png"
+    },
+    {
+      "name": "forge_slash_arc-04",
+      "file": "frames/forge_slash_arc-04.png"
+    },
+    {
+      "name": "forge_slash_arc-05",
+      "file": "frames/forge_slash_arc-05.png"
+    },
+    {
+      "name": "forge_slash_arc-06",
+      "file": "frames/forge_slash_arc-06.png"
+    }
+  ],
+  "anchor_px": [
+    48.0,
+    52.0
+  ],
+  "clips": {
+    "dash_burst": {
+      "frames": [
+        "dash_burst-00",
+        "dash_burst-01",
+        "dash_burst-02",
+        "dash_burst-03",
+        "dash_burst-04",
+        "dash_burst-05"
+      ],
+      "duration_ms": [
+        50,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "loop": false,
+      "loop_policy": "oneshot",
+      "role": "fx",
+      "events": [
+        {
+          "at": 1,
+          "name": "hit",
+          "data": {
+            "impactMs": 50
+          }
+        }
+      ]
+    },
+    "forge_slash_arc": {
+      "frames": [
+        "forge_slash_arc-00",
+        "forge_slash_arc-01",
+        "forge_slash_arc-02",
+        "forge_slash_arc-03",
+        "forge_slash_arc-04",
+        "forge_slash_arc-05",
+        "forge_slash_arc-06"
+      ],
+      "duration_ms": [
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "loop": false,
+      "loop_policy": "oneshot",
+      "role": "fx",
+      "events": [
+        {
+          "at": 2,
+          "name": "hit",
+          "data": {
+            "impactMs": 100
+          }
+        }
+      ]
+    }
+  },
+  "sampling": "nearest",
+  "pixel_art": true,
+  "art_source": "code",
+  "placeholder": false
+}

@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="SpriteFrames" path="res://assets/vfx/forge_fx/godot_export/godot/godot_export.tres" id="1_frames"]
+
+[node name="godot_export" type="AnimatedSprite2D"]
+texture_filter = 1
+sprite_frames = ExtResource("1_frames")
+animation = &"dash_burst"
+autoplay = "dash_burst"
+centered = false
+offset = Vector2(-48.0, -52.0)

@@ -1,0 +1,224 @@
+extends CharacterBody2D
+class_name EnemyBase
+## 敌人通用基类 (二、三阶段升级版)
+## 支持：正面防暴能量盾格挡、黄色体势条(Stance/Poise)、破盾 2.5 秒必暴击瘫痪、抛物线击飞撞墙机械破碎
+
+var max_hp: int = 60
+var hp: int = 60
+var is_elite: bool = false
+var is_boss: bool = false
+var uses_gravity: bool = true
+var target_player: PlayerController = null
+
+# 体势条与正面盾牌机制 (《超合金冲击》体势破防 ×《合金弹头》重甲博弈)
+var has_stance_bar: bool = false
+var max_stance: float = 100.0
+var stance: float = 100.0
+var stance_broken_timer: float = 0.0
+var has_frontal_shield: bool = false
+
+var facing: float = -1.0
+var stun_timer: float = 0.0
+var flash_timer: float = 0.0
+var slow_mult: float = 1.0
+var slow_timer: float = 0.0
+
+var is_dead_ragdoll: bool = false
+var ragdoll_timer: float = 0.0
+var sprite_node: Node2D = null
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 8
+	add_to_group("enemies")
+
+func _physics_process(delta: float) -> void:
+	if slow_timer > 0.0:
+		slow_timer -= delta
+		if slow_timer <= 0.0:
+			slow_mult = 1.0
+
+	var eff_delta := delta * slow_mult
+
+	if is_dead_ragdoll:
+		_process_ragdoll_flight(delta)
+		return
+
+	if flash_timer > 0.0:
+		flash_timer -= delta
+		if is_instance_valid(sprite_node):
+			sprite_node.modulate = Color(4.2, 4.2, 4.5, 1.0) if flash_timer > 0.0 else Color.WHITE
+
+	# 破防瘫痪倒计时 (2.5秒全攻击必暴击!)
+	if stance_broken_timer > 0.0:
+		stance_broken_timer -= delta
+		if is_instance_valid(sprite_node) and flash_timer <= 0.0:
+			sprite_node.modulate = Color(1.4, 1.25, 0.45, 1.0)
+		if uses_gravity and not is_on_floor():
+			velocity.y += 1350.0 * delta
+		velocity.x = move_toward(velocity.x, 0.0, 1100.0 * delta)
+		if stance_broken_timer <= 0.0:
+			stance = max_stance
+			if is_instance_valid(sprite_node):
+				sprite_node.modulate = Color.WHITE
+		move_and_slide()
+		queue_redraw()
+		return
+
+	if stun_timer > 0.0:
+		stun_timer -= delta
+		if uses_gravity and not is_on_floor():
+			velocity.y += 1350.0 * delta
+		velocity.x = move_toward(velocity.x, 0.0, 950.0 * delta)
+		move_and_slide()
+		queue_redraw()
+		return
+
+	_ai_tick(eff_delta)
+	move_and_slide()
+	queue_redraw()
+
+func _ai_tick(_delta: float) -> void:
+	pass
+
+func apply_slow(mult: float, duration: float) -> void:
+	slow_mult = mult
+	slow_timer = maxf(slow_timer, duration)
+
+func take_damage(
+	amount: int,
+	knockback: Vector2,
+	is_crit: bool = false,
+	hit_stun: float = 0.05,
+	stance_dmg: float = 14.0,
+	bypass_frontal_shield: bool = false,
+	source_x: float = -99999.0
+) -> void:
+	if is_dead_ragdoll or hp <= 0:
+		return
+
+	var final_dmg: int = amount
+	var final_crit: bool = is_crit
+	var final_stance_dmg: float = stance_dmg
+
+	# 1. 破防瘫痪期间：全伤害强制必暴击 + 处决超频芯片额外倍率!
+	if stance_broken_timer > 0.0:
+		final_crit = true
+		var break_mult: float = 2.25 if SaveManager.has_chip("exec_overclock") else 1.75
+		final_dmg = int(float(amount) * (break_mult / (1.65 if is_crit else 1.0)))
+
+	# 2. 正面防暴护盾判定 (普通正面子弹减伤85%，背击双倍削韧!)
+	elif has_frontal_shield and not bypass_frontal_shield and source_x > -90000.0:
+		var hit_from_front: bool = signf(source_x - global_position.x) == facing
+		if hit_from_front:
+			final_dmg = maxi(1, int(float(amount) * 0.15))
+			final_crit = false
+			final_stance_dmg = stance_dmg * 0.55
+			AudioSynth.play_sfx("shield_clang", 0.92, 1.12, -5.0)
+			VfxManager.spawn_pixelfx("shield_ricochet", global_position + Vector2(facing * 42.0, -32.0), 2.3, facing < 0.0)
+			VfxManager.spawn_sparks(global_position + Vector2(facing * 42.0, -68.0), VfxManager.COLOR_TECH_CYAN, 6, 0.7)
+		else:
+			# 绕后背击奖励!
+			final_stance_dmg = stance_dmg * 2.2
+			final_crit = true
+			final_dmg = int(float(amount) * 1.35)
+
+	hp -= final_dmg
+	flash_timer = 0.065
+	if is_instance_valid(sprite_node):
+		sprite_node.modulate = Color(4.2, 4.2, 4.5, 1.0)
+
+	GameManager.register_hit(1)
+	VfxManager.spawn_damage_number(global_position + Vector2(0, -95), final_dmg, final_crit)
+
+	# 3. 削减体势条并检测 BREAK!! 破防瘫痪
+	if has_stance_bar and stance_broken_timer <= 0.0 and hp > 0:
+		stance = maxf(0.0, stance - final_stance_dmg)
+		if stance <= 0.0:
+			_on_stance_broken()
+
+	if not is_elite and not is_boss and not has_frontal_shield:
+		stun_timer = maxf(stun_timer, hit_stun)
+		velocity = knockback
+	elif stance_broken_timer > 0.0 and not is_boss:
+		velocity = knockback * 0.55
+	elif not is_boss:
+		stun_timer = maxf(stun_timer, hit_stun * 0.30)
+		velocity = knockback * 0.25
+
+	if hp <= 0:
+		if is_boss:
+			_on_boss_defeated()
+		else:
+			_enter_parabolic_ragdoll_death(knockback)
+
+func _on_stance_broken() -> void:
+	stance_broken_timer = 2.5
+	stun_timer = 2.5
+	AudioSynth.play_sfx("stance_break", 0.95, 1.05, -1.0)
+	GameManager.trigger_hitstop(0.09, 0.03)
+	GameManager.request_shake(10.0, 0.18)
+	VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0, -35), 2.8)
+	VfxManager.spawn_pixelfx("chain_zap", global_position + Vector2(0, -70), 2.5)
+	VfxManager.spawn_sparks(global_position + Vector2(0, -70), VfxManager.COLOR_CRIT_GOLD, 18, 1.3)
+	VfxManager.spawn_damage_number(global_position + Vector2(0, -135), 0, true)
+
+func _on_boss_defeated() -> void:
+	pass
+
+func _enter_parabolic_ragdoll_death(knockback: Vector2) -> void:
+	is_dead_ragdoll = true
+	remove_from_group("enemies")
+	collision_layer = 0
+	ragdoll_timer = 0.52
+	var launch_x := signf(knockback.x) * maxf(absf(knockback.x), 360.0)
+	if absf(launch_x) < 10.0:
+		launch_x = -facing * 360.0
+	velocity = Vector2(launch_x, minf(knockback.y, -260.0))
+	GameManager.register_kill(is_elite)
+
+func _process_ragdoll_flight(delta: float) -> void:
+	ragdoll_timer -= delta
+	velocity.y += 1280.0 * delta
+	if is_instance_valid(sprite_node):
+		sprite_node.rotation += 16.0 * signf(velocity.x) * delta
+		sprite_node.modulate = Color(2.2, 0.5, 1.2, 1.0)
+	move_and_slide()
+
+	if is_on_wall() or (is_on_floor() and ragdoll_timer < 0.38) or ragdoll_timer <= 0.0:
+		_shatter_explode()
+
+func _shatter_explode() -> void:
+	var col := VfxManager.COLOR_TECH_CYAN if is_elite else VfxManager.COLOR_NEON_PINK
+	VfxManager.spawn_pixelfx("shatter_debris", global_position, 2.1 if is_elite else 1.6)
+	if is_elite:
+		VfxManager.spawn_pixelfx("plasma_boom", global_position + Vector2(0, -50), 2.4)
+	VfxManager.spawn_sparks(global_position + Vector2(0, -40), col, 22 if is_elite else 14, 1.25, true)
+	AudioSynth.play_sfx("explode", 0.85 if is_elite else 1.0, 1.18, -4.0)
+	GameManager.request_shake(11.0 if is_elite else 5.5, 0.16)
+	queue_free()
+
+func _draw() -> void:
+	if is_dead_ragdoll or is_boss:
+		return
+	if hp >= max_hp and not is_elite and not has_stance_bar:
+		return
+
+	var bar_w: float = 84.0 if (is_elite or has_stance_bar) else 48.0
+	var bar_h: float = 6.0 if (is_elite or has_stance_bar) else 5.0
+	var y_off: float = -124.0 if (is_elite or has_stance_bar) else -74.0
+	var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
+	draw_rect(Rect2(-bar_w * 0.5 - 1, y_off - 1, bar_w + 2, bar_h + 2), Color(0.05, 0.02, 0.12, 0.92))
+	var fill_col := Color(0.0, 0.95, 1.0) if is_elite else Color(1.0, 0.2, 0.62)
+	draw_rect(Rect2(-bar_w * 0.5, y_off, bar_w * ratio, bar_h), fill_col)
+
+	# 绘制黄色体势条与破防状态提示
+	if has_stance_bar:
+		var sy := y_off + bar_h + 3.0
+		draw_rect(Rect2(-bar_w * 0.5 - 1, sy - 1, bar_w + 2, 6.0), Color(0.05, 0.02, 0.12, 0.92))
+		if stance_broken_timer > 0.0:
+			var font := ThemeDB.fallback_font
+			draw_string(font, Vector2(-58, y_off - 8), "★ BREAK! 破防必暴 ★", HORIZONTAL_ALIGNMENT_CENTER, 116, 12, Color(1.0, 0.92, 0.22))
+		else:
+			var s_ratio := clampf(stance / maxf(1.0, max_stance), 0.0, 1.0)
+			draw_rect(Rect2(-bar_w * 0.5, sy, bar_w * s_ratio, 4.5), Color(1.0, 0.82, 0.18))
