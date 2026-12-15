@@ -33,9 +33,10 @@ func _ready() -> void:
 
 	_anim = AnimatedSprite2D.new()
 	_anim.centered = false
-	_anim.offset = Vector2(-88.0, -148.0)
+	_anim.offset = Vector2(-300.0, -492.0)
+	_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 	_anim.flip_h = true # 默认朝左面对玩家
-	_anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var sf := load(MECH_FRAMES_PATH) as SpriteFrames
 	if sf != null:
 		_anim.sprite_frames = sf
@@ -71,10 +72,10 @@ func _ai_tick(delta: float) -> void:
 
 			if absf(dx) < 185.0 and absf(dy) < 85.0:
 				state = MechState.BASH_WINDUP
-				state_timer = 0.48
+				state_timer = 0.60
 				velocity.x = 0.0
 				_anim.play(&"bash_windup")
-				AudioSynth.play_sfx("ui_hover", 0.7, 0.85, -4.0)
+				TelegraphBus.play_warn_sfx(TelegraphBus.SEM_RED, 0.95, -2.5)
 
 		MechState.TURN_DELAY:
 			state_timer -= delta
@@ -100,7 +101,7 @@ func _ai_tick(delta: float) -> void:
 				VfxManager.spawn_afterimage([_anim], Color(0.0, 0.9, 1.0, 0.45))
 			if not _bash_hit_done and absf(target_player.global_position.x - global_position.x) < 62.0 and absf(dy) < 85.0:
 				_bash_hit_done = true
-				target_player.take_damage(24.0, Vector2(facing * 420.0, -200.0))
+				target_player.take_damage(38.0 * atk_mult, Vector2(facing * 420.0, -200.0))
 			if state_timer <= 0.0:
 				state = MechState.COOLDOWN
 				state_timer = 0.55
@@ -118,5 +119,11 @@ func _draw() -> void:
 	if is_dead_ragdoll:
 		return
 	if state == MechState.BASH_WINDUP:
-		var font := ThemeDB.fallback_font
-		draw_string(font, Vector2(-36, -142), "⚠ 盾击冲撞", HORIZONTAL_ALIGNMENT_CENTER, 72, 13, Color(1.0, 0.78, 0.2))
+		var prog := clampf(1.0 - state_timer / 0.60, 0.0, 1.0)
+		TelegraphBus.draw_corridor(self, Vector2(0, -48), Vector2(facing, 0), 165.0, 44.0, prog, TelegraphBus.SEM_RED)
+
+func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
+	if state == MechState.BASH_WINDUP:
+		var prog := clampf(1.0 - state_timer / 0.60, 0.0, 1.0)
+		var info := TelegraphBus.clamp_world_to_safe_local(self, global_position + Vector2(0, -158))
+		TelegraphBus.draw_badge(overlay, info["pos"] as Vector2, TelegraphBus.SEM_RED, prog, "盾冲", 0.92, float(info["dir"]))

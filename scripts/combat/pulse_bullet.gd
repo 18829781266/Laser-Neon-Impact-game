@@ -10,10 +10,14 @@ var damage: int = 18
 var stance_damage: float = 10.0
 var is_crit: bool = false
 var pierce_left: int = 0
-var weapon_mode: String = "" # "" | "S" | "E" | "R" | "SWORD_BEAM"
+var weapon_mode: String = "" # "" | "S" | "E" | "R" | "SWORD_BEAM" | "FLAME_BLADE"
 var bypass_shield: bool = false
 var trigger_leech: bool = false
+var trigger_cryo: bool = false
+var distance_damage_boost: bool = false
 var owner_player: Node2D = null
+
+var _spawn_pos: Vector2 = Vector2.ZERO
 
 var _life: float = 1.15
 var _t: float = 0.0
@@ -40,6 +44,7 @@ func _ready() -> void:
 	shape.shape = rect
 	add_child(shape)
 
+	_spawn_pos = global_position
 	rotation = direction.angle()
 	_attach_pixel_projectile_sprite()
 
@@ -63,6 +68,9 @@ func _attach_pixel_projectile_sprite() -> void:
 		"SWORD_BEAM":
 			_use_sleek_lance = false
 			VfxManager.attach_looping_pixelfx(self, "proj_sword_beam", 2.15, Color(1.4, 1.15, 1.35, 1.0))
+		"FLAME_BLADE":
+			_use_sleek_lance = false
+			VfxManager.attach_looping_pixelfx(self, "proj_sword_beam", 2.45, Color(1.65, 0.72, 0.24, 1.0))
 		_:
 			# 普通步枪弹 / 棱镜分裂弹[S] / 电弧过载弹[E] 全部采用图2流线型尖梭蓝白等离子枪弹!
 			_use_sleek_lance = true
@@ -229,8 +237,41 @@ func _on_target_hit(target: Node) -> void:
 		queue_free()
 		return
 
+	if weapon_mode == "FLAME_BLADE":
+		var fpos := global_position
+		VfxManager.spawn_pixelfx("plasma_boom", fpos, 2.35, false, 0.0, Color(1.45, 0.75, 0.35, 1.0))
+		VfxManager.spawn_sparks(fpos, Color(1.0, 0.48, 0.16), 16, 1.35, true)
+		AudioSynth.play_sfx("missile_hit", 0.92, 1.04, -3.5)
+		GameManager.request_shake(7.5, 0.14)
+		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
+			if is_instance_valid(node) and node is Node2D and node.has_method("take_damage"):
+				if (node as Node2D).global_position.distance_to(fpos) <= 130.0:
+					node.take_damage(damage, direction * 280.0 + Vector2(0.0, -180.0), true, 0.22, stance_damage, true, fpos.x)
+		queue_free()
+		return
+
+	# 支持星野远程子弹直接点射触发处于 黄●[反] 俯冲窗口的 Boss 弹反!
+	if target.has_method("try_parry_melee"):
+		if bypass_shield or is_crit:
+			if bool(target.call("try_parry_melee", owner_player)):
+				queue_free()
+				return
+		else:
+			var cur_p := int(target.get_meta("parry_rifle_hits", 0)) + 1
+			target.set_meta("parry_rifle_hits", cur_p)
+			if cur_p >= 2 and bool(target.call("try_parry_melee", owner_player)):
+				target.set_meta("parry_rifle_hits", 0)
+				queue_free()
+				return
+
+	var eff_dmg: int = damage
+	if distance_damage_boost:
+		var travel_d: float = global_position.distance_to(_spawn_pos)
+		var dist_mult: float = 1.0 + clampf(travel_d / 750.0, 0.0, 0.45)
+		eff_dmg = int(roundf(float(damage) * dist_mult))
+
 	var knock := direction * (220.0 if weapon_mode == "SWORD_BEAM" else 135.0) + Vector2(0.0, -35.0)
-	target.take_damage(damage, knock, is_crit, 0.05, stance_damage, bypass_shield, global_position.x)
+	target.take_damage(eff_dmg, knock, is_crit, 0.05, stance_damage, bypass_shield, global_position.x)
 
 	# 仅当子弹实际命中敌人（非场景木箱/油桶）时，才为角色积攒大招能量!
 	if not target.is_in_group("destructibles") and is_instance_valid(owner_player) and owner_player.has_method("add_energy"):
@@ -244,11 +285,26 @@ func _on_target_hit(target: Node) -> void:
 				egain = 2.5
 		owner_player.call("add_energy", egain)
 
-	if weapon_mode == "E" or (SaveManager.has_chip("arc_overload") and randf() < 0.30):
+	if trigger_cryo and not target.is_in_group("destructibles"):
+		if target.has_method("apply_slow"):
+			target.call("apply_slow", 0.40, 1.8)
+		var c_stacks: int = int(target.get_meta("cryo_stacks", 0)) + 1
+		if c_stacks >= 6:
+			target.set_meta("cryo_stacks", 0)
+			var canvas_c := VfxManager.get_canvas()
+			if canvas_c:
+				TacticalProjectiles.spawn_hoshino_cryo_shatter(canvas_c, (target as Node2D).global_position + Vector2(0.0, -45.0), int(72.0 * SaveManager.get_damage_multiplier()), owner_player)
+		else:
+			target.set_meta("cryo_stacks", c_stacks)
+
+	if not target.is_in_group("destructibles") and is_instance_valid(owner_player) and owner_player.has_method("on_hoshino_bullet_hit"):
+		owner_player.call("on_hoshino_bullet_hit")
+
+	if weapon_mode == "E" or (SaveManager.has_chip("hoshino_arc_conductor") and randf() < 0.35):
 		_trigger_chain_lightning(target)
 
 	if trigger_leech and not target.is_in_group("destructibles") and is_instance_valid(owner_player) and owner_player.has_method("apply_leech_heal"):
-		owner_player.apply_leech_heal(4.0)
+		owner_player.apply_leech_heal(5.0)
 
 	GameManager.trigger_hitstop(0.032 if not is_crit else 0.05, 0.08)
 	if weapon_mode == "E":
@@ -276,12 +332,13 @@ func _explode_rocket() -> void:
 	AudioSynth.play_sfx("missile_hit", 0.84, 0.96, -1.8)
 	GameManager.request_shake(8.5, 0.16)
 	var hit_enemy: bool = false
+	var rkt_mult: float = 1.30 if SaveManager.has_chip("hoshino_heavy_arsenal") else 1.0
 	for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
 		if is_instance_valid(node) and node is Node2D and node.has_method("take_damage"):
 			var d := (node as Node2D).global_position.distance_to(global_position)
 			if d <= 155.0:
 				var push := ((node as Node2D).global_position - global_position).normalized() * 340.0 + Vector2(0, -180)
-				node.take_damage(damage, push, true, 0.18, 55.0, true, global_position.x)
+				node.take_damage(int(roundf(float(damage) * rkt_mult)), push, true, 0.18, 55.0, true, global_position.x)
 				if not node.is_in_group("destructibles"):
 					hit_enemy = true
 	if hit_enemy and is_instance_valid(owner_player) and owner_player.has_method("add_energy"):

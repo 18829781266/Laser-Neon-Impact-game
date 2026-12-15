@@ -1,11 +1,11 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="SpriteFrames" path="res://assets/sprites/enemies_forge/cyber_ninja_forge/godot/cyber_ninja_forge.tres" id="1_frames"]
+[ext_resource type="SpriteFrames" path="cyber_ninja_forge.tres" id="1_frames"]
 
 [node name="cyber_ninja_forge" type="AnimatedSprite2D"]
-texture_filter = 1
+texture_filter = 2
 sprite_frames = ExtResource("1_frames")
 animation = &"run"
 autoplay = "run"
 centered = false
-offset = Vector2(-96.0, -148.0)
+offset = Vector2(-288.0, -480.0)

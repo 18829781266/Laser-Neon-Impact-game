@@ -5,6 +5,7 @@ class_name EnemyBase
 
 var max_hp: int = 60
 var hp: int = 60
+var atk_mult: float = 1.0
 var is_elite: bool = false
 var is_boss: bool = false
 var uses_gravity: bool = true
@@ -24,13 +25,36 @@ var slow_mult: float = 1.0
 var slow_timer: float = 0.0
 
 var is_dead_ragdoll: bool = false
+var _shattered: bool = false
 var ragdoll_timer: float = 0.0
 var sprite_node: Node2D = null
+# Tier 3 绿✚ 纳米护盾信标机共生供能链接源 (连接生效期间承受伤害减免 75% 且每秒回复体势!)
+var shield_link_source: Node2D = null
+var _top_telegraph_node: EnemyTelegraphOverlay = null
 
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 8
 	add_to_group("enemies")
+
+## 供子类在 z_index = 58 置顶层绘制绝不被爆炸遮挡的 108x54px 三件套主徽标与多拍时序槽!
+func _draw_telegraph_overlay(_overlay: CanvasItem) -> void:
+	pass
+
+## 供具备本体俯冲/近身黄●弹反窗口的 Boss 重写 (如 B03 天坠螺旋断罪枪)
+func try_parry_melee(_by_player: Node2D) -> bool:
+	return false
+
+class EnemyTelegraphOverlay extends Node2D:
+	var host_enemy: EnemyBase = null
+	func _ready() -> void:
+		z_index = 58
+		z_as_relative = false
+	func _process(_delta: float) -> void:
+		queue_redraw()
+	func _draw() -> void:
+		if is_instance_valid(host_enemy) and not host_enemy.is_dead_ragdoll and host_enemy.hp > 0:
+			host_enemy._draw_telegraph_overlay(self)
 
 func _physics_process(delta: float) -> void:
 	if slow_timer > 0.0:
@@ -54,8 +78,11 @@ func _physics_process(delta: float) -> void:
 		stance_broken_timer -= delta
 		if is_instance_valid(sprite_node) and flash_timer <= 0.0:
 			sprite_node.modulate = Color(1.4, 1.25, 0.45, 1.0)
-		if uses_gravity and not is_on_floor():
-			velocity.y += 1350.0 * delta
+		if uses_gravity:
+			if not is_on_floor():
+				velocity.y += 1350.0 * delta
+		else:
+			velocity.y = move_toward(velocity.y, 0.0, 950.0 * delta)
 		velocity.x = move_toward(velocity.x, 0.0, 1100.0 * delta)
 		if stance_broken_timer <= 0.0:
 			stance = max_stance
@@ -67,8 +94,11 @@ func _physics_process(delta: float) -> void:
 
 	if stun_timer > 0.0:
 		stun_timer -= delta
-		if uses_gravity and not is_on_floor():
-			velocity.y += 1350.0 * delta
+		if uses_gravity:
+			if not is_on_floor():
+				velocity.y += 1350.0 * delta
+		else:
+			velocity.y = move_toward(velocity.y, 0.0, 950.0 * delta)
 		velocity.x = move_toward(velocity.x, 0.0, 950.0 * delta)
 		move_and_slide()
 		queue_redraw()
@@ -101,10 +131,18 @@ func take_damage(
 	var final_crit: bool = is_crit
 	var final_stance_dmg: float = stance_dmg
 
-	# 1. 破防瘫痪期间：全伤害强制必暴击 + 处决超频芯片额外倍率!
+	# 0. Tier 3 绿✚ 共生护盾链路保护判定 (提示玩家先断绿链信标!)
+	if is_instance_valid(shield_link_source) and stance_broken_timer <= 0.0:
+		final_dmg = maxi(1, int(float(final_dmg) * 0.25))
+		final_stance_dmg *= 0.25
+		final_crit = false
+		AudioSynth.play_sfx("shield_clang", 1.25, 1.35, -5.5)
+
+	# 1. 破防瘫痪期间：全伤害强制必暴击 + 雷恩断头台处决印额外倍率!
 	if stance_broken_timer > 0.0:
 		final_crit = true
-		var break_mult: float = 2.25 if SaveManager.has_chip("exec_overclock") else 1.75
+		var is_guillotine: bool = SaveManager.has_chip("ryan_execution_guillotine") and GameManager.selected_char == "ryan"
+		var break_mult: float = 2.35 if is_guillotine else 1.75
 		final_dmg = int(float(amount) * (break_mult / (1.65 if is_crit else 1.0)))
 
 	# 2. 正面防暴护盾判定 (普通正面子弹减伤85%，背击双倍削韧!)
@@ -161,7 +199,6 @@ func _on_stance_broken() -> void:
 	VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0, -35), 2.8)
 	VfxManager.spawn_pixelfx("chain_zap", global_position + Vector2(0, -70), 2.5)
 	VfxManager.spawn_sparks(global_position + Vector2(0, -70), VfxManager.COLOR_CRIT_GOLD, 18, 1.3)
-	VfxManager.spawn_damage_number(global_position + Vector2(0, -135), 0, true)
 
 func _on_boss_defeated() -> void:
 	pass
@@ -189,6 +226,10 @@ func _process_ragdoll_flight(delta: float) -> void:
 		_shatter_explode()
 
 func _shatter_explode() -> void:
+	if _shattered:
+		return
+	_shattered = true
+	set_physics_process(false)
 	var col := VfxManager.COLOR_TECH_CYAN if is_elite else VfxManager.COLOR_NEON_PINK
 	VfxManager.spawn_pixelfx("shatter_debris", global_position, 2.1 if is_elite else 1.6)
 	if is_elite:
@@ -199,7 +240,13 @@ func _shatter_explode() -> void:
 	queue_free()
 
 func _draw() -> void:
-	if is_dead_ragdoll or is_boss:
+	if is_dead_ragdoll:
+		return
+	# 绘制护盾供能气泡光环 (科技青蓝，不与治疗绿混淆)
+	if is_instance_valid(shield_link_source):
+		draw_circle(Vector2(0, -56), 54.0, Color(0.18, 0.92, 1.0, 0.14))
+		draw_arc(Vector2(0, -56), 54.0, 0.0, TAU, 28, Color(0.18, 0.92, 1.0, 0.85), 2.5, true)
+	if is_boss:
 		return
 	if hp >= max_hp and not is_elite and not has_stance_bar:
 		return
@@ -212,13 +259,10 @@ func _draw() -> void:
 	var fill_col := Color(0.0, 0.95, 1.0) if is_elite else Color(1.0, 0.2, 0.62)
 	draw_rect(Rect2(-bar_w * 0.5, y_off, bar_w * ratio, bar_h), fill_col)
 
-	# 绘制黄色体势条与破防状态提示
+	# 绘制黄色体势条
 	if has_stance_bar:
 		var sy := y_off + bar_h + 3.0
 		draw_rect(Rect2(-bar_w * 0.5 - 1, sy - 1, bar_w + 2, 6.0), Color(0.05, 0.02, 0.12, 0.92))
-		if stance_broken_timer > 0.0:
-			var font := ThemeDB.fallback_font
-			draw_string(font, Vector2(-58, y_off - 8), "★ BREAK! 破防必暴 ★", HORIZONTAL_ALIGNMENT_CENTER, 116, 12, Color(1.0, 0.92, 0.22))
-		else:
+		if stance_broken_timer <= 0.0:
 			var s_ratio := clampf(stance / maxf(1.0, max_stance), 0.0, 1.0)
 			draw_rect(Rect2(-bar_w * 0.5, sy, bar_w * s_ratio, 4.5), Color(1.0, 0.82, 0.18))

@@ -335,7 +335,7 @@ class AbyssalLeviathanDevour extends Node2D:
 		var span := _get_swamp_span()
 		var min_x: float = global_position.x + minf(span.x, span.y) - 65.0
 		var max_x: float = global_position.x + maxf(span.x, span.y) + 95.0
-		var ult_mult: float = (1.25 if SaveManager.has_chip("ult_dynamo") else 1.0) * SaveManager.get_damage_multiplier()
+		var ult_mult: float = (1.30 if SaveManager.has_chip("ryan_abyss_resonance") else 1.0) * SaveManager.get_damage_multiplier()
 
 		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
 			if not is_instance_valid(node) or not (node is Node2D) or not node.has_method("take_damage"):
@@ -912,13 +912,14 @@ class AncientParticleCannon extends Node2D:
 		var half_h: float = 68.0 if is_preheat else 108.0
 
 		var hit_any := false
+		var cannon_mult: float = 1.30 if SaveManager.has_chip("hoshino_cannon_overclock") else 1.0
 		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
 			if not is_instance_valid(node) or not (node is Node2D) or not node.has_method("take_damage"):
 				continue
 			var npos := (node as Node2D).global_position + Vector2(0.0, -48.0)
 			if npos.x >= min_x and npos.x <= max_x and absf(npos.y - muz_world.y) <= half_h:
 				var push := Vector2(facing * (55.0 if is_preheat else 135.0), -25.0)
-				node.take_damage(base_dmg, push, is_crit, 0.06, stance_dmg, true, muz_world.x)
+				node.take_damage(int(roundf(float(base_dmg) * cannon_mult)), push, is_crit, 0.06, stance_dmg, true, muz_world.x)
 				hit_any = true
 				if randf() < (0.35 if is_preheat else 0.55):
 					var fx_name := "hit_spark" if is_preheat else ("crit_burst" if is_crit else "neon_custom")
@@ -952,6 +953,8 @@ class AncientParticleCannon extends Node2D:
 		AudioSynth.stop_beam_loop()
 		if is_instance_valid(player_ref):
 			player_ref.set("siege_recoil_jitter", 0.0)
+			if SaveManager.has_chip("hoshino_cannon_overclock") and player_ref.has_method("grant_overdrive"):
+				player_ref.call("grant_overdrive", "S", 28)
 
 		var boom_center := global_position + Vector2(facing * 140.0, -76.0)
 		var boom_ground := global_position + Vector2(facing * 140.0, -4.0)

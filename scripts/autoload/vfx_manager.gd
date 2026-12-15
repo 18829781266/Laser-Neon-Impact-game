@@ -149,37 +149,20 @@ func spawn_forge_fx(
 	anim.animation_finished.connect(anim.queue_free)
 	return anim
 
-## 弹出伤害数字 (暴击放大弹出 + 霓虹描边)
+## 弹出伤害数字 (纯数字街头霓虹描边 + 抛物线弹跳 + 暴击钻石脉冲角标)
 func spawn_damage_number(world_pos: Vector2, amount: int, is_crit: bool = false, custom_color: Color = Color.WHITE) -> void:
+	if amount <= 0:
+		return
 	var parent := get_canvas()
 	if parent == null:
 		return
-	var holder := Node2D.new()
-	holder.global_position = world_pos + Vector2(randf_range(-14.0, 14.0), -20.0)
-	holder.z_index = 60
-	parent.add_child(holder)
-
-	var lbl := Label.new()
-	lbl.text = ("CRIT! %d" % amount) if is_crit else str(amount)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var font_sz: int = 30 if is_crit else 20
-	lbl.add_theme_font_size_override("font_size", font_sz)
-	var col: Color = COLOR_CRIT_GOLD if is_crit else custom_color
-	lbl.add_theme_color_override("font_color", col)
-	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.02, 0.14, 1.0))
-	lbl.add_theme_constant_override("outline_size", 6)
-	lbl.position = Vector2(-60.0, -20.0)
-	lbl.custom_minimum_size = Vector2(120.0, 40.0)
-	holder.add_child(lbl)
-
-	holder.scale = Vector2(1.75, 1.75) if is_crit else Vector2(1.15, 1.15)
-
-	var tw := holder.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(holder, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(holder, "position:y", holder.position.y - (68.0 if is_crit else 44.0), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(holder, "modulate:a", 0.0, 0.25).set_delay(0.32)
-	tw.chain().tween_callback(holder.queue_free)
+	var pop := CyberDamagePopupNode.new()
+	pop.global_position = world_pos + Vector2(randf_range(-16.0, 16.0), -20.0)
+	pop.amount = amount
+	pop.is_crit = is_crit
+	pop.custom_color = custom_color
+	pop.z_index = 62 if is_crit else 60
+	parent.add_child(pop)
 
 ## 星野开火弹壳物理抛射 + 落地清脆叮当彩蛋 (PRD 3.1)
 func spawn_shell_casing(world_pos: Vector2, eject_dir: float, floor_y: float = 560.0) -> void:
@@ -229,7 +212,7 @@ func spawn_afterimage(source_sprites: Array, tint: Color = Color(1.0, 0.18, 0.62
 				continue
 			var copy_anim := Sprite2D.new()
 			copy_anim.texture = tex
-			copy_anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			copy_anim.texture_filter = anim_sp.texture_filter
 			copy_anim.centered = anim_sp.centered
 			copy_anim.offset = anim_sp.offset
 			copy_anim.flip_h = anim_sp.flip_h
@@ -242,7 +225,7 @@ func spawn_afterimage(source_sprites: Array, tint: Color = Color(1.0, 0.18, 0.62
 				continue
 			var copy := Sprite2D.new()
 			copy.texture = sp.texture
-			copy.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			copy.texture_filter = sp.texture_filter
 			copy.centered = sp.centered
 			copy.offset = sp.offset
 			copy.flip_h = sp.flip_h
@@ -393,3 +376,98 @@ class SparkBurst extends Node2D:
 			else:
 				var tail: Vector2 = pos - p["vel"].normalized() * (sz * 2.8 * t)
 				draw_line(tail, pos, c, sz * 0.75)
+
+
+# --- 街机斜切双层霓虹纯数字伤害跳字 (零文字前缀，高辨识度粗描边+硬阴影+暴击星芒) ---
+class CyberDamagePopupNode extends Node2D:
+	var amount: int = 0
+	var is_crit: bool = false
+	var custom_color: Color = Color.WHITE
+
+	const LIFETIME: float = 0.58
+	var _age: float = 0.0
+	var _vel: Vector2 = Vector2.ZERO
+	var _font_sz: int = 23
+
+	func _ready() -> void:
+		_font_sz = (40 if amount >= 150 else 36) if is_crit else 23
+		var vx: float = randf_range(-46.0, 46.0)
+		var vy: float = -205.0 if is_crit else -160.0
+		_vel = Vector2(vx, vy)
+		var start_s: float = 1.85 if is_crit else 1.28
+		scale = Vector2(start_s, start_s)
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= LIFETIME:
+			queue_free()
+			return
+		_vel.y += 440.0 * delta
+		position += _vel * delta
+
+		var pop_dur: float = 0.13 if is_crit else 0.10
+		if _age < pop_dur:
+			var u: float = _age / pop_dur
+			var start_s: float = 1.85 if is_crit else 1.28
+			var s_val: float = lerpf(start_s, 1.0, 1.0 - pow(1.0 - u, 3.0))
+			scale = Vector2(s_val, s_val)
+		else:
+			scale = Vector2.ONE
+		queue_redraw()
+
+	func _draw() -> void:
+		var remain: float = LIFETIME - _age
+		var a: float = clampf(remain / 0.20, 0.0, 1.0)
+		if a <= 0.01:
+			return
+
+		var txt: String = str(amount)
+		var font: Font = CyberUiTheme.get_num_font()
+		if font == null:
+			font = ThemeDB.fallback_font
+
+		var shear_xform := Transform2D(Vector2(1.0, 0.0), Vector2(-0.16, 1.0), Vector2.ZERO)
+		draw_set_transform_matrix(shear_xform)
+
+		var box_w: float = 160.0
+		var pos_base := Vector2(-box_w * 0.5, float(_font_sz) * 0.35)
+
+		# 1. 暴击初现 0.16s 四角钻石星芒脉冲 (纯几何视觉冲击，不含任何文字!)
+		if is_crit and _age < 0.16:
+			var bu: float = _age / 0.16
+			var ba: float = (1.0 - bu) * 0.90
+			var br: float = lerpf(18.0, 44.0, bu)
+			var spark_c := Color(1.0, 0.88, 0.25, ba)
+			for i in range(4):
+				var ang: float = float(i) * (PI * 0.5) + 0.35
+				var p0 := Vector2.from_angle(ang) * (br * 0.45)
+				var p1 := Vector2.from_angle(ang) * br
+				draw_line(p0, p1, spark_c, 2.2 * (1.0 - bu * 0.5), true)
+
+		# 2. 柔和霓虹光晕底衬
+		var glow_col := Color(1.0, 0.52, 0.08, 0.26 * a) if is_crit else Color(0.08, 0.85, 1.0, 0.18 * a)
+		draw_circle(Vector2(0.0, -4.0), float(_font_sz) * (0.68 if is_crit else 0.52), glow_col)
+
+		# 3. 3D 硬边立体阴影偏移
+		var shadow_off := Vector2(2.6, 3.6) if is_crit else Vector2(1.8, 2.5)
+		draw_string(font, pos_base + shadow_off, txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, Color(0.03, 0.01, 0.09, 0.94 * a))
+
+		# 4. 加粗浓墨描边
+		var outline_w: int = 9 if is_crit else 6
+		draw_string_outline(font, pos_base, txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, outline_w, Color(0.05, 0.02, 0.12, 0.98 * a))
+
+		# 5. 高饱和主体填充 + 顶部高光渐变叠层
+		var fill_col: Color
+		if custom_color != Color.WHITE:
+			fill_col = Color(custom_color.r, custom_color.g, custom_color.b, a)
+		elif is_crit:
+			fill_col = Color(1.0, 0.80, 0.16, a)
+		else:
+			fill_col = Color(0.94, 0.99, 1.0, a)
+		draw_string(font, pos_base, txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, fill_col)
+
+		var hi_col := Color(1.0, 0.97, 0.72, 0.92 * a) if is_crit else Color(1.0, 1.0, 1.0, 0.85 * a)
+		var hi_off := Vector2(0.0, -1.5) if is_crit else Vector2(0.0, -1.0)
+		draw_string(font, pos_base + hi_off, txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, hi_col)
+
+		draw_set_transform_matrix(Transform2D.IDENTITY)

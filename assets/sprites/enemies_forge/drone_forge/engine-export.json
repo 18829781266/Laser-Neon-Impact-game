@@ -6,24 +6,24 @@
     "version": "0.6.0"
   },
   "source": {
-    "path": "../../_forge_staging/monsters_v2/drone/built_clips/animation-clips.json",
-    "sha256": "6e60f2cc39184e324ab2bf487fb8c670c98cf463e9cbfcfdfc18d3c197961eb3",
-    "bytes": 20519,
+    "path": "../built_clips/animation-clips.json",
+    "sha256": "53f46a1c1acae1cf454e31d78a60dfe2d111c618ea0c6d5ef20b74025bfa8695",
+    "bytes": 25474,
     "schema": "generate2dsprite.animation_clips.v2"
   },
   "targets": [
     "godot-spriteframes"
   ],
   "frame_size": [
-    96,
-    96
+    480,
+    480
   ],
   "anchor_px": [
-    48.0,
-    48.0
+    240.0,
+    240.0
   ],
-  "sampling": "nearest",
-  "pixel_art": true,
+  "sampling": "linear",
+  "pixel_art": false,
   "art_source": "host_image",
   "placeholder": false,
   "default_clip": "hover",
@@ -35,21 +35,22 @@
       {
         "index": 0,
         "size": [
-          302,
-          302
+          1938,
+          1454
         ],
-        "cells": 8,
+        "cells": 10,
         "clips": [
           "hover",
-          "arming"
+          "arming",
+          "relay_hover"
         ]
       }
     ]
   },
   "scale": {
     "pixel_size": 0.01,
-    "subject_height_px": 50.0,
-    "world_height": 0.5,
+    "subject_height_px": 260.0,
+    "world_height": 2.6,
     "source": "Godot default pixel size",
     "subject_height_source": "body_height_px"
   },
@@ -72,7 +73,7 @@
       "loop_policy": "cycle",
       "events_ms": [],
       "page": 0,
-      "role": "player",
+      "role": "enemy",
       "tick_grid": {
         "hz": 60,
         "max_drift_ms": 0.333,
@@ -124,7 +125,7 @@
       "loop_policy": "cycle",
       "events_ms": [],
       "page": 0,
-      "role": "player",
+      "role": "enemy",
       "tick_grid": {
         "hz": 60,
         "max_drift_ms": 0.0,
@@ -157,34 +158,84 @@
           3.0
         ]
       }
+    },
+    "relay_hover": {
+      "frames": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "duration_ms": [
+        83,
+        84,
+        83,
+        83
+      ],
+      "total_duration_ms": 333,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "enemy",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.333,
+        "frame_ticks": [
+          5,
+          5,
+          5,
+          5
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 19.98,
+        "cycle_aligned": false,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        5,
+        5,
+        5,
+        5
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          5.0,
+          5.0,
+          5.0,
+          5.0
+        ]
+      }
     }
   },
-  "states": {
-    "idle": "hover"
-  },
+  "states": {},
   "unused_frames": [],
   "mapping": {
     "anchor_px": [
-      48.0,
-      48.0
+      240.0,
+      240.0
     ],
     "frame_size": [
-      96,
-      96
+      480,
+      480
     ],
     "anchor_normalized_top_left": [
       0.5,
       0.5
     ],
-    "sampling": "nearest",
+    "sampling": "linear",
     "godot": {
       "animated_sprite_2d": {
         "centered": false,
         "offset": [
-          -48.0,
-          -48.0
+          -240.0,
+          -240.0
         ],
-        "texture_filter": 1
+        "texture_filter": 2
       },
       "animated_sprite_3d": {
         "centered": true,
@@ -193,7 +244,7 @@
           0.0
         ],
         "pixel_size": 0.01,
-        "texture_filter": 0
+        "texture_filter": 3
       }
     },
     "unity": {
@@ -202,21 +253,21 @@
         0.5
       ],
       "pixels_per_unit": 100.0,
-      "filter_mode": "Point"
+      "filter_mode": "Bilinear"
     },
     "phaser": {
       "origin": [
         0.5,
         0.5
       ],
-      "pixel_art": true
+      "pixel_art": false
     },
     "pixi": {
       "anchor": [
         0.5,
         0.5
       ],
-      "scale_mode": "nearest"
+      "scale_mode": "linear"
     },
     "pitch_compensation": {
       "applies_to": "yaw-only (fixed-y) billboards seen by a pitched camera",
@@ -226,18 +277,18 @@
   "files": [
     {
       "path": "godot/drone_forge-atlas-00.png",
-      "sha256": "28830bcb60babfa05bf5b5467a34fc5c8ef169ee355ea7bc08ddd57fff7d3f96",
-      "bytes": 49173
+      "sha256": "f35621b40b7812e1b32b5923e64e5de056f3ec00d3873f2872e6d1936c794bbf",
+      "bytes": 814598
     },
     {
       "path": "godot/drone_forge.tres",
-      "sha256": "9a4ab0c1553e366dcec7d02f81a112194e1d3f482378086c88396a3391d1c5cb",
-      "bytes": 1958
+      "sha256": "84ebfc4ca5ae24dc051f9d75c5f08670816fd51dd93e5457a2005d9230cdbb68",
+      "bytes": 2599
     },
     {
       "path": "godot/drone_forge.tscn",
-      "sha256": "cb5d5abc350480e2847830315146b1a5197a911fdf46e735a5351a4e43df0968",
-      "bytes": 305
+      "sha256": "0be6958acf32b8bf288755f0952713e24486739475b986ee2aed99212483ace2",
+      "bytes": 307
     }
   ],
   "qa": {
@@ -253,7 +304,7 @@
         "id": "godot_spriteframes_roundtrip",
         "status": "pass",
         "value": {
-          "animations": 2
+          "animations": 3
         },
         "threshold": null
       },
@@ -266,78 +317,98 @@
       {
         "id": "atlas_max_side_px",
         "status": "pass",
-        "value": 302,
+        "value": 1938,
         "threshold": 4096
       },
       {
         "id": "source_frame_hashes",
         "status": "pass",
         "value": {
-          "verified": 8,
-          "frames": 8
+          "verified": 12,
+          "frames": 12
         },
         "threshold": null
       }
     ],
     "inputs": [
       {
-        "path": "../../_forge_staging/monsters_v2/drone/built_clips/animation-clips.json",
-        "sha256": "6e60f2cc39184e324ab2bf487fb8c670c98cf463e9cbfcfdfc18d3c197961eb3",
-        "bytes": 20519
+        "path": "../built_clips/animation-clips.json",
+        "sha256": "53f46a1c1acae1cf454e31d78a60dfe2d111c618ea0c6d5ef20b74025bfa8695",
+        "bytes": 25474
       },
       {
-        "path": "../../_forge_staging/monsters_v2/drone/built_clips/frames/frame-00.png",
-        "sha256": "446e96aabe2eea75a881c26095ea2d169536a70ef2c074a0ab9281e64d4abb96",
-        "bytes": 6299
+        "path": "../built_clips/frames/frame-00.png",
+        "sha256": "5f9080f69deec1add96c757aee51ac3f4b113181e651306b7fc4bdffd1bbfd04",
+        "bytes": 88490
       },
       {
-        "path": "../../_forge_staging/monsters_v2/drone/built_clips/frames/frame-01.png",
-        "sha256": "193955787fa385927802c70d2c8cdde2c881345e568806b5077d3551815b6781",
-        "bytes": 6335
+        "path": "../built_clips/frames/frame-01.png",
+        "sha256": "8b05975e086c13723366aa1b7c6610d081e180653db79b71789166b52aceae14",
+        "bytes": 93372
       },
       {
-        "path": "../../_forge_staging/monsters_v2/drone/built_clips/frames/frame-02.png",
-        "sha256": "95f8211dd1717c246f449c181bd3d538fa66b390d28873777fbb5319a64871ed",
-        "bytes": 6230
+        "path": "../built_clips/frames/frame-02.png",
+        "sha256": "3ce12f8f18527cf910a3eb6d49e011f9dd277fe84ab6c11bce178cfd396ea8bd",
+        "bytes": 88485
       },
       {
-        "path": "../../_forge_staging/monsters_v2/drone/built_clips/frames/frame-03.png",
-        "sha256": "5349c48c3fa7a53bc474e135e6a7c3aaccd228c5d915d3d6a42138eba0f979e0",
-        "bytes": 6341
+        "path": "../built_clips/frames/frame-03.png",
+        "sha256": "8b05975e086c13723366aa1b7c6610d081e180653db79b71789166b52aceae14",
+        "bytes": 93372
       },
       {
-        "path": "../../_forge_staging/monsters_v2/drone/built_clips/frames/frame-04.png",
-        "sha256": "1b9940a20b29d48a4e287c6e911b2ad6cd28fb1618f8836cd624e87769472a9d",
-        "bytes": 6072
+        "path": "../built_clips/frames/frame-04.png",
+        "sha256": "8b0d7c99588110f4bdab6d620a05d2707ea2d727cd1daf57041e960d37a9e46c",
+        "bytes": 94588
       },
       {
-        "path": "../../_forge_staging/monsters_v2/drone/built_clips/frames/frame-05.png",
-        "sha256": "bed3e0e32451a1bebc08f96a2118a134d2fe122ccccc467095fde1a6f1c6afec",
-        "bytes": 6272
+        "path": "../built_clips/frames/frame-05.png",
+        "sha256": "a649fab99c5caaa17addb13cbb9a2f4db71da6a7c87109732df26dfa7973751e",
+        "bytes": 94003
       },
       {
-        "path": "../../_forge_staging/monsters_v2/drone/built_clips/frames/frame-06.png",
-        "sha256": "8f3b46c5a0c378c8d55c8ffc8a8d94055fd5e528dab78f989f8009977d83c776",
-        "bytes": 6070
+        "path": "../built_clips/frames/frame-06.png",
+        "sha256": "2a98671d83952dea76903ea8e46527b99e2ee6e6fb7c333d3521e270997448eb",
+        "bytes": 93449
       },
       {
-        "path": "../../_forge_staging/monsters_v2/drone/built_clips/frames/frame-07.png",
-        "sha256": "5e9f4a82c3b57d73d895dace6cf742c9f0802c6c2dd044a227b18c90b88359e0",
-        "bytes": 6304
+        "path": "../built_clips/frames/frame-07.png",
+        "sha256": "dd67d2f6449cf3ced34b2008c830a9ae3511d5632a29fa1f90dcd48ba39c5f75",
+        "bytes": 94277
+      },
+      {
+        "path": "../built_clips/frames/frame-08.png",
+        "sha256": "9c50bcde7375c8e455e6c5e2dd231fe3e17af8c927bded33e8d0c021a373214e",
+        "bytes": 88327
+      },
+      {
+        "path": "../built_clips/frames/frame-09.png",
+        "sha256": "3d1b6d3641d52a5d3c76125f184847c9f1cd97a3177c50fe95ac1c8931ea0d5f",
+        "bytes": 93083
+      },
+      {
+        "path": "../built_clips/frames/frame-10.png",
+        "sha256": "58c63ff98357a8682d26aed73e9f171438c24252c24d6c9cc4441b579a559949",
+        "bytes": 88325
+      },
+      {
+        "path": "../built_clips/frames/frame-11.png",
+        "sha256": "3d1b6d3641d52a5d3c76125f184847c9f1cd97a3177c50fe95ac1c8931ea0d5f",
+        "bytes": 93083
       }
     ],
     "outputs": [
       {
         "path": "godot/drone_forge-atlas-00.png",
-        "sha256": "28830bcb60babfa05bf5b5467a34fc5c8ef169ee355ea7bc08ddd57fff7d3f96"
+        "sha256": "f35621b40b7812e1b32b5923e64e5de056f3ec00d3873f2872e6d1936c794bbf"
       },
       {
         "path": "godot/drone_forge.tres",
-        "sha256": "9a4ab0c1553e366dcec7d02f81a112194e1d3f482378086c88396a3391d1c5cb"
+        "sha256": "84ebfc4ca5ae24dc051f9d75c5f08670816fd51dd93e5457a2005d9230cdbb68"
       },
       {
         "path": "godot/drone_forge.tscn",
-        "sha256": "cb5d5abc350480e2847830315146b1a5197a911fdf46e735a5351a4e43df0968"
+        "sha256": "0be6958acf32b8bf288755f0952713e24486739475b986ee2aed99212483ace2"
       }
     ],
     "tool": {

@@ -49,8 +49,26 @@ class OverdrivePickup extends Area2D:
 			queue_free()
 
 	func _draw() -> void:
-		var col := Color(0.06, 0.95, 1.0) if mode == "E" else (Color(1.0, 0.42, 0.18) if mode == "R" else Color(1.0, 0.22, 0.64))
-		var sub := "ARC" if mode == "E" else ("RKT" if mode == "R" else "SPR")
+		var is_ryan: bool = GameManager.selected_char == "ryan"
+		var eff_mode: String = ("F" if mode == "R" else "B") if is_ryan else mode
+		var col: Color
+		var sub: String
+		match eff_mode:
+			"B":
+				col = Color(1.0, 0.20, 0.56)
+				sub = "BLD"
+			"F":
+				col = Color(1.0, 0.56, 0.16)
+				sub = "FLM"
+			"E":
+				col = Color(0.06, 0.95, 1.0)
+				sub = "ARC"
+			"R":
+				col = Color(1.0, 0.42, 0.18)
+				sub = "RKT"
+			_:
+				col = Color(1.0, 0.22, 0.64)
+				sub = "SPR"
 		var pulse := 0.5 + 0.5 * sin(_t * 7.5)
 		draw_circle(Vector2.ZERO, 28.0 + pulse * 4.0, Color(col.r, col.g, col.b, 0.16 + pulse * 0.12))
 		draw_arc(Vector2.ZERO, 25.0, _t * 1.8, _t * 1.8 + PI * 0.75, 18, Color(col.r, col.g, col.b, 0.55), 1.6, true)
@@ -62,7 +80,7 @@ class OverdrivePickup extends Area2D:
 		CyberUiTheme.draw_corner_brackets(self, Rect2(-23.0, -23.0, 46.0, 46.0), 7.0, col.lightened(0.25), 1.6)
 
 		var f_num := CyberUiTheme.get_num_font()
-		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(-18.0, 4.0), mode, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 19, Color.WHITE, CyberUiTheme.COL_OUTLINE, 3)
+		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(-18.0, 4.0), eff_mode, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 19, Color.WHITE, CyberUiTheme.COL_OUTLINE, 3)
 		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(-18.0, 15.5), sub, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 8, col.lightened(0.28), CyberUiTheme.COL_OUTLINE, 2)
 
 
@@ -301,3 +319,125 @@ class ConveyorPlatform extends StaticBody2D:
 			if cx > -width * 0.5 + 8.0 and cx < width * 0.5 - 8.0:
 				draw_line(Vector2(cx - 6.0 * dir, 6.0), Vector2(cx, 12.0), Color(0.0, 0.96, 1.0, 0.9), 2.5)
 				draw_line(Vector2(cx, 12.0), Vector2(cx - 6.0 * dir, 18.0), Color(0.0, 0.96, 1.0, 0.9), 2.5)
+
+
+# =========================================================================
+# 6. 可充能战术环境克制立柱 (PolarityPillar: "EMP"电桩 / "CRYO"液冷柱 / "POLARITY"极性逆转塔)
+# 保障单角色不换人通关 B04(断绿链)/B07(灭熔甲触发热冲击)/B08(破自适应双相位) 永不卡死!
+# =========================================================================
+class PolarityPillar extends Area2D:
+	var pillar_mode: String = "EMP" # "EMP" | "CRYO" | "POLARITY"
+	var max_hp: int = 42
+	var hp: int = 42
+	var recharge_duration: float = 13.5
+	var _cooldown: float = 0.0
+	var _flash: float = 0.0
+	var _t: float = 0.0
+
+	func _ready() -> void:
+		collision_layer = 16
+		collision_mask = 0
+		z_index = 8
+		add_to_group("destructibles")
+		var cs := CollisionShape2D.new()
+		var r := RectangleShape2D.new()
+		r.size = Vector2(64.0, 118.0)
+		cs.shape = r
+		cs.position = Vector2(0.0, -59.0)
+		add_child(cs)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _flash > 0.0:
+			_flash -= delta
+		if _cooldown > 0.0:
+			_cooldown -= delta
+			if _cooldown <= 0.0:
+				hp = max_hp
+				collision_layer = 16
+				if not is_in_group("destructibles"):
+					add_to_group("destructibles")
+				AudioSynth.play_sfx("powerup", 1.15, 1.25, -4.5)
+		queue_redraw()
+
+	func take_damage(amount: int, _k: Vector2 = Vector2.ZERO, _c: bool = false, _s: float = 0.0, _sd: float = 0.0, _b: bool = false, _sx: float = 0.0) -> void:
+		if _cooldown > 0.0:
+			return
+		hp -= amount
+		_flash = 0.08
+		if hp <= 0:
+			_activate_pillar_pulse()
+
+	func _activate_pillar_pulse() -> void:
+		_cooldown = recharge_duration
+		collision_layer = 0
+		remove_from_group("destructibles")
+		var center := global_position + Vector2(0.0, -64.0)
+		var col := _get_mode_color()
+		VfxManager.spawn_pixelfx("emp_nova", center, 3.2)
+		VfxManager.spawn_sparks(center, col, 28, 1.65, true)
+		AudioSynth.play_sfx("emp_blast", 0.95, 1.08, 0.5)
+		GameManager.request_shake(14.0, 0.24)
+
+		for node in get_tree().get_nodes_in_group("enemies"):
+			if not is_instance_valid(node) or not (node is Node2D):
+				continue
+			if node.has_method("on_polarity_pillar_triggered"):
+				node.call("on_polarity_pillar_triggered", pillar_mode)
+			elif node is EnemyBase:
+				var eb := node as EnemyBase
+				if is_instance_valid(eb.shield_link_source):
+					eb.shield_link_source = null
+				if eb.global_position.distance_to(global_position) <= 440.0:
+					if pillar_mode == "CRYO":
+						eb.apply_slow(0.45, 3.2)
+					eb.take_damage(75, Vector2(0, -180), true, 0.3, 155.0, true, global_position.x)
+
+	func _get_mode_color() -> Color:
+		match pillar_mode:
+			"CRYO":
+				return Color(0.18, 0.96, 1.0)
+			"POLARITY":
+				return Color(1.0, 0.82, 0.24)
+			_:
+				return TelegraphBus.COL_GRN
+
+	func _get_mode_title() -> String:
+		match pillar_mode:
+			"CRYO":
+				return "❄ 极性液冷柱"
+			"POLARITY":
+				return "⚡ 极性逆转塔"
+			_:
+				return "⚡ EMP断链桩"
+
+	func _draw() -> void:
+		var col := Color.WHITE if _flash > 0.0 else _get_mode_color()
+		var ready_flag := (_cooldown <= 0.0)
+		var alpha := 1.0 if ready_flag else 0.36
+		var body_col := Color(0.08, 0.12, 0.22, 0.94)
+		# 基座与方尖塔柱体
+		draw_rect(Rect2(-24.0, -16.0, 48.0, 16.0), Color(0.14, 0.16, 0.26), true)
+		var obelisk := PackedVector2Array([
+			Vector2(-18.0, -16.0),
+			Vector2(-14.0, -96.0),
+			Vector2(0.0, -116.0),
+			Vector2(14.0, -96.0),
+			Vector2(18.0, -16.0),
+		])
+		draw_colored_polygon(obelisk, body_col)
+		draw_polyline(CyberUiTheme.close_poly(obelisk), Color(col.r, col.g, col.b, alpha), 2.4, true)
+
+		# 柱心浮动晶体核
+		var core_y := -66.0 + sin(_t * 5.0) * 4.0
+		draw_circle(Vector2(0.0, core_y), 16.0, Color(col.r, col.g, col.b, 0.22 * alpha))
+		draw_circle(Vector2(0.0, core_y), 8.5, Color(col.r, col.g, col.b, alpha))
+		if ready_flag:
+			draw_circle(Vector2(0.0, core_y), 4.0, Color.WHITE)
+			var f_ui := CyberUiTheme.get_ui_font()
+			CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(-58.0, -126.0), _get_mode_title(), HORIZONTAL_ALIGNMENT_CENTER, 116.0, 12, col.lightened(0.22), TelegraphBus.COL_BG_INK, 2)
+		else:
+			var u := clampf(1.0 - _cooldown / recharge_duration, 0.0, 1.0)
+			draw_arc(Vector2(0.0, core_y), 20.0, -PI * 0.5, -PI * 0.5 + TAU * u, 24, col, 3.0, true)
+			var f_num := CyberUiTheme.get_num_font()
+			CyberUiTheme.draw_outlined_string(self, f_num, Vector2(-36.0, -124.0), "%.0fs" % ceilf(_cooldown), HORIZONTAL_ALIGNMENT_CENTER, 72.0, 12, Color(0.75, 0.85, 0.95), TelegraphBus.COL_BG_INK, 2)

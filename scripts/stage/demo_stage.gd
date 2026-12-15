@@ -1,9 +1,8 @@
 extends Node2D
-## 《霓虹冲击：Neon Breaker》一镜到底 4 战区立体双岔路长卷轴关卡 (6400px)
-## Zone 1: 街头前哨 (0..1600) -> 芯片三选一 #1 -> GO >>
-## Zone 2: 立体双岔路 (1600..3400: 上层传送带高架连廊 vs 下层爆破管网+技师救援) -> 芯片三选一 #2 -> GO >>
-## Zone 3: 精英重装防线 (3400..5000: 赛博忍者+持盾兵混编) -> 芯片三选一 #3 -> GO >>
-## Zone 4: 关底巨型机甲决战 (5000..6400: TITAN-09 霓虹粉碎者 双部件破坏+P2核心体势打断)
+## 《霓虹冲击：Neon Breaker》25 关战役矩阵 × 6 大主题战场 × 8 大领主动态长卷轴舞台 (6400px)
+## - 支持完整 4 战区推进模式 (S01~S25) 与「领主直通试玩模式」(boss_direct_mode = true 一键直达 Zone 4 Boss 房并预装双芯片+重火箱!)
+## - 单波同屏存活敌人数严格 <= 4，剩余编队通过 _pending_subwaves 在场上 <= 1 敌时丝滑增援!
+## - 根据关卡 arena_id (A01~A06) 自动切换天幕色调、导轨光效、雨雪/磁浮流光氛围与可充能战术极性立柱 (EMP / CRYO / POLARITY)
 
 const TEX_BG := preload("res://assets/env/bg_cyber_city.png")
 const TEX_GIRDER := preload("res://assets/env/tile_girder.png")
@@ -14,12 +13,18 @@ const TEX_GANTRY := preload("res://assets/env/fg_gantry.png")
 const STAGE_WIDTH: float = 6400.0
 const FLOOR_Y: float = 620.0
 const ZONE_RIGHTS: Array[float] = [1600.0, 3400.0, 5000.0, 6400.0]
-const ZONE_TRIGGERS: Array[float] = [100.0, 1730.0, 3540.0, 5240.0]
+const ZONE_TRIGGERS: Array[float] = [100.0, 1730.0, 3540.0, 5220.0]
+
+var stage_id: String = "S01"
+var stage_cfg: Dictionary = {}
+var arena_id: String = "A01"
+var arena_theme: Dictionary = {}
 
 var player: PlayerController
 var camera: Camera2D
 var hud: GameHud
 var cutin_layer: UltimateCutIn
+var boss_warning_layer: BossWarningOverlay
 var chip_modal: ChipSelectModal
 var vfx_layer: Node2D
 var props_root: Node2D
@@ -28,10 +33,13 @@ var enemies_root: Node2D
 var _gate_nodes: Array[StaticBody2D] = []
 var _left_lock_wall: StaticBody2D
 
-var _current_zone: int = 0 # 0..3
+var _current_zone: int = 0
 var _zone_combat_active: bool = false
 var _waiting_chip_choice: bool = false
+var _boss_warning_active: bool = false
+var _pending_boss_id: String = ""
 var _stage_finished: bool = false
+var _pending_subwaves: Array = []
 
 var _target_cam_left: float = 0.0
 var _target_cam_right: float = 1600.0
@@ -43,8 +51,17 @@ var _pending_ult_pos: Vector2 = Vector2.ZERO
 var _pending_ult_facing: float = 1.0
 
 func _ready() -> void:
+	TelegraphBus.reset_concurrency()
+	stage_id = GameManager.current_stage_id if CampaignData.STAGES.has(GameManager.current_stage_id) else "S01"
+	GameManager.current_stage_id = stage_id
+	stage_cfg = CampaignData.get_stage_config(stage_id)
+	arena_id = str(stage_cfg.get("arena_id", "A01"))
+	arena_theme = CampaignData.ARENA_THEMES.get(arena_id, CampaignData.ARENA_THEMES["A01"])
+
 	GameManager.reset_stage_stats()
 	GameManager.in_combat_stage = true
+	GameManager.boss_status_updated.emit(false, "", 0, 1, 0, 1, false)
+	GameManager.boss_mechanic_updated.emit("", Color.WHITE, -1.0)
 	AudioSynth.set_boss_bgm(false, 1.0)
 	GameManager.shake_requested.connect(_on_shake_requested)
 
@@ -54,40 +71,50 @@ func _ready() -> void:
 	_populate_stage_interactables()
 	_setup_ui_layers()
 
-	# 进入 Zone 1 街头前哨战!
-	_activate_zone(0)
+	if GameManager.boss_direct_mode and str(stage_cfg.get("boss_id", "")) != "":
+		# 领主直通试玩模式：直接传送至 Boss 决战区，并自动赠予 2 枚随机质变芯片以匹配中后期数值基线!
+		var starter_chips := SaveManager.roll_three_chips()
+		for i in range(mini(2, starter_chips.size())):
+			SaveManager.grant_run_chip(str(starter_chips[i]["id"]))
+		player.refresh_chip_bonuses()
+		if hud:
+			hud.refresh_active_chips()
+		for g in _gate_nodes:
+			_set_gate_enabled(g, false)
+		player.global_position = Vector2(5280.0, FLOOR_Y)
+		camera.limit_left = 5120
+		camera.limit_right = 6400
+		_activate_zone(3)
+	else:
+		_activate_zone(0)
 
 func _process(delta: float) -> void:
-	# 平滑过渡 Camera2D 左右锁屏边界
 	if is_instance_valid(camera):
 		camera.limit_left = int(move_toward(float(camera.limit_left), _target_cam_left, 1800.0 * delta))
 		camera.limit_right = int(move_toward(float(camera.limit_right), _target_cam_right, 1800.0 * delta))
 
 		if _shake_strength > 0.08:
-			# 反相交替阻尼微震：确保轻微震度(5~6px)每一帧都有清晰可感知的弹性位移，不发虚也不眩晕!
 			_shake_phase += PI + randf_range(-0.75, 0.75)
 			camera.offset = Vector2.from_angle(_shake_phase) * _shake_strength
 			_shake_strength = move_toward(_shake_strength, 0.0, _shake_decay * delta)
 		else:
 			camera.offset = Vector2.ZERO
 
-	if _stage_finished:
+	if _stage_finished or _boss_warning_active:
 		return
 
 	if _zone_combat_active:
-		# 检测当前锁屏战区敌军是否全灭
-		if get_tree().get_nodes_in_group("enemies").size() == 0:
+		var alive_cnt := get_tree().get_nodes_in_group("enemies").size()
+		if not _pending_subwaves.is_empty() and alive_cnt <= 2:
+			var next_wave: Array = _pending_subwaves.pop_front()
+			_spawn_wave_array(next_wave, _current_zone, true)
+		elif _pending_subwaves.is_empty() and alive_cnt == 0:
 			_on_zone_cleared(_current_zone)
 	else:
-		# 玩家跟随 GO >> 箭头向右推进进入下一战区触发线 (芯片选择悬浮窗不暂停也不阻断推进!)
 		if _current_zone + 1 < ZONE_TRIGGERS.size():
 			if player.global_position.x >= ZONE_TRIGGERS[_current_zone + 1]:
 				hud.hide_go_prompt()
 				_activate_zone(_current_zone + 1)
-
-func _unhandled_input(_event: InputEvent) -> void:
-	# 暂停菜单与 BGM 快捷键统一由 GameHud (PROCESS_MODE_ALWAYS) 接管，确保暂停状态下按 ESC 可丝滑恢复!
-	pass
 
 func _setup_neon_glow_environment() -> void:
 	var we := WorldEnvironment.new()
@@ -105,47 +132,47 @@ func _setup_neon_glow_environment() -> void:
 	add_child(we)
 
 func _build_parallax_and_stage_geometry() -> void:
+	var sky_tint: Color = arena_theme.get("sky_tint", Color.WHITE)
+	var rail_col: Color = arena_theme.get("rail_col", Color(0.32, 1.32, 1.36, 0.92))
+
 	var para := ParallaxBackground.new()
 	var layer_sky := ParallaxLayer.new()
-	layer_sky.motion_scale = Vector2(0.32, 0.0)
+	layer_sky.motion_scale = Vector2(0.58 if arena_id == "A03" else 0.32, 0.0)
 	layer_sky.motion_mirroring = Vector2(1536.0, 0.0)
 	var sky_sp := Sprite2D.new()
 	sky_sp.texture = TEX_BG
 	sky_sp.centered = false
-	sky_sp.position = Vector2(0.0, 0.0)
-	# 将 1536x768 全景赛博工业夜空与 C-14 工厂完美映射至 y=0..628 地面线上方!
 	sky_sp.scale = Vector2(1.0, 628.0 / 768.0)
+	sky_sp.modulate = sky_tint
 	sky_sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	layer_sky.add_child(sky_sp)
 	para.add_child(layer_sky)
 	add_child(para)
 
-	# 地面漂浮工业蒸汽雾与赛博霓虹微尘层 (营造原画深邃景深氛围!)
 	var atmos := CyberStageAtmosphere.new()
 	atmos.stage_w = STAGE_WIDTH
 	atmos.floor_y = FLOOR_Y
+	atmos.arena_id = arena_id
 	atmos.z_index = -4
 	add_child(atmos)
 
-	# 沿途重工 X 型钢梁警示立柱 (带发光青蓝能量槽)
 	for px in [430, 960, 1500, 2120, 2740, 3300, 3980, 4560, 5220, 5920]:
 		var prop := Sprite2D.new()
 		prop.texture = TEX_PILLAR
 		prop.centered = false
 		prop.position = Vector2(float(px), FLOOR_Y - 266.0)
+		prop.modulate = sky_tint
 		prop.z_index = -3
 		prop.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		add_child(prop)
 
-		# 立柱中央青色能量灯槽柔光晕
 		var slot_glow := ColorRect.new()
 		slot_glow.position = Vector2(float(px) + 52.0, FLOOR_Y - 165.0)
 		slot_glow.size = Vector2(32.0, 56.0)
-		slot_glow.color = Color(0.0, 0.94, 1.0, 0.14)
+		slot_glow.color = Color(rail_col.r * 0.6, rail_col.g * 0.6, rail_col.b * 0.6, 0.16)
 		slot_glow.z_index = -2
 		add_child(slot_glow)
 
-	# 主钢铁地面与最左/最右边界墙
 	var world_body := StaticBody2D.new()
 	world_body.collision_layer = 8
 	world_body.collision_mask = 0
@@ -160,11 +187,10 @@ func _build_parallax_and_stage_geometry() -> void:
 
 	for x in range(-256, int(STAGE_WIDTH) + 512, 512):
 		var fx: float = float(x)
-		# 地面上方青色导轨环境漫射微光 (置于角色与道具后方，绝不遮挡人物脚部)
 		var surf_glow := ColorRect.new()
 		surf_glow.position = Vector2(fx, FLOOR_Y - 12.0)
 		surf_glow.size = Vector2(512.0, 12.0)
-		surf_glow.color = Color(0.04, 0.96, 0.98, 0.13)
+		surf_glow.color = Color(rail_col.r * 0.5, rail_col.g * 0.5, rail_col.b * 0.5, 0.14)
 		surf_glow.z_index = -1
 		add_child(surf_glow)
 
@@ -176,21 +202,19 @@ func _build_parallax_and_stage_geometry() -> void:
 		g.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(g)
 
-		# 顶部超亮青蓝激光导轨高光边 (触发 HDR Bloom!)
 		var neon_strip := ColorRect.new()
 		neon_strip.position = Vector2(fx, FLOOR_Y - 2.0)
 		neon_strip.size = Vector2(512.0, 2.5)
-		neon_strip.color = Color(0.32, 1.32, 1.36, 0.92)
+		neon_strip.color = rail_col
 		neon_strip.z_index = 4
 		add_child(neon_strip)
 
-	# 高耸重工龙门钢架与垂挂线缆灯组：严格置于远中景层 (z_index = -5)，绝不遮挡人物、敌人、跳台与道具!
 	for gx in [-18.0, 1625.0, 3425.0, 5025.0, 6240.0]:
 		var gan := Sprite2D.new()
 		gan.texture = TEX_GANTRY
 		gan.centered = false
 		gan.position = Vector2(gx, -2.0)
-		gan.modulate = Color(0.84, 0.86, 0.96, 0.92)
+		gan.modulate = Color(sky_tint.r * 0.85, sky_tint.g * 0.86, sky_tint.b * 0.95, 0.92)
 		gan.z_index = -5
 		gan.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		add_child(gan)
@@ -203,34 +227,30 @@ func _build_parallax_and_stage_geometry() -> void:
 		wcol.position = Vector2(wall_x, 320.0)
 		world_body.add_child(wcol)
 
-	# 动态左锁屏防退激光墙
 	_left_lock_wall = _create_laser_gate(16.0, Color(0.0, 0.95, 1.0, 0.35))
 	add_child(_left_lock_wall)
 
-	# 战区右端电磁封锁门 (清完该战区自动降下!)
 	for gx in [1584.0, 3384.0, 4984.0]:
 		var gate := _create_laser_gate(gx, Color(1.0, 0.16, 0.54, 0.65))
 		_gate_nodes.append(gate)
 		add_child(gate)
 
-	# --- 各战区固定跳台布局 ---
-	# Zone 1 跳台
-	_create_jump_platform(Vector2(540, 465), 270.0)
-	_create_jump_platform(Vector2(1080, 390), 290.0)
+	# --- 4 战区立体跳台布局 (Zone 4 升级为左-中-右对称三跳台，完美适配 B02/B04/B06/B07/B08 全空间机制!) ---
+	_create_jump_platform(Vector2(540, 465), 270.0, rail_col)
+	_create_jump_platform(Vector2(1080, 390), 290.0, rail_col)
 
-	# Zone 2 分岔路引导路牌 + 踏板跳台 (上层传送带在 _populate_stage_interactables 中绑定 player!)
 	_build_branch_signpost(Vector2(1665, FLOOR_Y - 175))
-	_create_jump_platform(Vector2(1790, 455), 220.0)
-	_create_jump_platform(Vector2(3210, 445), 220.0)
+	_create_jump_platform(Vector2(1790, 455), 220.0, rail_col)
+	_create_jump_platform(Vector2(3210, 445), 220.0, rail_col)
 
-	# Zone 3 重装防线高低战术平台
-	_create_jump_platform(Vector2(3820, 460), 280.0)
-	_create_jump_platform(Vector2(4240, 360), 320.0)
-	_create_jump_platform(Vector2(4660, 460), 280.0)
+	_create_jump_platform(Vector2(3820, 460), 280.0, rail_col)
+	_create_jump_platform(Vector2(4240, 360), 320.0, rail_col)
+	_create_jump_platform(Vector2(4660, 460), 280.0, rail_col)
 
-	# Zone 4 关底泰坦机甲决战双层规避跳台 (用于跃过横扫激光与地面毁灭冲击波!)
-	_create_jump_platform(Vector2(5410, 455), 260.0)
-	_create_jump_platform(Vector2(5740, 360), 260.0)
+	# Zone 4 决战区对称三跳台 (y=460 低跳台单跳即达，y=365 中央制高台)
+	_create_jump_platform(Vector2(5410, 460), 240.0, rail_col)
+	_create_jump_platform(Vector2(5750, 365), 260.0, rail_col)
+	_create_jump_platform(Vector2(6090, 460), 240.0, rail_col)
 
 	props_root = Node2D.new()
 	props_root.name = "PropsRoot"
@@ -279,7 +299,7 @@ func _set_gate_enabled(gate: StaticBody2D, active: bool) -> void:
 func _build_branch_signpost(pos: Vector2) -> void:
 	var sign_panel := Panel.new()
 	sign_panel.position = pos
-	sign_panel.size = Vector2(238, 92)
+	sign_panel.size = Vector2(246, 92)
 	sign_panel.z_index = -2
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.032, 0.052, 0.132, 0.90)
@@ -295,18 +315,18 @@ func _build_branch_signpost(pos: Vector2) -> void:
 
 	var header := Label.new()
 	header.position = Vector2(12, 6)
-	header.text = "// TACTICAL ROUTE 分岔路标"
+	header.text = "// %s" % str(arena_theme.get("name", "TACTICAL ROUTE"))
 	CyberUiTheme.style_num_label(header, 11, CyberUiTheme.COL_CYAN, 2)
 	sign_panel.add_child(header)
 
 	var lbl := Label.new()
 	lbl.position = Vector2(12, 27)
-	lbl.size = Vector2(216, 58)
-	CyberUiTheme.style_label(lbl, 13, Color(0.95, 0.96, 1.0), false, 2)
-	lbl.text = "▲ 上层：高架传送带 + 重火箱\n▼ 下层：高压爆破管网 + 救技师"
+	lbl.size = Vector2(224, 58)
+	CyberUiTheme.style_label(lbl, 12, Color(0.95, 0.96, 1.0), false, 2)
+	lbl.text = "▲ 上层：高架履带 + 重火空投\n▼ 下层：%s" % str(stage_cfg.get("teach", "高压爆破管网 + 救技师"))
 	sign_panel.add_child(lbl)
 
-func _create_jump_platform(center_top: Vector2, width: float) -> void:
+func _create_jump_platform(center_top: Vector2, width: float, edge_col: Color) -> void:
 	var sb := StaticBody2D.new()
 	sb.collision_layer = 8
 	sb.collision_mask = 0
@@ -322,7 +342,6 @@ func _create_jump_platform(center_top: Vector2, width: float) -> void:
 	cs.one_way_collision = true
 	sb.add_child(cs)
 
-	# 低层跳台附带工业重钢 T 型支撑立柱连接地面 (还原原画左侧低台钢柱支撑结构!)
 	if center_top.y >= 445.0:
 		var leg_h: float = FLOOR_Y - center_top.y - 28.0
 		if leg_h > 20.0:
@@ -339,18 +358,6 @@ func _create_jump_platform(center_top: Vector2, width: float) -> void:
 			col_rib.size = Vector2(8.0, leg_h)
 			col_rib.color = Color(0.19, 0.22, 0.34, 0.96)
 			stanchion.add_child(col_rib)
-			var col_led := ColorRect.new()
-			col_led.position = Vector2(-width * 0.22 - 1.5, 48.0)
-			col_led.size = Vector2(3.0, minf(36.0, leg_h * 0.35))
-			col_led.color = Color(1.0, 0.22, 0.62, 0.85)
-			stanchion.add_child(col_led)
-
-	# 顶部青色能量漫射微光
-	var top_glow := ColorRect.new()
-	top_glow.position = Vector2(-width * 0.5 + 4.0, -9.0)
-	top_glow.size = Vector2(width - 8.0, 9.0)
-	top_glow.color = Color(0.05, 0.96, 1.0, 0.15)
-	sb.add_child(top_glow)
 
 	var plat_sp := TextureRect.new()
 	plat_sp.texture = TEX_PLATFORM
@@ -364,7 +371,7 @@ func _create_jump_platform(center_top: Vector2, width: float) -> void:
 	var edge := ColorRect.new()
 	edge.position = Vector2(-width * 0.5 + 2.0, -2.0)
 	edge.size = Vector2(width - 4.0, 2.5)
-	edge.color = Color(0.32, 1.32, 1.36, 0.95)
+	edge.color = edge_col
 	sb.add_child(edge)
 
 func _spawn_player_and_camera() -> void:
@@ -382,42 +389,44 @@ func _spawn_player_and_camera() -> void:
 	camera.limit_right = 1600
 	camera.limit_top = 0
 	camera.limit_bottom = 720
-	# 严格同步在物理帧更新相机平滑，彻底消除 Godot 4 物理角色移动与渲染帧相机不同步导致的奔跑重影/虚影!
 	camera.process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 10.5
 	player.add_child(camera)
 
 func _populate_stage_interactables() -> void:
-	# --- Zone 1 补给箱与油桶 ---
 	_add_crate(Vector2(540, 465), "S")
 	_add_barrel(Vector2(1180, FLOOR_Y), false)
 
-	# --- Zone 2 上层高架：3段连续工业加速传送带 + 双高能补给箱! ---
+	var belt_spd := -145.0 if arena_id == "A03" else 165.0
 	for bx in [2120.0, 2520.0, 2920.0]:
 		var belt := StageInteractables.ConveyorPlatform.new()
 		belt.position = Vector2(bx, 295.0)
 		belt.width = 330.0
-		belt.belt_speed = 165.0
+		belt.belt_speed = belt_spd
 		belt.player_ref = player
 		add_child(belt)
 	_add_crate(Vector2(2520, 295), "R")
 	_add_crate(Vector2(2920, 295), "S")
 
-	# --- Zone 2 下层管网：密集连环等离子桶 + 高压EMP箱 + 被困赛博技师POW! ---
-	_add_barrel(Vector2(2150, FLOOR_Y), true)  # EMP 高压配电箱
-	_add_barrel(Vector2(2460, FLOOR_Y), false) # 等离子爆破桶
-	_add_barrel(Vector2(2580, FLOOR_Y), false) # 相邻连环爆破桶!
+	_add_barrel(Vector2(2150, FLOOR_Y), true)
+	_add_barrel(Vector2(2460, FLOOR_Y), false)
+	_add_barrel(Vector2(2580, FLOOR_Y), false)
 	_add_captive_pow(Vector2(2820, FLOOR_Y), "E")
 
-	# --- Zone 3 重装防线：人质 + EMP箱 + 油桶 ---
 	_add_captive_pow(Vector2(4240, 360), "R")
 	_add_barrel(Vector2(4050, FLOOR_Y), true)
 	_add_barrel(Vector2(4560, FLOOR_Y), false)
 
-	# --- Zone 4 Boss战区：战术空投重火箱助攻拆解机甲部件! ---
-	_add_crate(Vector2(5410, 455), "E")
-	_add_crate(Vector2(5740, 360), "R")
+	_add_crate(Vector2(5410, 460), "E")
+	_add_crate(Vector2(5750, 365), "R")
+
+	# Tier 3~5 专属可充能战术克制立柱 (EMP断链桩 / 极性液冷柱 / 极性逆转塔)
+	var p_mode := str(stage_cfg.get("pillar_override", arena_theme.get("pillar_mode", "")))
+	if p_mode != "":
+		_add_polarity_pillar(Vector2(4380.0, FLOOR_Y), p_mode)
+		_add_polarity_pillar(Vector2(5340.0, FLOOR_Y), p_mode)
+		_add_polarity_pillar(Vector2(6160.0, FLOOR_Y), p_mode)
 
 func _add_crate(pos: Vector2, mode: String) -> void:
 	var c := StageInteractables.SupplyCrate.new()
@@ -437,13 +446,21 @@ func _add_captive_pow(pos: Vector2, mode: String) -> void:
 	p.drop_mode = mode
 	props_root.add_child(p)
 
+func _add_polarity_pillar(pos: Vector2, mode: String) -> void:
+	var pil := StageInteractables.PolarityPillar.new()
+	pil.global_position = pos
+	pil.pillar_mode = mode
+	props_root.add_child(pil)
+
 func _setup_ui_layers() -> void:
 	hud = GameHud.new()
 	add_child(hud)
 	hud.bind_player(player)
 	hud.retry_requested.connect(func() -> void: get_tree().reload_current_scene())
+	hud.next_stage_requested.connect(_on_next_stage_requested)
 	hud.menu_requested.connect(func() -> void:
 		AudioSynth.set_boss_bgm(false, 1.0)
+		GameManager.boss_direct_mode = false
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
 
@@ -455,12 +472,27 @@ func _setup_ui_layers() -> void:
 	cutin_layer.cutin_finished.connect(_on_cutin_finished)
 	add_child(cutin_layer)
 
+	boss_warning_layer = BossWarningOverlay.new()
+	boss_warning_layer.warning_finished.connect(_on_boss_warning_finished)
+	add_child(boss_warning_layer)
+
+func _on_next_stage_requested() -> void:
+	var next_id := CampaignData.get_next_stage_id(stage_id)
+	if next_id != "":
+		GameManager.current_stage_id = next_id
+		GameManager.boss_direct_mode = false
+		get_tree().reload_current_scene()
+	else:
+		GameManager.boss_direct_mode = false
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
 # =========================================================================
-# 4 战区锁屏刷怪与推进调度
+# 4 战区动态矩阵刷怪与 Boss 决战调度
 # =========================================================================
 func _activate_zone(z_idx: int) -> void:
 	_current_zone = z_idx
 	_zone_combat_active = true
+	_pending_subwaves.clear()
 
 	var left_bound: float = 0.0 if z_idx == 0 else (ZONE_RIGHTS[z_idx - 1] - 80.0)
 	if z_idx == 3:
@@ -469,47 +501,97 @@ func _activate_zone(z_idx: int) -> void:
 	_target_cam_right = ZONE_RIGHTS[z_idx]
 	_left_lock_wall.position.x = maxf(16.0, left_bound + 12.0)
 
-	match z_idx:
-		0:
-			hud.set_wave_info("ZONE 1 / 4  —  街头前哨（击碎补给箱拾取重火，[E]战技破除盾兵）")
-			_spawn_drone(880, 320)
-			_spawn_drone(1120, 270)
-			_spawn_drone(1380, 340)
-			_spawn_shield_mech(1260)
-		1:
-			hud.set_wave_info("ZONE 2 / 4  —  立体双岔路（上层高架传送带 / 下层EMP爆破管网）")
-			# 上层无人机巡逻
-			_spawn_drone(2260, 190)
-			_spawn_drone(2680, 175)
-			_spawn_drone(3050, 200)
-			# 下层双持盾机械兵驻守油桶与人质
-			_spawn_shield_mech(2360)
-			_spawn_shield_mech(2960)
-		2:
-			hud.set_wave_info("ZONE 3 / 4  —  核心重装防线（精英赛博忍者 + 重装盾兵混编！）")
-			_spawn_cyber_ninja(4120)
-			_spawn_cyber_ninja(4680)
-			_spawn_shield_mech(4380)
-			_spawn_drone(3950, 240)
-			_spawn_drone(4520, 220)
-			_spawn_drone(4820, 260)
-		3:
-			hud.set_wave_info("FINAL ZONE 4 / 4  —  ⚠ BOSS: TITAN-09 霓虹粉碎者（优先拆解肩炮与激光臂！）")
-			AudioSynth.set_boss_bgm(true, 1.0)
-			var boss := BossTitanMech.new()
-			boss.global_position = Vector2(6140.0, FLOOR_Y)
-			boss.target_player = player
-			boss.boss_defeated.connect(_complete_stage)
-			enemies_root.add_child(boss)
+	var st_title := str(stage_cfg.get("title", stage_id))
+	var st_teach := str(stage_cfg.get("teach", ""))
+	var boss_id := str(stage_cfg.get("boss_id", ""))
+
+	if z_idx == 3 and boss_id != "":
+		var binfo := CampaignData.get_boss_info(boss_id)
+		_pending_boss_id = boss_id
+		_boss_warning_active = true
+		_zone_combat_active = false
+		if is_instance_valid(player):
+			player.invuln_timer = maxf(player.invuln_timer, 2.6)
+		hud.set_custom_zone_banner("⚠ WARNING", "%s · 领主高能反应接近" % str(binfo["name"]), 3)
+		AudioSynth.play_boss_entrance_bgm()
+		if is_instance_valid(boss_warning_layer):
+			boss_warning_layer.play_warning(2.15)
+		else:
+			_on_boss_warning_finished()
+		return
+
+	hud.set_custom_zone_banner("%s Z%d/4" % [stage_id, z_idx + 1], st_teach if z_idx == 0 else st_title, z_idx)
+	var all_zone_waves: Array = stage_cfg.get("waves", [])
+	var z_subwaves: Array = all_zone_waves[z_idx] if z_idx < all_zone_waves.size() else [["E01", "E02"]]
+	if z_subwaves.is_empty():
+		z_subwaves = [["E03", "E02", "E01"]]
+
+	var first_wave: Array = z_subwaves[0]
+	for s_i in range(1, z_subwaves.size()):
+		_pending_subwaves.append(z_subwaves[s_i])
+	_spawn_wave_array(first_wave, z_idx, false)
+
+func _on_boss_warning_finished() -> void:
+	if _stage_finished or _pending_boss_id == "":
+		return
+	_boss_warning_active = false
+	_zone_combat_active = true
+	var boss_id := _pending_boss_id
+	_pending_boss_id = ""
+	var binfo := CampaignData.get_boss_info(boss_id)
+	hud.set_custom_zone_banner("BOSS 决战", "%s · %s" % [stage_id, str(binfo["name"])], 3)
+	AudioSynth.set_boss_bgm(true, 1.0)
+	var boss := CampaignData.instantiate_boss(boss_id)
+	boss.global_position = Vector2(6040.0, FLOOR_Y)
+	boss.target_player = player
+	if boss.has_method("set_arena_bounds"):
+		boss.call("set_arena_bounds", 5160.0, 6340.0)
+	if boss.has_signal("boss_defeated"):
+		boss.connect("boss_defeated", _complete_stage)
+	enemies_root.add_child(boss)
+	GameManager.request_shake(13.5, 0.25)
+	VfxManager.spawn_pixelfx("skill_ground_slam", Vector2(6040.0, FLOOR_Y), 2.7)
+	AudioSynth.play_sfx("ult_boom", 0.94, 1.04, -2.0)
+
+func _spawn_wave_array(codes: Array, z_idx: int, is_reinforcement: bool) -> void:
+	var z_left := 420.0 if z_idx == 0 else (ZONE_RIGHTS[z_idx - 1] + 220.0)
+	var z_right := ZONE_RIGHTS[z_idx] - 140.0
+	if z_idx == 3:
+		z_left = 5420.0
+		z_right = 6260.0
+	var hp_mult := float(stage_cfg.get("hp_mult", 1.0))
+	var dual_beat := bool(stage_cfg.get("dual_beat_snipers", false))
+	var cnt := maxi(1, codes.size())
+
+	for i in range(codes.size()):
+		var code := str(codes[i])
+		var u := (float(i) + 0.5) / float(cnt)
+		var sx := lerpf(z_left, z_right, u) + (60.0 if is_reinforcement else 0.0)
+		sx = clampf(sx, z_left - 60.0, z_right + 40.0)
+		var sy := FLOOR_Y
+		if code == "E01":
+			sy = randf_range(210.0, 340.0) if z_idx != 1 else randf_range(175.0, 260.0)
+		elif code == "E06":
+			sy = 360.0
+
+		var enemy := CampaignData.instantiate_enemy(code, hp_mult, dual_beat)
+		enemy.global_position = Vector2(sx, sy)
+		enemy.target_player = player
+		enemies_root.add_child(enemy)
+		CampaignData.apply_post_ready_scaling(enemy)
+		VfxManager.spawn_sparks(Vector2(sx, sy - 48.0), VfxManager.COLOR_TECH_CYAN if enemy.is_elite else VfxManager.COLOR_NEON_PINK, 14, 1.0)
+
+	if is_reinforcement:
+		AudioSynth.play_sfx("dash", 0.78, 0.92, -2.5)
 
 func _on_zone_cleared(z_idx: int) -> void:
 	_zone_combat_active = false
 	if z_idx < 3:
-		# 肃清瞬间立即解除激光门并亮起 GO >>，同时在上方弹出不暂停芯片三选一悬浮窗，边跑边选丝滑衔接!
 		if z_idx < _gate_nodes.size():
 			_set_gate_enabled(_gate_nodes[z_idx], false)
 		_target_cam_right = ZONE_RIGHTS[z_idx + 1]
-		var hints := ["可选上下双岔路!", "冲向重装防线!", "⚠ 前方巨型机甲!"]
+		var has_boss := str(stage_cfg.get("boss_id", "")) != ""
+		var hints := ["可选上下双岔路!", "冲向核心防线!", "⚠ 前方领主决战!" if has_boss else "⚠ 最终精英防线!"]
 		var h_txt: String = hints[mini(z_idx, hints.size() - 1)]
 		GameManager.go_prompt_requested.emit(h_txt)
 		hud.set_wave_info("区域肃清！边推进边按 [1/2/3] 安装上方空投芯片，跟随 [GO >>] 前进！")
@@ -520,34 +602,16 @@ func _on_zone_cleared(z_idx: int) -> void:
 		tw.tween_callback(func() -> void:
 			chip_modal.open_three_choices()
 		)
+	else:
+		# 非 Boss 关清完第 4 战区精英防线即圆满通关!
+		GameManager.award_run_chips(35)
+		_complete_stage()
 
 func _on_chip_chosen(_chip_id: String) -> void:
 	_waiting_chip_choice = false
 	player.refresh_chip_bonuses()
 	if hud:
 		hud.refresh_active_chips()
-
-func _spawn_drone(x: float, y: float) -> void:
-	var d := SuicideDrone.new()
-	d.global_position = Vector2(x, y)
-	d.target_player = player
-	enemies_root.add_child(d)
-	VfxManager.spawn_sparks(Vector2(x, y - 40.0), VfxManager.COLOR_NEON_PINK, 10, 0.8)
-
-func _spawn_shield_mech(x: float) -> void:
-	var m := HeavyShieldMech.new()
-	m.global_position = Vector2(x, FLOOR_Y)
-	m.target_player = player
-	enemies_root.add_child(m)
-	VfxManager.spawn_sparks(Vector2(x, FLOOR_Y - 75.0), Color(1.0, 0.82, 0.2), 14, 1.0)
-
-func _spawn_cyber_ninja(x: float) -> void:
-	var n := CyberNinja.new()
-	n.global_position = Vector2(x, FLOOR_Y)
-	n.target_player = player
-	enemies_root.add_child(n)
-	VfxManager.spawn_sparks(Vector2(x, FLOOR_Y - 75.0), VfxManager.COLOR_TECH_CYAN, 20, 1.2)
-	AudioSynth.play_sfx("dash", 0.75, 0.9, -2.0)
 
 func _on_player_ultimate_requested(cid: String, wpos: Vector2, fdir: float) -> void:
 	_pending_ult_pos = wpos
@@ -566,6 +630,7 @@ func _on_player_died() -> void:
 	_stage_finished = true
 	GameManager.in_combat_stage = false
 	GameManager.boss_status_updated.emit(false, "", 0, 1, 0, 1, false)
+	GameManager.boss_mechanic_updated.emit("", Color.WHITE, -1.0)
 	AudioSynth.set_boss_bgm(false, 1.0)
 	hud.show_defeat_panel()
 
@@ -574,8 +639,10 @@ func _complete_stage() -> void:
 		return
 	_stage_finished = true
 	GameManager.in_combat_stage = false
+	GameManager.boss_status_updated.emit(false, "", 0, 1, 0, 1, false)
+	GameManager.boss_mechanic_updated.emit("", Color.WHITE, -1.0)
 	AudioSynth.set_boss_bgm(false, 1.0)
-	hud.set_wave_info("TITAN-09 DESTROYED // 关底统帅机甲已彻底粉碎！")
+	hud.set_custom_zone_banner("STAGE CLEAR", "%s · 战区目标已彻底肃清!" % stage_id, 3, true)
 	Engine.time_scale = 0.32
 	var tw := create_tween()
 	tw.tween_interval(0.35)
@@ -594,19 +661,20 @@ func _on_shake_requested(intensity: float, duration: float) -> void:
 
 
 # =========================================================================
-# 赛博工业场景地面流动蒸汽薄雾 + 空气霓虹微尘层
+# 6 大主题战场动态氛围层 (蒸汽雾 + 磁浮疾风流线 / 暴雨霓虹雨丝 / 熔炉火星余烬)
 # =========================================================================
 class CyberStageAtmosphere extends Node2D:
 	var stage_w: float = 6400.0
 	var floor_y: float = 620.0
+	var arena_id: String = "A01"
 	var _t: float = 0.0
 	var _mist_puffs: Array[Dictionary] = []
 	var _motes: Array[Dictionary] = []
 
 	func _ready() -> void:
-		for i in range(44):
+		for i in range(40):
 			_mist_puffs.append({
-				"x": float(i) * (stage_w / 44.0) + randf_range(-40.0, 40.0),
+				"x": float(i) * (stage_w / 40.0) + randf_range(-40.0, 40.0),
 				"y": floor_y - randf_range(16.0, 48.0),
 				"rx": randf_range(75.0, 145.0),
 				"ry": randf_range(16.0, 32.0),
@@ -616,25 +684,39 @@ class CyberStageAtmosphere extends Node2D:
 		for j in range(68):
 			_motes.append({
 				"x": randf_range(40.0, stage_w - 40.0),
-				"y": randf_range(90.0, floor_y - 30.0),
-				"vy": randf_range(-14.0, -5.0),
+				"y": randf_range(70.0, floor_y - 24.0),
+				"vy": randf_range(-18.0, -6.0),
 				"ph": randf_range(0.0, TAU),
-				"cyan": j % 3 != 0,
+				"alt": j % 3 == 0,
 			})
 
 	func _process(delta: float) -> void:
 		_t += delta
+		var wind_mult := -8.0 if arena_id == "A03" else 1.0
 		for m in _mist_puffs:
-			m["x"] = fmod(float(m["x"]) + float(m["spd"]) * delta, stage_w)
+			m["x"] = fposmod(float(m["x"]) + float(m["spd"]) * wind_mult * delta, stage_w)
 		for d in _motes:
-			var ny: float = float(d["y"]) + float(d["vy"]) * delta
-			if ny < 70.0:
-				ny = floor_y - 24.0
-			d["y"] = ny
+			if arena_id == "A05":
+				# A05 暴雨天台：斜向疾风霓虹雨丝
+				d["y"] = fposmod(float(d["y"]) + 460.0 * delta, floor_y)
+				d["x"] = fposmod(float(d["x"]) - 120.0 * delta, stage_w)
+			elif arena_id == "A03":
+				# A03 磁浮列车顶：超高速水平城市流光轨
+				d["x"] = fposmod(float(d["x"]) - 720.0 * delta, stage_w)
+			else:
+				var ny: float = float(d["y"]) + float(d["vy"]) * delta
+				if ny < 60.0:
+					ny = floor_y - 22.0
+				d["y"] = ny
 		queue_redraw()
 
 	func _draw() -> void:
-		# 地面冷蓝紫工业蒸汽层
+		var mist_col := Color(0.58, 0.72, 0.96, 1.0)
+		if arena_id == "A04":
+			mist_col = Color(0.35, 0.95, 0.68, 1.0)
+		elif arena_id == "A06":
+			mist_col = Color(1.0, 0.55, 0.32, 1.0)
+
 		for m in _mist_puffs:
 			var cx: float = float(m["x"])
 			var cy: float = float(m["y"]) + sin(_t * 1.2 + cx * 0.01) * 4.0
@@ -642,14 +724,18 @@ class CyberStageAtmosphere extends Node2D:
 			var ry: float = float(m["ry"])
 			var alpha: float = float(m["a"])
 			draw_set_transform(Vector2(cx, cy), 0.0, Vector2(1.0, ry / maxf(1.0, rx)))
-			draw_circle(Vector2.ZERO, rx, Color(0.58, 0.72, 0.96, alpha))
-			draw_circle(Vector2(rx * 0.22, -4.0), rx * 0.68, Color(0.68, 0.82, 1.0, alpha * 0.75))
+			draw_circle(Vector2.ZERO, rx, Color(mist_col.r, mist_col.g, mist_col.b, alpha))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-		# 悬浮霓虹微尘星点
 		for d in _motes:
-			var dx: float = float(d["x"]) + sin(_t * 1.8 + float(d["ph"])) * 10.0
+			var dx: float = float(d["x"])
 			var dy: float = float(d["y"])
-			var twk: float = 0.35 + 0.45 * (0.5 + 0.5 * sin(_t * 3.4 + float(d["ph"])))
-			var col := Color(0.15, 0.95, 1.0, twk * 0.55) if bool(d["cyan"]) else Color(1.0, 0.28, 0.72, twk * 0.50)
-			draw_circle(Vector2(dx, dy), 1.7, col)
+			if arena_id == "A05":
+				draw_line(Vector2(dx, dy), Vector2(dx - 8.0, dy + 28.0), Color(0.65, 0.78, 1.0, 0.28), 1.4)
+			elif arena_id == "A03":
+				var streak_col := Color(0.15, 0.95, 1.0, 0.26) if not bool(d["alt"]) else Color(1.0, 0.82, 0.22, 0.24)
+				draw_line(Vector2(dx, dy), Vector2(dx + 64.0, dy), streak_col, 1.8)
+			else:
+				var twk: float = 0.35 + 0.45 * (0.5 + 0.5 * sin(_t * 3.4 + float(d["ph"])))
+				var col := Color(1.0, 0.65, 0.18, twk * 0.6) if arena_id == "A06" else (Color(0.2, 0.98, 0.65, twk * 0.55) if arena_id == "A04" else Color(0.15, 0.95, 1.0, twk * 0.52))
+				draw_circle(Vector2(dx + sin(_t * 1.8 + float(d["ph"])) * 10.0, dy), 1.9, col)

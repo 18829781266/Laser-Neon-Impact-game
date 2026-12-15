@@ -1,0 +1,399 @@
+{
+  "schema": "generate2dsprite.engine_export.v1",
+  "name": "artillery_mech_forge",
+  "tool": {
+    "name": "export_engine.py",
+    "version": "0.6.0"
+  },
+  "source": {
+    "path": "../built_clips/animation-clips.json",
+    "sha256": "c77a04e8942596fd8f7cedc94dc4f9b54f475f141c2e08d91a1192599082f53e",
+    "bytes": 25513,
+    "schema": "generate2dsprite.animation_clips.v2"
+  },
+  "targets": [
+    "godot-spriteframes"
+  ],
+  "frame_size": [
+    576,
+    528
+  ],
+  "anchor_px": [
+    288.0,
+    480.0
+  ],
+  "sampling": "linear",
+  "pixel_art": false,
+  "art_source": "host_image",
+  "placeholder": false,
+  "default_clip": "walk",
+  "atlas": {
+    "max_size": 4096,
+    "padding": 2,
+    "extrude": 1,
+    "pages": [
+      {
+        "index": 0,
+        "size": [
+          2322,
+          1598
+        ],
+        "cells": 10,
+        "clips": [
+          "walk",
+          "aim_rail",
+          "fire_mortar"
+        ]
+      }
+    ]
+  },
+  "scale": {
+    "pixel_size": 0.01,
+    "subject_height_px": 330.0,
+    "world_height": 3.3000000000000003,
+    "source": "Godot default pixel size",
+    "subject_height_source": "body_height_px"
+  },
+  "clips": {
+    "walk": {
+      "frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "duration_ms": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "total_duration_ms": 600,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "enemy",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.0,
+        "frame_ticks": [
+          6,
+          6,
+          6,
+          6,
+          6,
+          6
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 36.0,
+        "cycle_aligned": true,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          6.0,
+          6.0,
+          6.0,
+          6.0,
+          6.0,
+          6.0
+        ]
+      }
+    },
+    "aim_rail": {
+      "frames": [
+        6,
+        7
+      ],
+      "duration_ms": [
+        83,
+        84
+      ],
+      "total_duration_ms": 167,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "enemy",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.333,
+        "frame_ticks": [
+          5,
+          5
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 10.02,
+        "cycle_aligned": false,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        5,
+        5
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          5.0,
+          5.0
+        ]
+      }
+    },
+    "fire_mortar": {
+      "frames": [
+        8,
+        9
+      ],
+      "duration_ms": [
+        83,
+        84
+      ],
+      "total_duration_ms": 167,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "enemy",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.333,
+        "frame_ticks": [
+          5,
+          5
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 10.02,
+        "cycle_aligned": false,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        5,
+        5
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          5.0,
+          5.0
+        ]
+      }
+    }
+  },
+  "states": {},
+  "unused_frames": [],
+  "mapping": {
+    "anchor_px": [
+      288.0,
+      480.0
+    ],
+    "frame_size": [
+      576,
+      528
+    ],
+    "anchor_normalized_top_left": [
+      0.5,
+      0.9090909090909091
+    ],
+    "sampling": "linear",
+    "godot": {
+      "animated_sprite_2d": {
+        "centered": false,
+        "offset": [
+          -288.0,
+          -480.0
+        ],
+        "texture_filter": 2
+      },
+      "animated_sprite_3d": {
+        "centered": true,
+        "offset": [
+          0.0,
+          216.0
+        ],
+        "pixel_size": 0.01,
+        "texture_filter": 3
+      }
+    },
+    "unity": {
+      "pivot": [
+        0.5,
+        0.09090909090909094
+      ],
+      "pixels_per_unit": 100.0,
+      "filter_mode": "Bilinear"
+    },
+    "phaser": {
+      "origin": [
+        0.5,
+        0.9090909090909091
+      ],
+      "pixel_art": false
+    },
+    "pixi": {
+      "anchor": [
+        0.5,
+        0.9090909090909091
+      ],
+      "scale_mode": "linear"
+    },
+    "pitch_compensation": {
+      "applies_to": "yaw-only (fixed-y) billboards seen by a pitched camera",
+      "formula": "scale_y = 1 / cos(camera_pitch), applied about the anchor"
+    }
+  },
+  "files": [
+    {
+      "path": "godot/artillery_mech_forge-atlas-00.png",
+      "sha256": "dbc87c3e0ad92e21d25e4ad2033a8363cac1451f75f85f708bdcd23c1740227e",
+      "bytes": 690103
+    },
+    {
+      "path": "godot/artillery_mech_forge.tres",
+      "sha256": "00d208410000f061c6e255c651f7af16e12dae4a56cb8931c13cae63a5ea7a0a",
+      "bytes": 2481
+    },
+    {
+      "path": "godot/artillery_mech_forge.tscn",
+      "sha256": "7769ff3bf14f8f27f9b093736031af75beb58e5c0df8bd454401a44e0d5e802a",
+      "bytes": 323
+    }
+  ],
+  "qa": {
+    "status": "pass",
+    "method": "round trip: every written atlas, Aseprite JSON, SpriteFrames .tres, scene .tscn and Sprite3D contract was parsed back and compared with the source frames (exact RGBA), integer durations, loop flags, events and the shared anchor",
+    "notProven": [
+      "Imports into the Aseprite, Godot 4, Phaser, PixiJS and Unity editors or runtimes were not run; only parse-level round trips were checked.",
+      "Engine import settings (filter, compression, mipmaps) are not written; set them as engine-export.md describes.",
+      "Animation quality, timing feel and silhouette consistency are not judged."
+    ],
+    "checks": [
+      {
+        "id": "godot_spriteframes_roundtrip",
+        "status": "pass",
+        "value": {
+          "animations": 3
+        },
+        "threshold": null
+      },
+      {
+        "id": "godot_spriteframes_duration_error_ms",
+        "status": "pass",
+        "value": 0.6666666666666714,
+        "threshold": 1.0
+      },
+      {
+        "id": "atlas_max_side_px",
+        "status": "pass",
+        "value": 2322,
+        "threshold": 4096
+      },
+      {
+        "id": "source_frame_hashes",
+        "status": "pass",
+        "value": {
+          "verified": 10,
+          "frames": 10
+        },
+        "threshold": null
+      }
+    ],
+    "inputs": [
+      {
+        "path": "../built_clips/animation-clips.json",
+        "sha256": "c77a04e8942596fd8f7cedc94dc4f9b54f475f141c2e08d91a1192599082f53e",
+        "bytes": 25513
+      },
+      {
+        "path": "../built_clips/frames/frame-00.png",
+        "sha256": "e36395f0d2abd176448848b4826e17312300a290ebbc71f8af23a949b230e369",
+        "bytes": 160503
+      },
+      {
+        "path": "../built_clips/frames/frame-01.png",
+        "sha256": "0e4be83b5d672d6fd3b350f9d6cbde3b0dbe2972fc88e933df2c99ef4d4d00e4",
+        "bytes": 160694
+      },
+      {
+        "path": "../built_clips/frames/frame-02.png",
+        "sha256": "c6c5b83cf01c854968633b4fad14965d319c6a76bbf3faa300329c60d2883060",
+        "bytes": 160672
+      },
+      {
+        "path": "../built_clips/frames/frame-03.png",
+        "sha256": "4dd8fd6da23451d0b21de7e282ccf94125dab73c7bcf90ccf625f3a4436d930b",
+        "bytes": 160664
+      },
+      {
+        "path": "../built_clips/frames/frame-04.png",
+        "sha256": "815d7b0b2ef5671bd0aee9997cdf49105d2b58d6186e109a764236bf1d7b7059",
+        "bytes": 160668
+      },
+      {
+        "path": "../built_clips/frames/frame-05.png",
+        "sha256": "fff49a7c39a6fdf144318f945419c903060192fdf0e88d26b956c37c9d8e4f4b",
+        "bytes": 160704
+      },
+      {
+        "path": "../built_clips/frames/frame-06.png",
+        "sha256": "1fd5cd69de5051a032c559d08e45ed4091057f7b10f232b1958dbd5d2a7dc075",
+        "bytes": 160250
+      },
+      {
+        "path": "../built_clips/frames/frame-07.png",
+        "sha256": "d5fc4309436ce75bab087908179dd4aa73b86adb7c6cb2d0e89c24d8298e9f68",
+        "bytes": 159488
+      },
+      {
+        "path": "../built_clips/frames/frame-08.png",
+        "sha256": "1324caf140bbe9bcb2d52f4e9222bc62d9e8117ec02b37777d866eb33c8b392c",
+        "bytes": 168295
+      },
+      {
+        "path": "../built_clips/frames/frame-09.png",
+        "sha256": "0a9d203dd87b46bf99ebffa528930d2e13d6467967b0603eb794ce943a9ad61a",
+        "bytes": 151965
+      }
+    ],
+    "outputs": [
+      {
+        "path": "godot/artillery_mech_forge-atlas-00.png",
+        "sha256": "dbc87c3e0ad92e21d25e4ad2033a8363cac1451f75f85f708bdcd23c1740227e"
+      },
+      {
+        "path": "godot/artillery_mech_forge.tres",
+        "sha256": "00d208410000f061c6e255c651f7af16e12dae4a56cb8931c13cae63a5ea7a0a"
+      },
+      {
+        "path": "godot/artillery_mech_forge.tscn",
+        "sha256": "7769ff3bf14f8f27f9b093736031af75beb58e5c0df8bd454401a44e0d5e802a"
+      }
+    ],
+    "tool": {
+      "name": "export_engine.py",
+      "version": "0.6.0"
+    }
+  }
+}

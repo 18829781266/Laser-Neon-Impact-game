@@ -16,3 +16,5 @@ assets/sprites/_forge_staging/
 _tmp_*
 .DS_Store
 Thumbs.db
+design/*.translation
+design/*.csv.import

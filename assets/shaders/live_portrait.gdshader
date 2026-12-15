@@ -70,9 +70,21 @@ void fragment() {
 	float is_pink = clamp((min(tex.r, tex.b * 1.15) - tex.g * 1.35) * 2.0, 0.0, 1.0);
 	float neon_pulse = 0.5 + 0.5 * sin(TIME * 3.6 + phase_offset);
 
-	vec3 col = tex.rgb * mix(0.86, 1.05, focus_amount);
+	vec3 col = tex.rgb * mix(0.86, 1.06, focus_amount);
 	col += vec3(0.04, 0.28, 0.34) * is_cyan * (0.35 + 0.65 * neon_pulse) * mix(0.45, 1.0, focus_amount);
 	col += vec3(0.34, 0.05, 0.22) * is_pink * (0.35 + 0.65 * neon_pulse) * mix(0.45, 1.0, focus_amount);
+
+	// 5. 全息展台边缘霓虹轮廓逆光 + 靴底反光照明 (青蓝 / 绯红)
+	vec2 px = TEXTURE_PIXEL_SIZE * 2.2;
+	float a_l = texture(TEXTURE, clamp(sample_uv - vec2(px.x, 0.0), vec2(0.001), vec2(0.999))).a;
+	float a_r = texture(TEXTURE, clamp(sample_uv + vec2(px.x, 0.0), vec2(0.001), vec2(0.999))).a;
+	float a_u = texture(TEXTURE, clamp(sample_uv - vec2(0.0, px.y), vec2(0.001), vec2(0.999))).a;
+	float rim_mask = clamp((1.0 - min(a_l, min(a_r, a_u))) * tex.a * 1.35, 0.0, 1.0);
+	vec3 theme_rim = (char_type == 0) ? vec3(0.10, 0.92, 1.0) : vec3(1.0, 0.20, 0.56);
+	col += theme_rim * rim_mask * (0.36 + 0.26 * neon_pulse) * mix(0.35, 1.0, focus_amount);
+
+	float boot_glow = smoothstep(0.66, 0.94, uv.y) * tex.a;
+	col += theme_rim * boot_glow * 0.24 * focus_amount;
 
 	// 周期性装甲高光掠影
 	float sheen_pos = mod(TIME * 0.36 + phase_offset * 0.2, 2.4) - 0.6;

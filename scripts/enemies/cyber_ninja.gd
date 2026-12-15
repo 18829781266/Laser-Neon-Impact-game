@@ -31,8 +31,10 @@ func _ready() -> void:
 
 	_anim = AnimatedSprite2D.new()
 	_anim.centered = false
-	_anim.offset = Vector2(-96.0, -148.0)
-	_anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_anim.offset = Vector2(-288.0, -480.0)
+	_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
+	_anim.flip_h = facing < 0.0
+	_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var sf := load(NINJA_FRAMES_PATH) as SpriteFrames
 	if sf != null:
 		_anim.sprite_frames = sf
@@ -70,10 +72,10 @@ func _ai_tick(delta: float) -> void:
 
 			if blink_cooldown <= 0.0 and absf(dx) < 460.0:
 				state = State.TELEPORT_PREP
-				state_timer = 0.25
+				state_timer = 0.38
 				velocity.x = 0.0
 				_anim.play(&"telegraph")
-				AudioSynth.play_sfx("dash", 1.35, 1.5, -5.0)
+				AudioSynth.play_sfx("dash", 1.35, 1.5, -4.0)
 			elif absf(dx) < 98.0 and absf(dy) < 82.0:
 				_enter_slash_telegraph()
 
@@ -128,8 +130,9 @@ func _perform_shadow_blink() -> void:
 
 func _enter_slash_telegraph() -> void:
 	state = State.SLASH_TELEGRAPH
-	state_timer = 0.42
+	state_timer = 0.48
 	_anim.play(&"telegraph")
+	TelegraphBus.play_warn_sfx(TelegraphBus.SEM_RED, 1.08, -2.0)
 	if is_instance_valid(target_player):
 		var dx := target_player.global_position.x - global_position.x
 		_slash_dir = signf(dx) if absf(dx) > 1.0 else facing
@@ -142,16 +145,13 @@ func _check_iaido_hit() -> void:
 	var p_pos := target_player.global_position
 	if absf(p_pos.x - global_position.x) < 70.0 and absf(p_pos.y - global_position.y) < 82.0:
 		_slash_hit_player = true
-		target_player.take_damage(26.0, Vector2(_slash_dir * 380.0, -180.0))
+		target_player.take_damage(42.0 * atk_mult, Vector2(_slash_dir * 380.0, -180.0))
 
 func _draw() -> void:
 	super._draw()
-	if is_dead_ragdoll:
-		return
-	var font := ThemeDB.fallback_font
-	draw_string(font, Vector2(-48, -126), "★ ELITE 赛博忍者", HORIZONTAL_ALIGNMENT_CENTER, 96, 12, Color(0.0, 0.95, 1.0))
 
+func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
 	if state == State.SLASH_TELEGRAPH:
-		var alpha := 0.45 + 0.45 * sin(_anim_t * 36.0)
-		draw_line(Vector2(0, -50), Vector2(_slash_dir * 200.0, -50), Color(1.0, 0.14, 0.52, alpha), 3.0)
-		draw_string(font, Vector2(-12, -144), "!!", HORIZONTAL_ALIGNMENT_CENTER, 24, 22, Color(1.0, 0.2, 0.58, 1.0))
+		var prog := clampf(1.0 - state_timer / 0.48, 0.0, 1.0)
+		var info := TelegraphBus.clamp_world_to_safe_local(self, global_position + Vector2(0, -162))
+		TelegraphBus.draw_badge(overlay, info["pos"] as Vector2, TelegraphBus.SEM_RED, prog, "居合", 0.94, float(info["dir"]))

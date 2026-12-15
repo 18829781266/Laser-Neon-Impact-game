@@ -10,9 +10,12 @@ signal shake_requested(intensity: float, duration: float)
 signal enemy_killed(is_elite: bool)
 signal go_prompt_requested(hint_text: String)
 signal boss_status_updated(visible_flag: bool, boss_name: String, hp: int, max_hp: int, stance: float, max_stance: float, is_broken: bool)
+signal boss_mechanic_updated(tag_text: String, tag_color: Color, gauge_ratio: float)
 signal stage_cleared(stats: Dictionary)
 
 var selected_char: String = "hoshino" # 默认选中星野 HOSHINO，与首次进入角色选择界面原画一致
+var current_stage_id: String = "S01"
+var boss_direct_mode: bool = false # 从主菜单“领主直通”进入时跳过前哨杂兵直达 Boss 战区!
 var current_combo: int = 0
 var max_combo: int = 0
 var combo_timer: float = 0.0
