@@ -13,30 +13,114 @@ const TEX_EMP_BOX := preload("res://assets/sprites/props/emp_box.png")
 const TEX_POW := preload("res://assets/sprites/props/captive_tech.png")
 const TEX_GIRDER := preload("res://assets/env/tile_girder.png")
 const TEX_PLATFORM := preload("res://assets/env/platform_slab.png")
+const TEX_AMMO_PICKUPS := preload("res://assets/sprites/vfx/ammo_pickups_strip.png")
+
+## 按当前出战角色映射实际生效的过载武装代号（雷恩禁用枪械代号，统一映射为 [F] 烈焰斩魄 或 [B] 裂空剑波）
+static func resolve_effective_ammo_mode(raw_mode: String) -> String:
+	if GameManager.selected_char == "ryan":
+		return "F" if raw_mode == "R" else "B"
+	return raw_mode
+
+## 返回过载弹药/剑波模式对应的霓虹主题发光色
+static func get_ammo_mode_color(eff_mode: String) -> Color:
+	match eff_mode:
+		"R":
+			return Color(1.0, 0.54, 0.12)
+		"S":
+			return Color(1.0, 0.18, 0.54)
+		"E":
+			return Color(0.06, 0.94, 1.0)
+		"B":
+			return Color(1.0, 0.16, 0.42)
+		"F":
+			return Color(1.0, 0.65, 0.14)
+		_:
+			return Color(1.0, 0.54, 0.12)
+
+## 返回统一 5 槽八角弹药图集 (ammo_pickups_strip.png: R/S/E/B/F) 对应的 128x128 裁剪区域
+static func get_ammo_badge_region(eff_mode: String) -> Rect2:
+	var idx: int = 0
+	match eff_mode:
+		"R":
+			idx = 0
+		"S":
+			idx = 1
+		"E":
+			idx = 2
+		"B":
+			idx = 3
+		"F":
+			idx = 4
+		_:
+			idx = 1
+	return Rect2(float(idx) * 128.0, 0.0, 128.0, 128.0)
+
+## 绘制统一的八角全息弹药/过载徽章（外圈柔光背板 + 128x128 高清贴图 + 可选环绕青金星火微粒）
+static func draw_ammo_pickup_badge(
+	item: CanvasItem,
+	center: Vector2,
+	eff_mode: String,
+	draw_size: float,
+	t: float,
+	alpha: float = 1.0,
+	with_sparks: bool = true
+) -> void:
+	var col := get_ammo_mode_color(eff_mode)
+	var pulse := 0.5 + 0.5 * sin(t * 6.2)
+	var half := draw_size * 0.5
+
+	# 匹配八角霓虹装甲框的双层全息柔光背衬
+	item.draw_circle(center, half * (0.98 + 0.12 * pulse), Color(col.r, col.g, col.b, (0.13 + 0.08 * pulse) * alpha))
+	item.draw_circle(center, half * 0.68, Color(col.r, col.g, col.b, (0.10 + 0.06 * pulse) * alpha))
+
+	# 从 5 模式图集裁切并绘制统一 R/S/E/B/F 八角金属霓虹徽章贴图
+	item.draw_texture_rect_region(
+		TEX_AMMO_PICKUPS,
+		Rect2(center - Vector2(half, half), Vector2(draw_size, draw_size)),
+		get_ammo_badge_region(eff_mode),
+		Color(1.0, 1.0, 1.0, alpha)
+	)
+
+	# 环绕全息徽章四角的轻盈青/金漂浮星火粒子
+	if with_sparks:
+		for i in range(6):
+			var phase := t * 2.1 + float(i) * 1.0472
+			var orbit_r := half * (0.92 + 0.14 * sin(phase * 1.6))
+			var sp_pos := center + Vector2(cos(phase) * orbit_r, sin(phase * 1.3) * orbit_r - absf(sin(phase)) * 3.0)
+			var sp_col := Color(0.08, 0.96, 1.0, 0.85 * alpha) if (i % 3 == 0) else Color(col.r, clampf(col.g + 0.25, 0.0, 1.0), 0.35, 0.85 * alpha)
+			item.draw_circle(sp_pos, 1.4 + 0.6 * sin(t * 8.0 + float(i)), sp_col)
 
 
 # =========================================================================
-# 掉落物：自适应过载武装悬浮模块 ([E]电弧 / [R]爆破 / [S]散射)
+# 掉落物：自适应过载武装悬浮模块 (全系升级为 R/RKT 风格八角霓虹装甲全息徽章)
 # =========================================================================
 class OverdrivePickup extends Area2D:
 	var mode: String = "S" # "E" | "R" | "S"
 	var charges: int = 36
 	var _t: float = 0.0
+	var _base_y: float = 0.0
+	var _has_base_y: bool = false
 
 	func _ready() -> void:
 		collision_layer = 0
 		collision_mask = 1 # Player layer
 		z_index = 28
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_base_y = position.y
+		_has_base_y = true
 		var cs := CollisionShape2D.new()
 		var c := CircleShape2D.new()
-		c.radius = 28.0
+		c.radius = 34.0
 		cs.shape = c
 		add_child(cs)
 		body_entered.connect(_on_body_entered)
 
 	func _process(delta: float) -> void:
 		_t += delta
-		position.y += sin(_t * 5.0) * 18.0 * delta
+		if not _has_base_y:
+			_base_y = position.y
+			_has_base_y = true
+		position.y = _base_y + sin(_t * 4.2) * 4.5
 		queue_redraw()
 
 	func _on_body_entered(body: Node) -> void:
@@ -45,43 +129,12 @@ class OverdrivePickup extends Area2D:
 			(body as PlayerController).apply_leech_heal(18.0)
 			GameManager.award_run_chips(8)
 			VfxManager.spawn_pixelfx("pickup_star", global_position + Vector2(0, 26), 2.4)
-			VfxManager.spawn_sparks(global_position, VfxManager.COLOR_CRIT_GOLD, 14, 1.1)
+			VfxManager.spawn_sparks(global_position, StageInteractables.get_ammo_mode_color(StageInteractables.resolve_effective_ammo_mode(mode)), 14, 1.1)
 			queue_free()
 
 	func _draw() -> void:
-		var is_ryan: bool = GameManager.selected_char == "ryan"
-		var eff_mode: String = ("F" if mode == "R" else "B") if is_ryan else mode
-		var col: Color
-		var sub: String
-		match eff_mode:
-			"B":
-				col = Color(1.0, 0.20, 0.56)
-				sub = "BLD"
-			"F":
-				col = Color(1.0, 0.56, 0.16)
-				sub = "FLM"
-			"E":
-				col = Color(0.06, 0.95, 1.0)
-				sub = "ARC"
-			"R":
-				col = Color(1.0, 0.42, 0.18)
-				sub = "RKT"
-			_:
-				col = Color(1.0, 0.22, 0.64)
-				sub = "SPR"
-		var pulse := 0.5 + 0.5 * sin(_t * 7.5)
-		draw_circle(Vector2.ZERO, 28.0 + pulse * 4.0, Color(col.r, col.g, col.b, 0.16 + pulse * 0.12))
-		draw_arc(Vector2.ZERO, 25.0, _t * 1.8, _t * 1.8 + PI * 0.75, 18, Color(col.r, col.g, col.b, 0.55), 1.6, true)
-		draw_arc(Vector2.ZERO, 25.0, _t * 1.8 + PI, _t * 1.8 + PI * 1.75, 18, Color(col.r, col.g, col.b, 0.55), 1.6, true)
-
-		var r := Rect2(-20.0, -20.0, 40.0, 40.0)
-		var poly := CyberUiTheme.make_chamfer_rect(r, 8.0, 4.0, 8.0, 4.0)
-		CyberUiTheme.draw_cyber_poly(self, poly, Color(0.04, 0.055, 0.135, 0.95), col, 0.30, 2.2)
-		CyberUiTheme.draw_corner_brackets(self, Rect2(-23.0, -23.0, 46.0, 46.0), 7.0, col.lightened(0.25), 1.6)
-
-		var f_num := CyberUiTheme.get_num_font()
-		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(-18.0, 4.0), eff_mode, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 19, Color.WHITE, CyberUiTheme.COL_OUTLINE, 3)
-		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(-18.0, 15.5), sub, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 8, col.lightened(0.28), CyberUiTheme.COL_OUTLINE, 2)
+		var eff_mode: String = StageInteractables.resolve_effective_ammo_mode(mode)
+		StageInteractables.draw_ammo_pickup_badge(self, Vector2.ZERO, eff_mode, 84.0, _t, 1.0, true)
 
 
 # =========================================================================
@@ -92,10 +145,12 @@ class SupplyCrate extends Area2D:
 	var drop_mode: String = "S"
 	var _sp: Sprite2D
 	var _flash: float = 0.0
+	var _t: float = 0.0
 
 	func _ready() -> void:
 		collision_layer = 16
 		collision_mask = 0
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		add_to_group("destructibles")
 		var cs := CollisionShape2D.new()
 		var r := RectangleShape2D.new()
@@ -112,6 +167,7 @@ class SupplyCrate extends Area2D:
 		add_child(_sp)
 
 	func _process(delta: float) -> void:
+		_t += delta
 		if _flash > 0.0:
 			_flash -= delta
 			_sp.modulate = Color(3.5, 3.5, 3.5, 1.0) if _flash > 0.0 else Color.WHITE
@@ -121,6 +177,15 @@ class SupplyCrate extends Area2D:
 		# 还原原画补给箱中心青色发光核与顶部粉红灯条的环境辉光
 		draw_circle(Vector2(0.0, -37.0), 34.0, Color(0.0, 0.94, 1.0, 0.14))
 		draw_rect(Rect2(-34.0, -78.0, 68.0, 6.0), Color(1.0, 0.22, 0.68, 0.22), true)
+		# 在补给箱上方投影与掉落物一致的八角全息弹药徽章预览 (R / S / E / B / F)
+		var eff_mode: String = StageInteractables.resolve_effective_ammo_mode(drop_mode)
+		var holo_col := StageInteractables.get_ammo_mode_color(eff_mode)
+		var holo_center := Vector2(0.0, -106.0 + sin(_t * 4.0) * 3.0)
+		draw_colored_polygon(
+			PackedVector2Array([Vector2(-18.0, -76.0), Vector2(18.0, -76.0), Vector2(28.0, holo_center.y + 18.0), Vector2(-28.0, holo_center.y + 18.0)]),
+			Color(holo_col.r, holo_col.g, holo_col.b, 0.08)
+		)
+		StageInteractables.draw_ammo_pickup_badge(self, holo_center, eff_mode, 50.0, _t, 0.90, false)
 
 	func take_damage(amount: int, _k: Vector2 = Vector2.ZERO, _c: bool = false, _s: float = 0.0, _sd: float = 0.0, _b: bool = false, _sx: float = 0.0) -> void:
 		if hp <= 0:
@@ -133,7 +198,7 @@ class SupplyCrate extends Area2D:
 			var pickup := OverdrivePickup.new()
 			pickup.mode = drop_mode
 			pickup.charges = 38 if drop_mode == "S" else (30 if drop_mode == "E" else 16)
-			pickup.global_position = global_position + Vector2(0, -38)
+			pickup.global_position = global_position + Vector2(0, -48)
 			get_parent().call_deferred("add_child", pickup)
 			queue_free()
 
@@ -192,7 +257,7 @@ class CaptiveTech extends Area2D:
 		var pickup := OverdrivePickup.new()
 		pickup.mode = drop_mode
 		pickup.charges = 34 if drop_mode != "R" else 18
-		pickup.global_position = global_position + Vector2(28, -42)
+		pickup.global_position = global_position + Vector2(28, -48)
 		get_parent().call_deferred("add_child", pickup)
 
 		var tw := create_tween()

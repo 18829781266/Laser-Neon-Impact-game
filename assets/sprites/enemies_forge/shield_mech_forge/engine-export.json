@@ -7,8 +7,8 @@
   },
   "source": {
     "path": "../built_clips/animation-clips.json",
-    "sha256": "180f23bb25edc5b8c6a3b101669c318428972eae58a1f5565ff8fba60a2071ae",
-    "bytes": 25517,
+    "sha256": "603e4228978ffae686511b129d446706f890957f6586ad925017fc0f5a82dda2",
+    "bytes": 38066,
     "schema": "generate2dsprite.animation_clips.v2"
   },
   "targets": [
@@ -26,7 +26,7 @@
   "pixel_art": false,
   "art_source": "host_image",
   "placeholder": false,
-  "default_clip": "walk",
+  "default_clip": "idle",
   "atlas": {
     "max_size": 4096,
     "padding": 2,
@@ -35,11 +35,12 @@
       {
         "index": 0,
         "size": [
-          2418,
-          1634
+          3022,
+          2178
         ],
-        "cells": 10,
+        "cells": 18,
         "clips": [
+          "idle",
           "walk",
           "bash_windup",
           "bash_charge"
@@ -55,7 +56,7 @@
     "subject_height_source": "body_height_px"
   },
   "clips": {
-    "walk": {
+    "idle": {
       "frames": [
         0,
         1,
@@ -65,14 +66,14 @@
         5
       ],
       "duration_ms": [
-        100,
-        100,
-        100,
-        100,
-        100,
-        100
+        117,
+        116,
+        117,
+        117,
+        116,
+        117
       ],
-      "total_duration_ms": 600,
+      "total_duration_ms": 700,
       "loop": true,
       "loop_policy": "cycle",
       "events_ms": [],
@@ -80,47 +81,119 @@
       "role": "enemy",
       "tick_grid": {
         "hz": 60,
-        "max_drift_ms": 0.0,
+        "max_drift_ms": 0.333,
         "frame_ticks": [
-          6,
-          6,
-          6,
-          6,
-          6,
-          6
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
         ],
         "zero_tick_positions": [],
         "even": true,
-        "cycle_ticks": 36.0,
+        "cycle_ticks": 42.0,
         "cycle_aligned": true,
         "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
       },
       "ticks": [
-        6,
-        6,
-        6,
-        6,
-        6,
-        6
+        7,
+        7,
+        7,
+        7,
+        7,
+        7
       ],
       "tick_hz": 60,
       "godot": {
         "speed": 60.0,
         "basis": "ticks at 60 Hz",
         "relative_durations": [
-          6.0,
-          6.0,
-          6.0,
-          6.0,
-          6.0,
-          6.0
+          7.0,
+          7.0,
+          7.0,
+          7.0,
+          7.0,
+          7.0
+        ]
+      }
+    },
+    "walk": {
+      "frames": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "duration_ms": [
+        83,
+        84,
+        83,
+        83,
+        84,
+        83,
+        83,
+        84
+      ],
+      "total_duration_ms": 667,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "enemy",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.333,
+        "frame_ticks": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 40.02,
+        "cycle_aligned": false,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0
         ]
       }
     },
     "bash_windup": {
       "frames": [
-        6,
-        7
+        14,
+        15
       ],
       "duration_ms": [
         83,
@@ -161,8 +234,8 @@
     },
     "bash_charge": {
       "frames": [
-        8,
-        9
+        16,
+        17
       ],
       "duration_ms": [
         67,
@@ -267,17 +340,17 @@
   "files": [
     {
       "path": "godot/shield_mech_forge-atlas-00.png",
-      "sha256": "d91da2a98de10ec5ec4c2673ba89db26298373b8f2b7759df6bf3a209c448635",
-      "bytes": 875290
+      "sha256": "935614bf769dd39d63c75d04a0a140780abaf85451aa29f44b8fec7fe32044c3",
+      "bytes": 2326678
     },
     {
       "path": "godot/shield_mech_forge.tres",
-      "sha256": "a4faa70808e686ed628b317110bb404d957699df4c4c9e292273dbf1dc2816b2",
-      "bytes": 2481
+      "sha256": "d22f7fb17403e5325954cffe112f6acfbc643c46cb587ef633dd17b8430f76df",
+      "bytes": 4263
     },
     {
       "path": "godot/shield_mech_forge.tscn",
-      "sha256": "ee3f173f707b55c43c3c7829322f3a73402dbf89da06feb8a8aaf965c118ad47",
+      "sha256": "d29b8fa12e540c7d0222b7ab5e25bbb2a7c26be611ed24119991f67a7cd2f4f1",
       "bytes": 317
     }
   ],
@@ -294,7 +367,7 @@
         "id": "godot_spriteframes_roundtrip",
         "status": "pass",
         "value": {
-          "animations": 3
+          "animations": 4
         },
         "threshold": null
       },
@@ -307,15 +380,15 @@
       {
         "id": "atlas_max_side_px",
         "status": "pass",
-        "value": 2418,
+        "value": 3022,
         "threshold": 4096
       },
       {
         "id": "source_frame_hashes",
         "status": "pass",
         "value": {
-          "verified": 10,
-          "frames": 10
+          "verified": 18,
+          "frames": 18
         },
         "threshold": null
       }
@@ -323,72 +396,112 @@
     "inputs": [
       {
         "path": "../built_clips/animation-clips.json",
-        "sha256": "180f23bb25edc5b8c6a3b101669c318428972eae58a1f5565ff8fba60a2071ae",
-        "bytes": 25517
+        "sha256": "603e4228978ffae686511b129d446706f890957f6586ad925017fc0f5a82dda2",
+        "bytes": 38066
       },
       {
         "path": "../built_clips/frames/frame-00.png",
-        "sha256": "a8c24c4363006821f3584f4bdfbeb8418b08cdebc97a12a5a17af53a1096574b",
-        "bytes": 171656
+        "sha256": "f55c40d55768ce15f4c8dda70d08b32ca00150ce5198a93afe58c5fda4f3ce48",
+        "bytes": 171263
       },
       {
         "path": "../built_clips/frames/frame-01.png",
-        "sha256": "88076fad22d3119b8548d582395868c1ca9a61a60e1b35c8e2a37a8fd8b81f41",
-        "bytes": 171500
+        "sha256": "c8ceea577d4b9a4e4ede519428769f7a36a7f2a51bb3e34f71de942a6ec56593",
+        "bytes": 171200
       },
       {
         "path": "../built_clips/frames/frame-02.png",
-        "sha256": "e9bf6fba2003a6e4dd6dfbca1225581702dd833b0558ff8569f61ce9c045d726",
-        "bytes": 171376
+        "sha256": "5c5a517b54101878fadc05e1de9b198b437ee4f05df0f9fa202a5c9ecb3f502b",
+        "bytes": 171045
       },
       {
         "path": "../built_clips/frames/frame-03.png",
-        "sha256": "056dfc2642e28dd9a64e96cc8f3e4d765e6b459fa53dd8d24785eaeeb494a8c3",
-        "bytes": 171392
+        "sha256": "a4fe89fd31135820bce1ddd8434d7944ef9c80a810b0ba08984b201de1396045",
+        "bytes": 171015
       },
       {
         "path": "../built_clips/frames/frame-04.png",
-        "sha256": "6efbb4a68208878309475766bcb6d47a1981863d95ecb49a528f67b97ff9b6e7",
-        "bytes": 171413
+        "sha256": "832ca5cef29133938e175d99376ac5ff487b0adfd3df2e0a04d96d57085a6bc4",
+        "bytes": 171129
       },
       {
         "path": "../built_clips/frames/frame-05.png",
-        "sha256": "57a8844edea8b91f0c0725f093a0abb37f40c5d7569faabf0bc1348bd9a26bbc",
-        "bytes": 171516
+        "sha256": "ff12f1267dbca5a2fee595e1c399b82d3a7e063839d139181486835d46c96f7e",
+        "bytes": 171199
       },
       {
         "path": "../built_clips/frames/frame-06.png",
-        "sha256": "9cd654d11bbc1761390b56ed21ad58fe231edb82418069f3ed460047de46cdfc",
-        "bytes": 173250
+        "sha256": "28d78cbc1e6810edbd20ccb2f1692fdcae8611d2ccf8ff3be4b413cf8bd898aa",
+        "bytes": 174049
       },
       {
         "path": "../built_clips/frames/frame-07.png",
-        "sha256": "1882e710f053881f52f0a93aed517c8a39ece83de75114bd12113efaa40b656c",
-        "bytes": 174125
+        "sha256": "521e1eee835c47c1e706915d2c7a918dabbc64ec45162b601a78f1d0e3e3105a",
+        "bytes": 173456
       },
       {
         "path": "../built_clips/frames/frame-08.png",
-        "sha256": "f1f39ac8950777d6594ea97cc3a02d557814d74ccdf743677b40661f92e6d1ee",
-        "bytes": 159567
+        "sha256": "02b8106cb9afb5156ca5e8bb4a1e662649015667763f6aab11d89784fbb82067",
+        "bytes": 172546
       },
       {
         "path": "../built_clips/frames/frame-09.png",
-        "sha256": "3eec9ee77ad83b37d54cee58e6e04b8d828da7d7ddb18fdd92d4609bdb36bbd5",
-        "bytes": 160658
+        "sha256": "90c492f705ba71933ce32809ef9214cf4a9bc5c2c607062db053c0e69d3e4c92",
+        "bytes": 163047
+      },
+      {
+        "path": "../built_clips/frames/frame-10.png",
+        "sha256": "6b13181a3dec9f423ca535b39054fc895ed99226b66e5215d35fb067176aa2d6",
+        "bytes": 163044
+      },
+      {
+        "path": "../built_clips/frames/frame-11.png",
+        "sha256": "50fe65e77817ed375f88c6aef3bd358b75af35c4701961d39a6bc3d4bd41f246",
+        "bytes": 169544
+      },
+      {
+        "path": "../built_clips/frames/frame-12.png",
+        "sha256": "59bbe2b2a0c7fc60207411448de74924548cce4a194831b237ba2f853cbfdd5b",
+        "bytes": 168393
+      },
+      {
+        "path": "../built_clips/frames/frame-13.png",
+        "sha256": "97284c7866b697655732afa6753f850d17f250b8153c9c6bffd8f7559ef8c6bc",
+        "bytes": 170571
+      },
+      {
+        "path": "../built_clips/frames/frame-14.png",
+        "sha256": "39c18507903efcec30527649523f01cc9e9f3cf46f2497b2f5e20c2fc6424b40",
+        "bytes": 172813
+      },
+      {
+        "path": "../built_clips/frames/frame-15.png",
+        "sha256": "f77f3770b2b8eb56d8566622bb307d0612888ca24ebeaead80a60b31ca16d47a",
+        "bytes": 173717
+      },
+      {
+        "path": "../built_clips/frames/frame-16.png",
+        "sha256": "788a99c710e4ea4b74a75aa9ba5a1ca342c25b80295492dea5d861a8b7365bc7",
+        "bytes": 159217
+      },
+      {
+        "path": "../built_clips/frames/frame-17.png",
+        "sha256": "6c5f86ca95f612b3fb6935b02b8dcf2c6ac92f74136887240141556fcc2d6be8",
+        "bytes": 160266
       }
     ],
     "outputs": [
       {
         "path": "godot/shield_mech_forge-atlas-00.png",
-        "sha256": "d91da2a98de10ec5ec4c2673ba89db26298373b8f2b7759df6bf3a209c448635"
+        "sha256": "935614bf769dd39d63c75d04a0a140780abaf85451aa29f44b8fec7fe32044c3"
       },
       {
         "path": "godot/shield_mech_forge.tres",
-        "sha256": "a4faa70808e686ed628b317110bb404d957699df4c4c9e292273dbf1dc2816b2"
+        "sha256": "d22f7fb17403e5325954cffe112f6acfbc643c46cb587ef633dd17b8430f76df"
       },
       {
         "path": "godot/shield_mech_forge.tscn",
-        "sha256": "ee3f173f707b55c43c3c7829322f3a73402dbf89da06feb8a8aaf965c118ad47"
+        "sha256": "d29b8fa12e540c7d0222b7ab5e25bbb2a7c26be611ed24119991f67a7cd2f4f1"
       }
     ],
     "tool": {

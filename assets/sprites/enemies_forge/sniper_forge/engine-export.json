@@ -7,8 +7,8 @@
   },
   "source": {
     "path": "../built_clips/animation-clips.json",
-    "sha256": "0872ffc39136098079ac5ca31ffc0f8523c0141e5245406166ceaa4f9fcdc6c0",
-    "bytes": 20367,
+    "sha256": "5ee5c4fbd42572e1ef68aa5760a91bef9ec996b8c76f69167eb6a28b31522751",
+    "bytes": 33262,
     "schema": "generate2dsprite.animation_clips.v2"
   },
   "targets": [
@@ -35,12 +35,13 @@
       {
         "index": 0,
         "size": [
-          1742,
-          1598
+          2322,
+          2130
         ],
-        "cells": 8,
+        "cells": 16,
         "clips": [
           "idle",
+          "walk",
           "aim"
         ]
       }
@@ -64,14 +65,14 @@
         5
       ],
       "duration_ms": [
-        100,
-        100,
-        100,
-        100,
-        100,
-        100
+        117,
+        116,
+        117,
+        117,
+        116,
+        117
       ],
-      "total_duration_ms": 600,
+      "total_duration_ms": 700,
       "loop": true,
       "loop_policy": "cycle",
       "events_ms": [],
@@ -79,47 +80,119 @@
       "role": "enemy",
       "tick_grid": {
         "hz": 60,
-        "max_drift_ms": 0.0,
+        "max_drift_ms": 0.333,
         "frame_ticks": [
-          6,
-          6,
-          6,
-          6,
-          6,
-          6
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
         ],
         "zero_tick_positions": [],
         "even": true,
-        "cycle_ticks": 36.0,
+        "cycle_ticks": 42.0,
         "cycle_aligned": true,
         "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
       },
       "ticks": [
-        6,
-        6,
-        6,
-        6,
-        6,
-        6
+        7,
+        7,
+        7,
+        7,
+        7,
+        7
       ],
       "tick_hz": 60,
       "godot": {
         "speed": 60.0,
         "basis": "ticks at 60 Hz",
         "relative_durations": [
-          6.0,
-          6.0,
-          6.0,
-          6.0,
-          6.0,
-          6.0
+          7.0,
+          7.0,
+          7.0,
+          7.0,
+          7.0,
+          7.0
+        ]
+      }
+    },
+    "walk": {
+      "frames": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "duration_ms": [
+        83,
+        84,
+        83,
+        83,
+        84,
+        83,
+        83,
+        84
+      ],
+      "total_duration_ms": 667,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "enemy",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.333,
+        "frame_ticks": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 40.02,
+        "cycle_aligned": false,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5,
+        5
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0,
+          5.0
         ]
       }
     },
     "aim": {
       "frames": [
-        6,
-        7
+        14,
+        15
       ],
       "duration_ms": [
         100,
@@ -224,13 +297,13 @@
   "files": [
     {
       "path": "godot/sniper_forge-atlas-00.png",
-      "sha256": "5f8799d4e2bf49a9c2d39bbc30b5a839ad7c1a8b90838ba445989660e6391f40",
-      "bytes": 375048
+      "sha256": "95caaee6d003b9c3c2359b839978370b48064a0f3f0520ffda0c98f93d13b26a",
+      "bytes": 1277097
     },
     {
       "path": "godot/sniper_forge.tres",
-      "sha256": "88b80265b293ddb63c84973116bc22df30e4290ad56e92a72b266380465a3a7f",
-      "bytes": 1975
+      "sha256": "2d5b9b2aa7f048b97c0123f62110bcec59609d34ca55e9aad3d4bc53aa7daa55",
+      "bytes": 3753
     },
     {
       "path": "godot/sniper_forge.tscn",
@@ -251,28 +324,28 @@
         "id": "godot_spriteframes_roundtrip",
         "status": "pass",
         "value": {
-          "animations": 2
+          "animations": 3
         },
         "threshold": null
       },
       {
         "id": "godot_spriteframes_duration_error_ms",
         "status": "pass",
-        "value": 0.0,
+        "value": 0.6666666666666714,
         "threshold": 1.0
       },
       {
         "id": "atlas_max_side_px",
         "status": "pass",
-        "value": 1742,
+        "value": 2322,
         "threshold": 4096
       },
       {
         "id": "source_frame_hashes",
         "status": "pass",
         "value": {
-          "verified": 8,
-          "frames": 8
+          "verified": 16,
+          "frames": 16
         },
         "threshold": null
       }
@@ -280,46 +353,86 @@
     "inputs": [
       {
         "path": "../built_clips/animation-clips.json",
-        "sha256": "0872ffc39136098079ac5ca31ffc0f8523c0141e5245406166ceaa4f9fcdc6c0",
-        "bytes": 20367
+        "sha256": "5ee5c4fbd42572e1ef68aa5760a91bef9ec996b8c76f69167eb6a28b31522751",
+        "bytes": 33262
       },
       {
         "path": "../built_clips/frames/frame-00.png",
-        "sha256": "e6c8b7bd8714e73775b2499267601d542d797f9562e26d71eac210c9ec9f47de",
-        "bytes": 90214
+        "sha256": "0ea482f5a74300bc1507ca8e3e29afadb093af761dc2a610fc8c67f05498c2a2",
+        "bytes": 90125
       },
       {
         "path": "../built_clips/frames/frame-01.png",
-        "sha256": "792f0c1abfc83e0ee5dc17705658a81a5b10da2325aad59f9067529ac1f4b624",
-        "bytes": 90537
+        "sha256": "c715ff4b5a77ca5abe8f3f76602a2c90b426d37ba00bb4323f48d423b4c212bf",
+        "bytes": 90470
       },
       {
         "path": "../built_clips/frames/frame-02.png",
-        "sha256": "5bd71f2e69ccf2ee1cd1c62b6d0e93d898af144f75b2ccde7062c063b403f82a",
-        "bytes": 90487
+        "sha256": "95f228929431970f7fa4cdd881b77684bd88d8ae18fa70447fdef9c628dcdbff",
+        "bytes": 90396
       },
       {
         "path": "../built_clips/frames/frame-03.png",
-        "sha256": "c8283c62de2da63a77699df248897a794a189ae96c69730f8bc4996f07bacb5c",
-        "bytes": 90547
+        "sha256": "3c5b3aa451902d2abae3c4aaf9fc7e6263a9987622540a91dc0d2ff7a79407d7",
+        "bytes": 90508
       },
       {
         "path": "../built_clips/frames/frame-04.png",
-        "sha256": "21e1a1a5847744105b255ef4180bca7f72fb17c7690006f1cd0e814bad02cbc9",
-        "bytes": 90549
+        "sha256": "fc56f2cd5addd577ea2f41292f678d7822100a8a698f9e9ede2f8b2c80219082",
+        "bytes": 90532
       },
       {
         "path": "../built_clips/frames/frame-05.png",
-        "sha256": "122508aea08a637714c1709b334c41cfc3a94144f878afa31310cfae15cb9bff",
-        "bytes": 90465
+        "sha256": "bc40fc29fae384cbbaacdf18afdbdd323f1d53a1e68536ecc798606658fe1f01",
+        "bytes": 90429
       },
       {
         "path": "../built_clips/frames/frame-06.png",
+        "sha256": "24ddec5c70e88e8de872b8281a9958a681611bd4fcd374f2920f76a3d666f878",
+        "bytes": 116541
+      },
+      {
+        "path": "../built_clips/frames/frame-07.png",
+        "sha256": "c7d868d03ee4a7121ec1ef7486d5139333dc79db66c672bc53e3f1e7a963c4ba",
+        "bytes": 118061
+      },
+      {
+        "path": "../built_clips/frames/frame-08.png",
+        "sha256": "525bff04cd6c7c152ea59155932809da704c15a21f97c510c3f5c9fe7ef355f1",
+        "bytes": 117490
+      },
+      {
+        "path": "../built_clips/frames/frame-09.png",
+        "sha256": "0981647956d79a673c7e9fdcaf8e33e942e97c9b80cd09a80544a44879d82bed",
+        "bytes": 114525
+      },
+      {
+        "path": "../built_clips/frames/frame-10.png",
+        "sha256": "b0c727192d06513341100f102ed113682aa98704effccd0362089393147b333f",
+        "bytes": 112502
+      },
+      {
+        "path": "../built_clips/frames/frame-11.png",
+        "sha256": "989b1602ab1940b103e1ffa28036a764b79b73b05106fbbab5e1725385f96f41",
+        "bytes": 114643
+      },
+      {
+        "path": "../built_clips/frames/frame-12.png",
+        "sha256": "7bd4d74f6bf63854d4d6bc3f0c2a6215e6c16f9f107b4755fff7b288cde5632e",
+        "bytes": 112618
+      },
+      {
+        "path": "../built_clips/frames/frame-13.png",
+        "sha256": "1ee1436fc9a6c270aa610f4212a9efb00c710db594b237c60ab0801b5fe555c6",
+        "bytes": 111714
+      },
+      {
+        "path": "../built_clips/frames/frame-14.png",
         "sha256": "a67f5a4f56f8cec9b55a2e6f5d0132b78948726611dccb988ebe516d128fd488",
         "bytes": 89767
       },
       {
-        "path": "../built_clips/frames/frame-07.png",
+        "path": "../built_clips/frames/frame-15.png",
         "sha256": "256a3579ecb261175de6fb51e9b9509bce4a4daf99e7e476b77917eae75b3088",
         "bytes": 90002
       }
@@ -327,11 +440,11 @@
     "outputs": [
       {
         "path": "godot/sniper_forge-atlas-00.png",
-        "sha256": "5f8799d4e2bf49a9c2d39bbc30b5a839ad7c1a8b90838ba445989660e6391f40"
+        "sha256": "95caaee6d003b9c3c2359b839978370b48064a0f3f0520ffda0c98f93d13b26a"
       },
       {
         "path": "godot/sniper_forge.tres",
-        "sha256": "88b80265b293ddb63c84973116bc22df30e4290ad56e92a72b266380465a3a7f"
+        "sha256": "2d5b9b2aa7f048b97c0123f62110bcec59609d34ca55e9aad3d4bc53aa7daa55"
       },
       {
         "path": "godot/sniper_forge.tscn",

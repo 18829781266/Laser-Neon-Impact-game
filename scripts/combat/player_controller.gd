@@ -8,7 +8,15 @@ class_name PlayerController
 signal ultimate_requested(char_id: String, world_pos: Vector2, facing_dir: float)
 signal player_died
 
-const GRAVITY: float = 1450.0
+const GRAVITY: float = 1450.0 # 重力加速度 (px/s^2)
+const EMP_MAX_CHARGES: int = 4 # 星野 [E] EMP手雷最大连续投掷装填数（4连发）
+const EMP_RELOAD_COOLDOWN: float = 8.5 # 4颗掷空后进入较慢的全额充能恢复冷却时间 (s)
+const EMP_CHAIN_INTERVAL: float = 0.16 # 连续投掷单颗手雷之间的最小出手间隔 (s)
+const EMP_WINDUP_SEC: float = 0.04 # 抬臂蓄力前摇时长 (s)
+const EMP_THROW_ANIM_SEC: float = 0.20 # 挥臂投掷动作显示总时长 (s)
+const EMP_GROUND_SPEED: float = 560.0 # EMP手雷贴地高速滚行水平速度 (px/s)
+
+enum EmpState { IDLE, WINDUP, FLYING, EXPLODING, COOLDOWN } # 手雷有限状态机：待机/前摇/滚行/引爆/冷却
 # sprite-gen 3x 高清三渲二/赛璐璐画布 576x528, anchor_px = [288, 480] (按 1/3 缩放还原 ~92-94px 精密碰撞尺寸!)
 const FORGE_SPRITE_SCALE := Vector2(1.0 / 3.0, 1.0 / 3.0)
 const FORGE_SPRITE_OFFSET := Vector2(-288.0, -480.0)
@@ -75,6 +83,17 @@ var skill_cooldown: float = 0.0
 var skill_max_cd: float = 4.5
 var rising_dragon_timer: float = 0.0
 var backflip_spin_timer: float = 0.0
+var emp_state: int = EmpState.IDLE
+var emp_charges: int = EMP_MAX_CHARGES
+var emp_reload_timer: float = 0.0
+var emp_chain_cd: float = 0.0
+var _ryan_skill_cd: float = 0.0
+var emp_windup_timer: float = 0.0
+var emp_throw_anim_timer: float = 0.0
+var emp_explode_timer: float = 0.0
+var emp_state_watchdog: float = 0.0
+var active_emp_grenade: TacticalProjectiles.EmpGrenadeNode = null
+var _pending_emp_dmg: int = 56
 var siege_cannon_timer: float = 0.0
 var siege_recoil_jitter: float = 0.0
 var abyss_ult_timer: float = 0.0
@@ -96,6 +115,8 @@ var muzzle_anchor: Marker2D
 var _arc_aura_node: Node2D = null
 var _orbit_blades: TacticalProjectiles.RyanOrbitingBladesController = null
 var _orbit_drone: TacticalProjectiles.HoshinoOrbitDroneNode = null
+var _active_arc_beam_fx: ArcOverloadPulseVfx = null # 当前激活中的星野 [E] 电弧激光实例，用于零延迟跟踪枪口并在连射时无缝替换
+var _active_muzzle_pulse: Node2D = null # 当前激活中的常规/散弹/火箭枪口焰，每帧随枪口位移同步
 
 var _sprite_frames_bank: Dictionary = {}
 
@@ -152,7 +173,7 @@ func _build_forge_sprite_rig() -> void:
 
 	muzzle_anchor = Marker2D.new()
 	muzzle_anchor.name = "MuzzleAnchor"
-	muzzle_anchor.position = Vector2(48.0, -65.5)
+	muzzle_anchor.position = Vector2(34.50, -68.00)
 	visual_root.add_child(muzzle_anchor)
 
 func apply_character(new_char_id: String, reset_vitals: bool = false) -> void:
@@ -163,6 +184,12 @@ func apply_character(new_char_id: String, reset_vitals: bool = false) -> void:
 		_char_od_mode[char_id] = overdrive_mode
 		_char_od_charges[char_id] = overdrive_charges
 		_char_od_max[char_id] = overdrive_max_charges
+		if char_id == "ryan":
+			_ryan_skill_cd = maxf(0.0, skill_cooldown)
+		else:
+			emp_reload_timer = maxf(0.0, skill_cooldown)
+			if emp_state == EmpState.WINDUP:
+				_release_pending_emp_grenade()
 	_initialized_char = true
 
 	char_id = new_char_id
@@ -171,7 +198,18 @@ func apply_character(new_char_id: String, reset_vitals: bool = false) -> void:
 	is_super_armor = false
 	recoil_offset = 0.0
 	_gun_anim_timer = 0.0
-	skill_max_cd = 4.5 if char_id == "ryan" else 5.0
+	if new_char_id != "hoshino" or reset_vitals:
+		if is_instance_valid(_active_arc_beam_fx):
+			_active_arc_beam_fx.visible = false
+			_active_arc_beam_fx.queue_free()
+			_active_arc_beam_fx = null
+		if is_instance_valid(_active_muzzle_pulse):
+			_active_muzzle_pulse.visible = false
+			_active_muzzle_pulse.queue_free()
+			_active_muzzle_pulse = null
+	skill_max_cd = 4.5 if char_id == "ryan" else EMP_RELOAD_COOLDOWN
+	if not reset_vitals:
+		skill_cooldown = _ryan_skill_cd if char_id == "ryan" else emp_reload_timer
 
 	overdrive_mode = str(_char_od_mode.get(char_id, ""))
 	overdrive_charges = int(_char_od_charges.get(char_id, 0))
@@ -191,7 +229,7 @@ func apply_character(new_char_id: String, reset_vitals: bool = false) -> void:
 		max_hp = 140.0 + bonus_hp
 		max_shield = 60.0 + bonus_sh
 	else:
-		muzzle_anchor.position = Vector2(48.0, -65.5)
+		muzzle_anchor.position = Vector2(34.50, -68.00)
 		max_hp = 105.0 + bonus_hp
 		max_shield = 50.0 + bonus_sh + (40.0 if SaveManager.has_chip("hoshino_nano_barrier") else 0.0)
 
@@ -201,6 +239,12 @@ func apply_character(new_char_id: String, reset_vitals: bool = false) -> void:
 		hp = max_hp
 		shield = max_shield
 		ammo = max_ammo
+		emp_charges = EMP_MAX_CHARGES
+		emp_reload_timer = 0.0
+		emp_chain_cd = 0.0
+		_ryan_skill_cd = 0.0
+		skill_cooldown = 0.0
+		emp_state = EmpState.IDLE
 	else:
 		hp = clampf(max_hp * hp_pct, 1.0, max_hp)
 		shield = clampf(max_shield * sh_pct, 0.0, max_shield)
@@ -294,13 +338,12 @@ func apply_leech_heal(amount: float) -> void:
 		VfxManager.spawn_pixelfx("fx_leech_heal", global_position, 1.65)
 	GameManager.hp_changed.emit(hp, max_hp, shield, max_shield)
 
+## 开启星野大招【远古粒子炮】部署态：炮台原地自主充能轰击，仅赋予入场 2.0s 短暂无敌，不锁定星野正常走动、跳跃与射击
 func start_siege_cannon_stance(duration: float = 9.0) -> void:
 	siege_cannon_timer = duration
 	siege_recoil_jitter = 0.0
-	invuln_timer = maxf(invuln_timer, duration + 0.35)
-	is_dashing = false
-	melee_state = 0
-	velocity.x = 0.0
+	# 远古粒子炮脱手自主轰击，保留入场瞬间短暂无敌保护且不锁定角色移动与射击
+	invuln_timer = maxf(invuln_timer, 2.0)
 
 func start_abyss_summon_stance(duration: float = 4.35) -> void:
 	abyss_ult_timer = maxf(abyss_ult_timer, duration)
@@ -315,19 +358,6 @@ func start_abyss_summon_stance(duration: float = 4.35) -> void:
 func _physics_process(delta: float) -> void:
 	anim_time += delta
 	_update_timers(delta)
-
-	# 星野架设超重型远古粒子炮期间：全程霸体无敌驻定操炮，禁止移动/切人/普攻
-	if siege_cannon_timer > 0.0:
-		siege_cannon_timer -= delta
-		velocity.x = 0.0
-		if not is_on_floor():
-			velocity.y = minf(velocity.y + GRAVITY * delta, 960.0)
-		else:
-			velocity.y = 0.0
-		move_and_slide()
-		_update_forge_sprite_animation(delta)
-		_update_visual_shaders_and_tint(delta)
-		return
 
 	if Input.is_action_just_pressed("switch_char") and not is_dashing:
 		VfxManager.spawn_afterimage(_get_rig_sprites(), Color(0.0, 0.95, 1.0, 0.72))
@@ -353,15 +383,20 @@ func _physics_process(delta: float) -> void:
 		if Input.is_action_just_pressed("attack"):
 			_dash_attack_buffer = 0.14
 		if Input.is_action_just_pressed("skill"):
-			_dash_skill_buffer = 0.14
+			var can_buf_skill: bool = can_throw_emp() if char_id == "hoshino" else (skill_cooldown <= 0.0)
+			if can_buf_skill:
+				_dash_skill_buffer = 0.14
 	else:
-		if (_dash_skill_buffer > 0.0 or Input.is_action_just_pressed("skill")) and skill_cooldown <= 0.0:
+		var skill_ready: bool = can_throw_emp() if char_id == "hoshino" else (skill_cooldown <= 0.0)
+		if (_dash_skill_buffer > 0.0 or Input.is_action_just_pressed("skill")):
 			_dash_skill_buffer = 0.0
-			_activate_signature_skill()
+			if skill_ready:
+				_activate_signature_skill()
 
 	if Input.is_action_just_pressed("dash") and dash_cooldown <= 0.0 and not is_dashing:
 		_start_dash()
 
+	var pending_hoshino_shot_cd: float = -1.0
 	if is_dashing:
 		_process_dash(delta)
 	elif rising_dragon_timer > 0.0:
@@ -373,7 +408,17 @@ func _physics_process(delta: float) -> void:
 			is_super_armor = false
 	else:
 		_process_movement(delta)
-		_process_combat(delta)
+		if char_id == "ryan":
+			# 雷恩近战劈砍需先施加突进速度，故在 move_and_slide() 之前执行
+			_process_ryan_melee(delta)
+		elif _can_hoshino_fire_gun_now():
+			# 星野射击先预锁本帧后坐力与开火动作计时器，待 move_and_slide() 与动画刷新后再取精确枪口坐标生成激光/弹道
+			pending_hoshino_shot_cd = _compute_next_hoshino_fire_cooldown()
+			recoil_offset = 3.0 if (overdrive_charges > 0 and overdrive_mode == "R") else 2.0
+			_gun_anim_duration = maxf(0.11, pending_hoshino_shot_cd)
+			_gun_anim_timer = _gun_anim_duration
+			if emp_state != EmpState.WINDUP:
+				emp_throw_anim_timer = 0.0
 
 	external_gravity_y = 0.0
 	under_gravity_anchor = false
@@ -386,7 +431,12 @@ func _physics_process(delta: float) -> void:
 		velocity.x = saved_vx
 	conveyor_speed_x = 0.0
 
+	# 必须在 move_and_slide() 之后更新精灵帧并同步枪口锚点，确保星野开火坐标与本帧渲染画面零帧延迟对齐
 	_update_forge_sprite_animation(delta)
+	_sync_hoshino_muzzle_anchor()
+	if pending_hoshino_shot_cd > 0.0:
+		_execute_hoshino_gun_shot(pending_hoshino_shot_cd)
+	_sync_active_gun_vfx_to_muzzle()
 	_update_visual_shaders_and_tint(delta)
 
 func _update_timers(delta: float) -> void:
@@ -397,9 +447,28 @@ func _update_timers(delta: float) -> void:
 	if _dash_skill_buffer > 0.0:
 		_dash_skill_buffer -= delta
 	if skill_cooldown > 0.0:
-		skill_cooldown -= delta
+		skill_cooldown = maxf(0.0, skill_cooldown - delta)
+	if emp_chain_cd > 0.0:
+		emp_chain_cd = maxf(0.0, emp_chain_cd - delta)
+	if char_id == "hoshino":
+		_ryan_skill_cd = maxf(0.0, _ryan_skill_cd - delta)
+		emp_reload_timer = skill_cooldown
+		if emp_charges <= 0 and skill_cooldown <= 0.0:
+			emp_charges = EMP_MAX_CHARGES
+			emp_state = EmpState.IDLE
+	else:
+		_ryan_skill_cd = skill_cooldown
+		if emp_reload_timer > 0.0:
+			emp_reload_timer = maxf(0.0, emp_reload_timer - delta)
+			if emp_reload_timer <= 0.0 and emp_charges <= 0:
+				emp_charges = EMP_MAX_CHARGES
 	if backflip_spin_timer > 0.0:
-		backflip_spin_timer -= delta
+		backflip_spin_timer = maxf(0.0, backflip_spin_timer - delta)
+	if emp_throw_anim_timer > 0.0:
+		emp_throw_anim_timer = maxf(0.0, emp_throw_anim_timer - delta)
+	_update_emp_state_machine(delta)
+	if siege_cannon_timer > 0.0:
+		siege_cannon_timer = maxf(0.0, siege_cannon_timer - delta)
 	if abyss_ult_timer > 0.0:
 		abyss_ult_timer -= delta
 	if _gun_anim_timer > 0.0:
@@ -440,7 +509,11 @@ func _roll_crit(base_chance: float) -> bool:
 	return randf() < (base_chance + SaveManager.get_bonus_crit_rate())
 
 func _activate_signature_skill() -> void:
-	skill_cooldown = skill_max_cd
+	if char_id == "hoshino":
+		if not can_throw_emp():
+			return
+	else:
+		skill_cooldown = skill_max_cd
 	melee_state = 0
 	var canvas := VfxManager.get_canvas()
 
@@ -499,36 +572,93 @@ func _activate_signature_skill() -> void:
 			GameManager.trigger_hitstop(0.12, 0.02)
 			GameManager.request_shake(13.0, 0.22)
 	else:
-		invuln_timer = 0.38
-		backflip_spin_timer = 0.36
-		velocity = Vector2(-facing * 330.0, -445.0)
-		AudioSynth.play_sfx("dash", 1.15, 1.3, -3.0)
-		VfxManager.spawn_pixelfx("fx_air_jump", global_position, 1.65)
-		VfxManager.spawn_forge_fx("dash_burst", global_position + Vector2(facing * 12.0, -44.0), Vector2(-1.85 * facing, 1.85))
-		VfxManager.spawn_afterimage(_get_rig_sprites(), Color(0.0, 0.95, 1.0, 0.72))
-		if canvas:
-			var dmg := int(78.0 * _get_total_dmg_mult())
-			if SaveManager.has_chip("hoshino_emp_cluster"):
-				for spd_x in [370.0, 505.0, 640.0]:
-					TacticalProjectiles.spawn_emp_grenade(
-						canvas,
-						global_position + Vector2(facing * 18.0, -56.0),
-						Vector2(facing * spd_x, -210.0 - (spd_x - 370.0) * 0.28),
-						int(float(dmg) * 0.68),
-						620.0,
-						self,
-						true
-					)
-			else:
-				TacticalProjectiles.spawn_emp_grenade(
-					canvas,
-					global_position + Vector2(facing * 18.0, -56.0),
-					Vector2(facing * 490.0, -220.0),
-					dmg,
-					620.0,
-					self,
-					false
-				)
+		emp_charges = maxi(0, emp_charges - 1)
+		emp_chain_cd = EMP_CHAIN_INTERVAL
+		if emp_charges <= 0:
+			# 4颗连续扔完后进入较慢的 8.5s 恢复冷却
+			skill_cooldown = EMP_RELOAD_COOLDOWN
+			emp_reload_timer = EMP_RELOAD_COOLDOWN
+		else:
+			skill_cooldown = 0.0
+		invuln_timer = maxf(invuln_timer, 0.22)
+		emp_state = EmpState.WINDUP
+		emp_windup_timer = EMP_WINDUP_SEC
+		emp_throw_anim_timer = EMP_THROW_ANIM_SEC
+		emp_state_watchdog = 0.45
+		_pending_emp_dmg = int(56.0 * _get_total_dmg_mult())
+		AudioSynth.play_sfx("dash", 1.30, 1.45, -5.0)
+		var hand_glow := EmpHandChargeVfx.new()
+		hand_glow.position = Vector2(-facing * 12.0, -52.0)
+		add_child(hand_glow)
+		VfxManager.spawn_sparks(global_position + Vector2(-facing * 12.0, -52.0), Color(0.18, 0.96, 1.0), 5, 0.60)
+
+
+## 判断星野当前是否处于手雷前摇或连掷最小出手间隔内
+func is_emp_busy() -> bool:
+	return emp_state == EmpState.WINDUP or emp_chain_cd > 0.0
+
+
+## 判断当前是否允许投掷下一颗 EMP 手雷（须仍有余弹、未在前摇/连掷间隔、且全额冷却已结束）
+func can_throw_emp() -> bool:
+	return emp_charges > 0 and emp_chain_cd <= 0.0 and emp_state != EmpState.WINDUP and skill_cooldown <= 0.0
+
+
+## 驱动星野 EMP 手雷投掷前摇超时与冷却恢复状态机
+func _update_emp_state_machine(delta: float) -> void:
+	if emp_state == EmpState.WINDUP:
+		emp_windup_timer -= delta
+		emp_state_watchdog -= delta
+		if emp_windup_timer <= 0.0 or emp_state_watchdog <= 0.0:
+			_release_pending_emp_grenade()
+	elif emp_state == EmpState.COOLDOWN:
+		if skill_cooldown <= 0.0 and emp_charges > 0:
+			emp_state = EmpState.IDLE
+
+
+## 释放当前蓄力完成的贴地前滚 EMP 手雷（地面出手直接贴地前滚，空中出手向下快速落至地面再滚行；连续掷完4颗后切换为慢速充能冷却）
+func _release_pending_emp_grenade() -> void:
+	if emp_state != EmpState.WINDUP:
+		return
+	var canvas := VfxManager.get_canvas()
+	var on_ground: bool = is_on_floor()
+	var ground_y: float = global_position.y
+	var release_pos: Vector2 = global_position + Vector2(facing * 28.0, -TacticalProjectiles.EmpGrenadeNode.GROUND_CLEARANCE if on_ground else -28.0)
+	var launch_vel: Vector2 = Vector2(facing * EMP_GROUND_SPEED, 0.0 if on_ground else 220.0)
+	recoil_offset = -1.5
+	AudioSynth.play_sfx("dash", 1.12, 1.24, -3.5)
+
+	if canvas != null:
+		var arc := EmpThrowCrescentVfx.new()
+		arc.facing_dir = facing
+		arc.global_position = global_position + Vector2(facing * 22.0, -34.0)
+		canvas.add_child(arc)
+		VfxManager.spawn_sparks(release_pos, Color(0.16, 0.98, 1.0), 8, 0.78)
+
+		var has_cluster := SaveManager.has_chip("hoshino_emp_cluster")
+		var g := TacticalProjectiles.spawn_emp_grenade(
+			canvas,
+			release_pos,
+			launch_vel,
+			_pending_emp_dmg,
+			620.0,
+			self,
+			has_cluster,
+			has_cluster
+		)
+		if is_instance_valid(g) and on_ground:
+			g.grounded = true
+			g._current_surface_y = ground_y
+		active_emp_grenade = g
+
+	emp_state = EmpState.COOLDOWN if emp_charges <= 0 else EmpState.IDLE
+
+
+func _on_emp_grenade_detonated(_world_pos: Vector2) -> void:
+	pass
+
+
+func _on_emp_explosion_finished() -> void:
+	pass
 
 func _start_dash() -> void:
 	var canvas := VfxManager.get_canvas()
@@ -817,71 +947,174 @@ func _fire_ryan_overdrive_wave(canvas: Node2D) -> void:
 			b.owner_player = self
 			canvas.add_child(b)
 
-func _process_hoshino_gun(_delta: float) -> void:
+## 按 hoshino_forge 图集各帧逐像素实测偏移 (offset=[-288,-480], scale=1/3)，返回当前动画帧的精确枪口孔局部坐标
+func _get_hoshino_frame_muzzle_local(anim_name: StringName, frame_idx: int) -> Vector2:
+	match anim_name:
+		&"idle":
+			return Vector2(34.50, -68.00)
+		&"run":
+			const RUN_MUZZLES: Array[Vector2] = [
+				Vector2(37.83, -62.33),
+				Vector2(36.50, -61.67),
+				Vector2(36.83, -62.83),
+				Vector2(36.50, -65.83),
+				Vector2(37.50, -62.17),
+				Vector2(36.50, -61.67),
+				Vector2(36.83, -62.83),
+				Vector2(36.50, -65.83),
+			]
+			return RUN_MUZZLES[clampi(frame_idx, 0, RUN_MUZZLES.size() - 1)]
+		&"jump":
+			return Vector2(33.83, -73.33) if frame_idx <= 0 else Vector2(34.83, -62.67)
+		&"dash":
+			return Vector2(38.83, -49.50)
+		&"attack_1":
+			const ATK1_MUZZLES: Array[Vector2] = [
+				Vector2(34.50, -68.33),
+				Vector2(36.17, -68.33),
+				Vector2(37.50, -68.33),
+			]
+			return ATK1_MUZZLES[clampi(frame_idx, 0, ATK1_MUZZLES.size() - 1)]
+		&"attack_2":
+			return Vector2(34.50, -68.33) if frame_idx <= 0 else Vector2(37.50, -68.33)
+		&"attack_3":
+			const ATK3_MUZZLES: Array[Vector2] = [
+				Vector2(36.83, -50.00),
+				Vector2(38.50, -50.00),
+				Vector2(40.17, -50.00),
+			]
+			return ATK3_MUZZLES[clampi(frame_idx, 0, ATK3_MUZZLES.size() - 1)]
+		&"skill_e":
+			const SKILLE_MUZZLES: Array[Vector2] = [
+				Vector2(41.83, -69.67),
+				Vector2(25.17, -63.17),
+				Vector2(39.50, -49.50),
+			]
+			return SKILLE_MUZZLES[clampi(frame_idx, 0, SKILLE_MUZZLES.size() - 1)]
+	return Vector2(34.50, -68.33)
+
+
+## 将 muzzle_anchor 局部坐标实时对齐到当前播放精灵帧的枪管前端中心
+func _sync_hoshino_muzzle_anchor() -> void:
+	if char_id != "hoshino" or not is_instance_valid(muzzle_anchor) or not is_instance_valid(anim_sprite):
+		return
+	muzzle_anchor.position = _get_hoshino_frame_muzzle_local(anim_sprite.animation, anim_sprite.frame)
+
+
+## 强制同步朝向、后坐力位移与当前帧枪口偏移后，返回星野枪口端面的实时世界坐标
+func get_muzzle_world_position() -> Vector2:
+	if is_instance_valid(visual_root) and char_id == "hoshino":
+		visual_root.scale = Vector2(facing, 1.0)
+		visual_root.position = Vector2(snappedf(-facing * recoil_offset, 1.0), 0.0)
+	_sync_hoshino_muzzle_anchor()
+	if is_instance_valid(muzzle_anchor):
+		return muzzle_anchor.global_position
+	return global_position + Vector2(facing * 34.5, -68.33)
+
+
+## 每物理帧将激活中的 [E] 电弧激光与普通枪口焰锁死至星野实时枪口坐标，消除跑动/跳跃时的视觉延迟
+func _sync_active_gun_vfx_to_muzzle() -> void:
+	if char_id != "hoshino":
+		return
+	var muz_w: Vector2 = get_muzzle_world_position()
+	if is_instance_valid(_active_arc_beam_fx):
+		_active_arc_beam_fx.sync_to_host_muzzle()
+	if is_instance_valid(_active_muzzle_pulse):
+		_active_muzzle_pulse.global_position = muz_w
+		_active_muzzle_pulse.scale = Vector2((-1.0 if facing < 0.0 else 1.0) * 0.92, 0.92)
+
+
+## 判定本物理帧是否满足星野开火条件（装弹中非过载、左键悬停UI时不触发、冷却已就绪）
+func _can_hoshino_fire_gun_now() -> bool:
 	if reload_timer > 0.0 and overdrive_charges <= 0:
-		return
-	# 若鼠标正悬停在芯片选择按钮等UI控件上并点击，不误触开枪浪费弹药
+		return false
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control() != null:
-		return
-	if Input.is_action_pressed("attack") and fire_cooldown <= 0.0:
-		var canvas := VfxManager.get_canvas()
-		var is_running_floor := is_on_floor() and absf(velocity.x) > 16.0
-		var is_crouch_heavy := is_on_floor() and not is_running_floor and overdrive_charges > 0 and overdrive_mode == "R"
-		# 逐像素实测对齐 3x 高清星野三种姿态枪口前端：(站立 +48,-65.5 | 水平奔跑走A +36.7,-63.3 | 单膝跪射 +44,-46.0)
-		if is_running_floor:
-			muzzle_anchor.position = Vector2(36.7, -63.3)
-		elif is_crouch_heavy:
-			muzzle_anchor.position = Vector2(44.0, -46.0)
-		else:
-			muzzle_anchor.position = Vector2(48.0, -65.5)
-		var muzzle_world: Vector2 = muzzle_anchor.global_position
-		var dmg_mult := _get_total_dmg_mult()
+		return false
+	return Input.is_action_pressed("attack") and fire_cooldown <= 0.0
 
-		if overdrive_charges > 0 and canvas:
-			match overdrive_mode:
-				"S":
-					fire_cooldown = 0.13
-					for ang in [-10.0, 0.0, 10.0]:
-						_spawn_hoshino_bullet(canvas, muzzle_world, ang, "S", int(22.0 * dmg_mult), 1, true, 16.0)
-				"E":
-					fire_cooldown = 0.155
-					# 电弧过载 [E]：全图纯水平直线贯穿等离子电弧激光，横贯整屏、绝不拐弯!
-					var full_beam_len := _compute_fullscreen_beam_length(muzzle_world)
-					_trigger_arc_overload_discharge(canvas, muzzle_world, full_beam_len, int(34.0 * dmg_mult), 38.0, SaveManager.has_chip("hoshino_nano_barrier"), false)
-				"R":
-					fire_cooldown = 0.26
-					_spawn_hoshino_bullet(canvas, muzzle_world, 0.0, "R", int(68.0 * dmg_mult), 0, true, 55.0)
-			_consume_overdrive(1)
-		else:
-			fire_cooldown = 0.095
-			if SaveManager.has_chip("hoshino_nano_barrier") and shield > 0.0:
-				fire_cooldown *= 0.80
-			ammo -= 1
-			if ammo <= 0:
-				reload_timer = 0.24 if SaveManager.has_chip("hoshino_quick_magazine") else 0.62
-			if canvas:
-				_spawn_hoshino_bullet(canvas, muzzle_world, randf_range(-1.5, 1.5), "", int(18.0 * dmg_mult), 0, false, 8.0)
-				if SaveManager.has_chip("hoshino_prism_split"):
-					_spawn_hoshino_bullet(canvas, muzzle_world, -9.0, "S", int(14.0 * dmg_mult), 1, false, 8.0)
-					_spawn_hoshino_bullet(canvas, muzzle_world, 9.0, "S", int(14.0 * dmg_mult), 1, false, 8.0)
-				if SaveManager.has_chip("hoshino_micro_missiles"):
-					_shot_counter += 1
-					if _shot_counter >= 5:
-						_shot_counter = 0
-						TacticalProjectiles.spawn_hoshino_micro_missile(canvas, global_position + Vector2(facing * 12.0, -76.0), facing, int(38.0 * dmg_mult), -0.35, self)
-						TacticalProjectiles.spawn_hoshino_micro_missile(canvas, global_position + Vector2(facing * 12.0, -72.0), facing, int(38.0 * dmg_mult), 0.15, self)
 
-		recoil_offset = 3.0 if overdrive_mode == "R" else 2.0
-		_gun_anim_duration = maxf(0.11, fire_cooldown)
+## 计算下一次射击对应的武器冷却间隔，供帧前动作预锁与正式开火复用
+func _compute_next_hoshino_fire_cooldown() -> float:
+	if overdrive_charges > 0:
+		match overdrive_mode:
+			"S":
+				return 0.13
+			"E":
+				return 0.155
+			"R":
+				return 0.26
+	var cd: float = 0.095
+	if SaveManager.has_chip("hoshino_nano_barrier") and shield > 0.0:
+		cd *= 0.80
+	return cd
+
+
+## 执行星野本次射击判定：提前锁定 shot_mode，在最新枪口世界坐标生成电弧激光或实体弹道并同步音效震屏
+func _execute_hoshino_gun_shot(shot_cd: float) -> void:
+	var canvas := VfxManager.get_canvas()
+	var muzzle_world: Vector2 = get_muzzle_world_position()
+	var dmg_mult := _get_total_dmg_mult()
+	var shot_mode: String = overdrive_mode if overdrive_charges > 0 else ""
+
+	fire_cooldown = shot_cd
+	if shot_mode != "" and canvas:
+		match shot_mode:
+			"S":
+				for ang in [-10.0, 0.0, 10.0]:
+					_spawn_hoshino_bullet(canvas, muzzle_world, ang, "S", int(22.0 * dmg_mult), 1, true, 16.0)
+			"E":
+				# 电弧过载 [E]：全图纯水平直线贯穿等离子电弧激光，横贯整屏、绝不拐弯!
+				var full_beam_len := _compute_fullscreen_beam_length(muzzle_world)
+				_trigger_arc_overload_discharge(canvas, muzzle_world, full_beam_len, int(34.0 * dmg_mult), 38.0, SaveManager.has_chip("hoshino_nano_barrier"), false)
+			"R":
+				_spawn_hoshino_bullet(canvas, muzzle_world, 0.0, "R", int(68.0 * dmg_mult), 0, true, 55.0)
+		_consume_overdrive(1)
+	elif shot_mode != "":
+		_consume_overdrive(1)
+	else:
+		ammo -= 1
+		if ammo <= 0:
+			reload_timer = 0.24 if SaveManager.has_chip("hoshino_quick_magazine") else 0.62
+		if canvas:
+			_spawn_hoshino_bullet(canvas, muzzle_world, randf_range(-1.5, 1.5), "", int(18.0 * dmg_mult), 0, false, 8.0)
+			if SaveManager.has_chip("hoshino_prism_split"):
+				_spawn_hoshino_bullet(canvas, muzzle_world, -9.0, "S", int(14.0 * dmg_mult), 1, false, 8.0)
+				_spawn_hoshino_bullet(canvas, muzzle_world, 9.0, "S", int(14.0 * dmg_mult), 1, false, 8.0)
+			if SaveManager.has_chip("hoshino_micro_missiles"):
+				_shot_counter += 1
+				if _shot_counter >= 5:
+					_shot_counter = 0
+					TacticalProjectiles.spawn_hoshino_micro_missile(canvas, global_position + Vector2(facing * 12.0, -76.0), facing, int(38.0 * dmg_mult), -0.35, self)
+					TacticalProjectiles.spawn_hoshino_micro_missile(canvas, global_position + Vector2(facing * 12.0, -72.0), facing, int(38.0 * dmg_mult), 0.15, self)
+
+	# 仅非激光模式播放像素枪口焰；激光 [E] 自带严格贴合枪孔的 HDR 星耀耦合闪光，避免叠影错位
+	if shot_mode != "E":
+		if is_instance_valid(_active_muzzle_pulse):
+			_active_muzzle_pulse.visible = false
+			_active_muzzle_pulse.queue_free()
+			_active_muzzle_pulse = null
+		_active_muzzle_pulse = VfxManager.spawn_pixelfx("muzzle_pulse", muzzle_world, 0.92, facing < 0.0, 0.0, Color(0.55, 1.25, 1.45, 1.0), 44, 0.09)
+	GameManager.request_shake(3.0 if shot_mode == "R" else 2.0, 0.05)
+	AudioSynth.play_sfx("emp_blast" if shot_mode == "E" else "rifle_shot", 0.95, 1.08, -6.5)
+	if shot_mode != "E":
+		var eject_pos := muzzle_world + Vector2(-facing * 18.0, 2.0)
+		VfxManager.spawn_shell_casing(eject_pos, -facing, global_position.y)
+	# 空枪射击绝不回复大招能量！仅在 PulseBullet 实际命中敌人时回复能量!
+
+
+## 兼容旧调用入口的星野单帧开火封装（用于非物理主循环直接触发场景）
+func _process_hoshino_gun(_delta: float) -> void:
+	if _can_hoshino_fire_gun_now():
+		var shot_cd: float = _compute_next_hoshino_fire_cooldown()
+		recoil_offset = 3.0 if (overdrive_charges > 0 and overdrive_mode == "R") else 2.0
+		_gun_anim_duration = maxf(0.11, shot_cd)
 		_gun_anim_timer = _gun_anim_duration
-		# 枪口焰 pivot 已校准至火焰喷口原点 [50, 40]，配以电光青白枪口闪光
-		VfxManager.spawn_pixelfx("muzzle_pulse", muzzle_world, 0.92, facing < 0.0, 0.0, Color(0.55, 1.25, 1.45, 1.0), 44, 0.09)
-		GameManager.request_shake(3.0 if overdrive_mode == "R" else 2.0, 0.05)
-		AudioSynth.play_sfx("emp_blast" if overdrive_mode == "E" else "rifle_shot", 0.95, 1.08, -6.5)
-		if overdrive_charges <= 0 or overdrive_mode != "E":
-			var eject_pos := muzzle_world + Vector2(-facing * 18.0, 2.0)
-			VfxManager.spawn_shell_casing(eject_pos, -facing, global_position.y)
-		# 空枪射击绝不回复大招能量！仅在 PulseBullet 实际命中敌人时回复能量!
+		if emp_state != EmpState.WINDUP:
+			emp_throw_anim_timer = 0.0
+		_update_forge_sprite_animation(0.0)
+		_sync_hoshino_muzzle_anchor()
+		_execute_hoshino_gun_shot(shot_cd)
+		_sync_active_gun_vfx_to_muzzle()
 
 func _spawn_hoshino_bullet(canvas: Node2D, pos: Vector2, deg_off: float, mode: String, base_dmg: int, pierce: int, bypass: bool, s_dmg: float) -> void:
 	var bullet := PulseBullet.new()
@@ -908,16 +1141,9 @@ func _update_forge_sprite_animation(delta: float) -> void:
 	recoil_offset = move_toward(recoil_offset, 0.0, 32.0 * delta)
 	visual_root.scale = Vector2(facing, 1.0)
 	visual_root.rotation = 0.0 # 严格保持0°水平，绝不倾斜翘枪!
-	var active_recoil: float = siege_recoil_jitter if siege_cannon_timer > 0.0 else recoil_offset
-	visual_root.position = Vector2(snappedf(-facing * active_recoil, 1.0), 0.0)
+	visual_root.position = Vector2(snappedf(-facing * recoil_offset, 1.0), 0.0)
 
 	if anim_sprite.sprite_frames == null:
-		return
-
-	if siege_cannon_timer > 0.0 and char_id == "hoshino":
-		anim_sprite.animation = &"attack_3"
-		anim_sprite.pause()
-		anim_sprite.frame = 0 if absf(siege_recoil_jitter) > 2.5 else 2
 		return
 
 	if char_id == "ryan" and rising_dragon_timer > 0.0:
@@ -926,11 +1152,14 @@ func _update_forge_sprite_animation(delta: float) -> void:
 		anim_sprite.frame = 0 if rising_dragon_timer > 0.22 else 1
 		return
 
-	if char_id == "hoshino" and backflip_spin_timer > 0.0:
+	if char_id == "hoshino" and emp_throw_anim_timer > 0.0:
 		anim_sprite.animation = &"skill_e"
 		anim_sprite.pause()
-		var p: float = 1.0 - (backflip_spin_timer / 0.36)
-		anim_sprite.frame = 0 if p < 0.22 else (1 if p < 0.74 else 2)
+		if emp_state == EmpState.WINDUP:
+			anim_sprite.frame = 0
+		else:
+			var p: float = 1.0 - (emp_throw_anim_timer / EMP_THROW_ANIM_SEC)
+			anim_sprite.frame = 1 if p < 0.72 else 2
 		return
 
 	if is_dashing:
@@ -1012,9 +1241,9 @@ func _update_visual_shaders_and_tint(delta: float) -> void:
 	if hurt_flash_timer > 0.0:
 		hurt_flash_timer -= delta
 		visual_root.modulate = Color(2.5, 0.45, 0.95, 1.0)
-	elif is_super_armor or siege_cannon_timer > 0.0:
+	elif is_super_armor:
 		var p := 1.0 + 0.30 * sin(anim_time * 26.0)
-		visual_root.modulate = Color(1.15, 1.18 * p, 1.32 * p, 1.0) if siege_cannon_timer > 0.0 else Color(1.25 * p, 0.95, 1.2 * p, 1.0)
+		visual_root.modulate = Color(1.25 * p, 0.95, 1.2 * p, 1.0)
 	elif invuln_timer > 0.0 and not is_dashing:
 		visual_root.modulate.a = 0.55 if fmod(anim_time * 20.0, 1.0) < 0.5 else 1.0
 	else:
@@ -1226,13 +1455,21 @@ func _trigger_arc_overload_discharge(
 			apply_leech_heal(4.0)
 
 	if canvas:
+		# 星野激光连射时先销毁上一道尚未淡出的激光，防止跳跃/落地下滞留上下两条残影光束
+		if not is_melee_blade and is_instance_valid(_active_arc_beam_fx):
+			_active_arc_beam_fx.visible = false
+			_active_arc_beam_fx.queue_free()
+			_active_arc_beam_fx = null
 		var pulse_fx := ArcOverloadPulseVfx.new()
+		pulse_fx.host_player = self if not is_melee_blade else null
 		pulse_fx.origin_world = origin_world
 		pulse_fx.beam_length = beam_len
 		pulse_fx.hit_points = hit_positions
 		pulse_fx.facing_dir = facing
 		pulse_fx.is_blade_arc = is_melee_blade
 		canvas.add_child(pulse_fx)
+		if not is_melee_blade:
+			_active_arc_beam_fx = pulse_fx
 
 
 # =========================================================================
@@ -1314,6 +1551,7 @@ class ArcOverloadAuraNode extends Node2D:
 #   5. 贯穿受击点倾斜多环青紫品红冲击门 + 长斜向青白射线星芒 + 飞溅青紫能量晶簇碎片
 # =========================================================================
 class ArcOverloadPulseVfx extends Node2D:
+	var host_player: PlayerController = null
 	var origin_world: Vector2 = Vector2.ZERO
 	var beam_length: float = 1480.0
 	var hit_points := PackedVector2Array()
@@ -1330,6 +1568,7 @@ class ArcOverloadPulseVfx extends Node2D:
 	var _glow_layer: ArcOverloadAdditiveLayer = null
 	var _shard_layer: ArcOverloadShardLayer = null
 
+	var hit_world_xs := PackedFloat32Array()
 	var hit_dxs := PackedFloat32Array()
 	var muzzle_sparks: Array[Dictionary] = []
 	var beam_motes: Array[Dictionary] = []
@@ -1345,15 +1584,16 @@ class ArcOverloadPulseVfx extends Node2D:
 			var dx_local: float = (hp.x - origin_world.x) * facing_dir
 			if dx_local >= 8.0 and dx_local <= beam_length + 40.0:
 				hit_dxs.append(dx_local)
+				hit_world_xs.append(hp.x)
 
-		# 预生成图3枪口喷射白青梭形火花簇
+		# 预生成图3枪口喷射白青梭形火花簇（起点严格贴合枪口端面 x≈2.5px）
 		for i in range(22):
 			var is_back: bool = (i % 5 == 0)
-			var ang: float = randf_range(-0.72, 0.72) if not is_back else randf_range(2.35, 3.92)
-			var spd: float = randf_range(210.0, 560.0) if not is_back else randf_range(110.0, 240.0)
-			var start_r: float = randf_range(4.0, 34.0)
+			var ang: float = randf_range(-0.68, 0.68) if not is_back else randf_range(2.45, 3.83)
+			var spd: float = randf_range(210.0, 560.0) if not is_back else randf_range(90.0, 190.0)
+			var start_r: float = randf_range(1.5, 16.0)
 			muzzle_sparks.append({
-				"start": Vector2(26.0 + cos(ang) * start_r * 0.55, sin(ang) * start_r),
+				"start": Vector2(2.5 + cos(ang) * start_r * 0.35, sin(ang) * start_r * 0.55),
 				"vel": Vector2(cos(ang), sin(ang) * 0.82) * spd,
 				"len": randf_range(7.0, 17.0),
 				"w": randf_range(1.6, 3.4),
@@ -1363,16 +1603,16 @@ class ArcOverloadPulseVfx extends Node2D:
 		# 预生成沿全屏直线激光漂浮闪烁的青/品红电离微粒
 		for m_i in range(36):
 			beam_motes.append({
-				"x": randf_range(18.0, beam_length - 24.0),
+				"x": randf_range(10.0, beam_length - 24.0),
 				"y": randf_range(-36.0, 36.0),
 				"vy": randf_range(-38.0, 38.0),
 				"sz": randf_range(1.4, 3.1),
 				"magenta": (m_i % 3 == 0),
 			})
 
-		# 预生成图4每个贯穿命中点的飞溅青/紫棱角晶簇碎片
+		# 预生成图4每个贯穿命中点的飞溅青/紫棱角晶簇碎片（锁定世界坐标 origin/vel，不随玩家跳跃位移）
 		for h_idx in range(hit_dxs.size()):
-			var hdx: float = hit_dxs[h_idx]
+			var hit_w: Vector2 = Vector2(hit_world_xs[h_idx], origin_world.y)
 			for s_i in range(7):
 				var sang: float = randf_range(-1.18, 1.18) if (s_i % 4 != 0) else randf_range(2.1, 4.18)
 				var sspd: float = randf_range(150.0, 390.0)
@@ -1384,8 +1624,8 @@ class ArcOverloadPulseVfx extends Node2D:
 					Vector2(-sc_sz * 0.42, sc_sz * 0.46),
 				])
 				impact_shards.append({
-					"origin": Vector2(hdx, 0.0),
-					"vel": Vector2(cos(sang), sin(sang)) * sspd,
+					"world_origin": hit_w,
+					"world_vel": Vector2(cos(sang) * facing_dir, sin(sang)) * sspd,
 					"rot0": sang + randf_range(-0.4, 0.4),
 					"vrot": randf_range(-9.0, 9.0),
 					"poly": poly,
@@ -1396,7 +1636,7 @@ class ArcOverloadPulseVfx extends Node2D:
 		_dir_root.scale = Vector2(facing_dir, 1.0)
 		add_child(_dir_root)
 
-		# 1. GPU 全屏纯水平体积等离子光束底核
+		# 1. GPU 全屏纯水平体积等离子光束底核（UV.x=0 严格对准枪口局部原点 x=0, y=0）
 		_beam_mat = ShaderMaterial.new()
 		_beam_mat.shader = SHADER_ARC_OVERLOAD_BEAM
 		_beam_mat.set_shader_parameter("beam_intensity", 1.32)
@@ -1404,8 +1644,8 @@ class ArcOverloadPulseVfx extends Node2D:
 		_beam_mat.set_shader_parameter("time_sec", _time_offset)
 
 		_beam_rect = ColorRect.new()
-		_beam_rect.position = Vector2(-6.0, -49.0)
-		_beam_rect.size = Vector2(beam_length + 6.0, 98.0)
+		_beam_rect.position = Vector2(0.0, -49.0)
+		_beam_rect.size = Vector2(beam_length, 98.0)
 		_beam_rect.color = Color.WHITE
 		_beam_rect.material = _beam_mat
 		_beam_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1426,11 +1666,27 @@ class ArcOverloadPulseVfx extends Node2D:
 		_shard_layer.z_index = 2
 		_dir_root.add_child(_shard_layer)
 
+	## 将整条水平激光与枪口激波门实时同步到宿主枪口实时世界坐标及朝向，并动态刷新贯穿受击门相对距离
+	func sync_to_host_muzzle() -> void:
+		if is_blade_arc or not is_instance_valid(host_player) or host_player.char_id != "hoshino":
+			return
+		facing_dir = host_player.facing
+		origin_world = host_player.get_muzzle_world_position()
+		global_position = origin_world
+		if is_instance_valid(_dir_root):
+			_dir_root.scale = Vector2(facing_dir, 1.0)
+		hit_dxs.clear()
+		for hx in hit_world_xs:
+			var dx_local: float = (hx - origin_world.x) * facing_dir
+			if dx_local >= 10.0 and dx_local <= beam_length + 40.0:
+				hit_dxs.append(dx_local)
+
 	func _process(delta: float) -> void:
 		_age += delta
 		if _age >= DURATION:
 			queue_free()
 			return
+		sync_to_host_muzzle()
 		var u: float = clampf(_age / DURATION, 0.0, 1.0)
 		var fade_a: float = pow(1.0 - u, 1.18)
 		if _beam_mat != null:
@@ -1500,12 +1756,14 @@ class ArcOverloadAdditiveLayer extends Node2D:
 		var tick_seed: int = host_fx._seed + int(age * 48.0) * 131
 
 		# -----------------------------------------------------------------
-		# 1. 全屏严格水平直线炽白电光核心脊线 (0° 水平贯穿全图，绝不弯曲拐弯!)
+		# 1. 全屏严格水平直线炽白电光核心脊线 (0° 水平贯穿全图，起点直接咬合枪口 (0,0)!)
 		# -----------------------------------------------------------------
 		var w_pulse: float = (0.72 + 0.28 * sin(age * 75.0)) * a
 		draw_line(Vector2(0.0, 0.0), Vector2(b_len, 0.0), Color(0.08, 0.88, 1.25, 0.55 * a), 16.0 * w_pulse + 3.0, true)
 		draw_line(Vector2(0.0, 0.0), Vector2(b_len, 0.0), Color(1.35, 1.24, 0.78, 0.72 * a), 7.4 * w_pulse + 1.5, true)
 		draw_line(Vector2(0.0, 0.0), Vector2(b_len, 0.0), Color(1.75, 1.82, 1.92, 0.98 * a), 3.8 * w_pulse + 1.0, true)
+		draw_circle(Vector2(1.2, 0.0), 7.0 * a, Color(0.14, 0.92, 1.38, 0.72 * a))
+		draw_circle(Vector2(0.8, 0.0), 3.4 * a, Color(1.78, 1.85, 1.95, 0.98 * a))
 
 		# 剑士模式额外附加刀口前向电磁新月波
 		if host_fx.is_blade_arc:
@@ -1514,34 +1772,34 @@ class ArcOverloadAdditiveLayer extends Node2D:
 			draw_arc(Vector2(10.0, 0.0), r_cres, -0.70, 0.70, 26, Color(0.22, 0.96, 1.38, 0.85 * a), 4.0 * a + 1.0, true)
 
 		# -----------------------------------------------------------------
-		# 2. 图3复刻：枪口双层 3D 透视多轨青色激波门 + 炽白10芒爆闪 + 品红裂变电丝 + 飞溅白青火花
+		# 2. 图3复刻：枪口紧贴式双层 3D 透视多轨青色激波门 + 炽白10芒爆闪 + 品红裂变电丝 + 飞溅白青火花
 		# -----------------------------------------------------------------
-		var x_ring1: float = lerpf(7.0, 14.0, ease_out)
-		var x_ring2: float = lerpf(26.0, 46.0, ease_out)
-		var ry_ring1: float = lerpf(25.0, 48.0, ease_out)
-		var ry_ring2: float = lerpf(19.0, 39.0, ease_out)
+		var x_ring1: float = lerpf(2.5, 6.5, ease_out)
+		var x_ring2: float = lerpf(15.0, 26.0, ease_out)
+		var ry_ring1: float = lerpf(24.0, 46.0, ease_out)
+		var ry_ring2: float = lerpf(18.0, 36.0, ease_out)
 
 		# 后环与前环内部深青蓝电离气盘
 		_draw_tilted_disc(Vector2(x_ring1, 0.0), 0.0, ry_ring1 * 0.92, 0.40, Color(0.03, 0.46, 1.05, 0.30 * a))
-		_draw_tilted_disc(Vector2(x_ring1 + 5.0, 0.0), 0.0, ry_ring1 * 0.62, 0.40, Color(0.12, 0.86, 1.18, 0.24 * a))
+		_draw_tilted_disc(Vector2(x_ring1 + 4.0, 0.0), 0.0, ry_ring1 * 0.62, 0.40, Color(0.12, 0.86, 1.18, 0.24 * a))
 		_draw_tilted_disc(Vector2(x_ring2, 0.0), 0.0, ry_ring2 * 0.88, 0.37, Color(0.08, 0.72, 1.15, 0.28 * a))
 
 		# 双门多轨纤细高光同心青白环
 		_draw_tilted_ring_rot(Vector2(x_ring1, 0.0), 0.0, ry_ring1, 0.40, Color(0.10, 0.88, 1.32, 0.90 * a), 2.5)
 		_draw_tilted_ring_rot(Vector2(x_ring1, 0.0), 0.0, ry_ring1 * 0.86, 0.40, Color(0.65, 1.25, 1.48, 0.82 * a), 1.4)
 		_draw_tilted_ring_rot(Vector2(x_ring1, 0.0), 0.0, ry_ring1 * 0.70, 0.40, Color(0.14, 0.78, 1.25, 0.66 * a), 1.2)
-		_draw_tilted_ring_rot(Vector2(x_ring1 - 3.0, 0.0), 0.0, ry_ring1 * 1.10, 0.40, Color(0.24, 0.95, 1.38, 0.62 * a), 1.3, -1.25, 1.25)
+		_draw_tilted_ring_rot(Vector2(x_ring1 - 2.0, 0.0), 0.0, ry_ring1 * 1.10, 0.40, Color(0.24, 0.95, 1.38, 0.62 * a), 1.3, -1.25, 1.25)
 
 		_draw_tilted_ring_rot(Vector2(x_ring2, 0.0), 0.0, ry_ring2, 0.37, Color(0.18, 0.95, 1.40, 0.94 * a), 2.6)
 		_draw_tilted_ring_rot(Vector2(x_ring2, 0.0), 0.0, ry_ring2 * 0.84, 0.37, Color(1.25, 1.48, 1.62, 0.90 * a), 1.5)
 		_draw_tilted_ring_rot(Vector2(x_ring2, 0.0), 0.0, ry_ring2 * 0.66, 0.37, Color(0.20, 0.90, 1.32, 0.72 * a), 1.1)
 
-		# 跨越双环的 4 道霓虹品红裂变电弧 (复刻图3枪口粉紫闪电枝!)
-		var muz_core := Vector2(x_ring2 - 2.0, 0.0)
+		# 跨越双环的 4 道霓虹品红裂变电弧 (紧咬枪口，零向后遮挡枪身!)
+		var muz_core := Vector2(lerpf(3.0, 7.5, ease_out), 0.0)
 		for mb_i in range(4):
 			var sign_y: float = -1.0 if (mb_i % 2 == 0) else 1.0
-			var end_x: float = (-10.0 + float(mb_i) * 6.0) if mb_i < 2 else (x_ring2 + 16.0 + float(mb_i) * 5.0)
-			var end_y: float = sign_y * (26.0 + float(mb_i % 2) * 14.0 + absf(_hash_signed(tick_seed + mb_i * 19)) * 12.0)
+			var end_x: float = (-3.0 + float(mb_i) * 4.0) if mb_i < 2 else (x_ring2 + 14.0 + float(mb_i) * 5.0)
+			var end_y: float = sign_y * (24.0 + float(mb_i % 2) * 12.0 + absf(_hash_signed(tick_seed + mb_i * 19)) * 10.0)
 			var m_pts := PackedVector2Array([muz_core])
 			for seg_i in range(1, 6):
 				var ft: float = float(seg_i) / 5.0
@@ -1582,19 +1840,19 @@ class ArcOverloadAdditiveLayer extends Node2D:
 			])
 			draw_colored_polygon(sp_core, Color(1.65, 1.72, 1.82, 0.96 * a))
 
-		# 枪口核心刺眼 10 芒白青星耀与水平拉丝眩光
+		# 枪口核心刺眼 10 芒白青星耀与水平拉丝眩光 (左端缩至 -4px 避免倒刺遮挡角色手部与枪身!)
 		var anamorphic := PackedVector2Array([
-			muz_core + Vector2(-22.0, 0.0),
+			muz_core + Vector2(-4.0, 0.0),
 			muz_core + Vector2(8.0, -5.5 * a),
 			muz_core + Vector2(118.0, 0.0),
 			muz_core + Vector2(8.0, 5.5 * a),
 		])
 		draw_colored_polygon(anamorphic, Color(0.22, 0.96, 1.42, 0.78 * a))
-		_draw_starburst(muz_core, 24.0 * (0.72 + 0.28 * a), 10, age * 6.0, Color(0.32, 0.98, 1.45, 0.90 * a), Color(1.75, 1.82, 1.92, 0.98 * a), 1.35)
+		_draw_starburst(muz_core, 22.0 * (0.72 + 0.28 * a), 10, age * 6.0, Color(0.32, 0.98, 1.45, 0.90 * a), Color(1.75, 1.82, 1.92, 0.98 * a), 1.25)
 
 		# -----------------------------------------------------------------
 		# 3. 图1 & 图2复刻：缠绕全屏水平直线主束的双色（霓虹品红 + 电光青）高压分叉闪电笼
-		#    （前段 20~340px 鼓起球状等离子电笼，随后紧束交织贯穿至全屏末端，主束绝不弯曲！）
+		#    （起点直接铆接枪口端面，前段鼓起球状等离子电笼，随后紧束交织贯穿至全屏末端！）
 		# -----------------------------------------------------------------
 		var step_px: float = 22.0
 		var seg_count: int = maxi(16, int(b_len / step_px))
@@ -1604,20 +1862,20 @@ class ArcOverloadAdditiveLayer extends Node2D:
 			var polarity: float = -1.0 if mag_idx == 0 else 1.0
 			var mag_pts := PackedVector2Array()
 			for s_i in range(seg_count + 1):
-				var sx: float = minf(b_len, 16.0 + float(s_i) * step_px)
+				var sx: float = minf(b_len, 2.0 + float(s_i) * step_px)
 				# 前段球笼包络 (复刻图1枪口前方的紫色球形电弧轮廓!) + 后段全屏周期交织包络
-				var cage_u: float = clampf((sx - 16.0) / 315.0, 0.0, 1.0)
-				var front_bulb: float = sin(PI * cage_u) * 44.0 if sx < 331.0 else 0.0
+				var cage_u: float = clampf((sx - 2.0) / 315.0, 0.0, 1.0)
+				var front_bulb: float = sin(PI * cage_u) * 44.0 if sx < 317.0 else 0.0
 				var tail_wave: float = 16.0 + 9.0 * sin(sx * 0.017 + float(mag_idx) * 2.1 - age * 22.0)
 				var env_amp: float = maxf(front_bulb + 8.0, tail_wave) * (0.68 + 0.32 * a)
 				var helix: float = cos(sx * 0.019 - age * 26.0 + float(mag_idx) * PI)
-				if sx < 310.0:
+				if sx < 305.0:
 					# 前段上下拱起形成图1标志性双侧品红球形电弧笼
 					helix = polarity * (0.65 + 0.35 * sin(PI * cage_u))
 				var jag: float = _hash_signed(tick_seed + mag_idx * 977 + s_i * 31) * (11.5 if sx < 340.0 else 8.5)
 				var sy: float = helix * env_amp + jag
 				if s_i == 0:
-					sy = polarity * 4.0
+					sy = polarity * 2.5
 				mag_pts.append(Vector2(sx, sy))
 
 				# 周期分叉品红细闪电枝
@@ -1647,7 +1905,7 @@ class ArcOverloadAdditiveLayer extends Node2D:
 			var cy_pts := PackedVector2Array()
 			var phase0: float = float(cy_idx) * (TAU / 3.0)
 			for s_i in range(seg_count + 1):
-				var sx: float = minf(b_len, 12.0 + float(s_i) * step_px)
+				var sx: float = minf(b_len, 1.0 + float(s_i) * step_px)
 				var front_boost: float = 1.38 if sx < 340.0 else 1.0
 				var env_c: float = (13.5 * front_boost + 5.5 * sin(sx * 0.025 + phase0)) * (0.65 + 0.35 * a)
 				var wave_c: float = sin(sx * 0.031 - age * 34.0 + phase0)
@@ -1778,9 +2036,10 @@ class ArcOverloadShardLayer extends Node2D:
 		if a <= 0.02:
 			return
 
-		# 绘制图4飞溅的深色描边青/紫棱角能量晶体碎片
+		# 绘制图4飞溅的深色描边青/紫棱角能量晶体碎片 (锁死世界坐标命中点)
 		for sh in host_fx.impact_shards:
-			var spos: Vector2 = (sh["origin"] as Vector2) + (sh["vel"] as Vector2) * (age * 0.78)
+			var world_p: Vector2 = (sh["world_origin"] as Vector2) + (sh["world_vel"] as Vector2) * (age * 0.78)
+			var spos: Vector2 = to_local(world_p)
 			var srot: float = float(sh["rot0"]) + float(sh["vrot"]) * age
 			var poly: PackedVector2Array = sh["poly"] as PackedVector2Array
 			var is_vio: bool = bool(sh["violet"])
@@ -1848,3 +2107,79 @@ class HoshinoStepSplashVfx extends Node2D:
 			var tail := pos - Vector2(float(d["vx"]), float(d["vy"]) + 480.0 * _age).normalized() * (float(d["sz"]) * 2.2 * a)
 			draw_line(tail, pos, Color(0.28, 0.94, 1.38, 0.82 * a), float(d["sz"]), true)
 			draw_circle(pos, float(d["sz"]) * 0.55, Color(1.42, 1.56, 1.72, 0.92 * a))
+
+
+# =========================================================================
+# ★ 星野 EMP 投掷起手掌心充能光球 + 挥臂青白新月轨迹残影 (还原参考图挥手甩雷动态)
+# =========================================================================
+class EmpHandChargeVfx extends Node2D:
+	const DURATION: float = 0.11
+	var _t: float = 0.0
+
+	func _ready() -> void:
+		z_index = 44
+		var add_mat := CanvasItemMaterial.new()
+		add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = add_mat
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= DURATION:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var u: float = clampf(_t / DURATION, 0.0, 1.0)
+		var pulse: float = sin(u * PI)
+		draw_circle(Vector2.ZERO, lerpf(6.0, 20.0, pulse), Color(0.0, 0.94, 1.0, 0.42 * pulse))
+		draw_circle(Vector2.ZERO, lerpf(4.0, 11.0, pulse), Color(0.55, 0.98, 1.0, 0.78 * pulse))
+		draw_circle(Vector2.ZERO, lerpf(2.0, 5.0, pulse), Color(1.0, 1.0, 1.0, 0.95 * pulse))
+		draw_arc(Vector2.ZERO, lerpf(18.0, 7.0, u), u * 3.0, u * 3.0 + PI * 1.15, 16, Color(0.24, 0.98, 1.0, 0.9 * (1.0 - u)), 2.2, true)
+
+
+class EmpThrowCrescentVfx extends Node2D:
+	const DURATION: float = 0.18
+	var facing_dir: float = 1.0
+	var _t: float = 0.0
+
+	func _ready() -> void:
+		z_index = 45
+		var add_mat := CanvasItemMaterial.new()
+		add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = add_mat
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= DURATION:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var u: float = clampf(_t / DURATION, 0.0, 1.0)
+		var ease_u: float = 1.0 - pow(1.0 - u, 3.0)
+		var alpha: float = 1.0 - pow(u, 1.5)
+
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(facing_dir, 1.0))
+		var rx: float = lerpf(26.0, 34.0, ease_u)
+		var ry: float = lerpf(32.0, 42.0, ease_u)
+		var segs: int = 20
+		var a0: float = -2.05
+		var a1: float = 0.42
+		for i in range(segs):
+			var f0: float = float(i) / float(segs)
+			var f1: float = float(i + 1) / float(segs)
+			var ang0: float = lerpf(a0, a1, f0)
+			var ang1: float = lerpf(a0, a1, f1)
+			var fm: float = 0.5 * (f0 + f1)
+			var taper: float = sin(fm * PI)
+			var p0 := Vector2(cos(ang0) * rx, sin(ang0) * ry)
+			var p1 := Vector2(cos(ang1) * rx, sin(ang1) * ry)
+			var c_outer := Color(0.45, 0.42, 1.0, 0.42 * alpha * taper).lerp(Color(0.0, 0.94, 1.0, 0.52 * alpha * taper), fm)
+			var c_mid := Color(0.0, 0.96, 1.0, 0.94 * alpha * taper)
+			var c_core := Color(0.95, 1.0, 1.0, 0.98 * alpha * taper)
+			draw_line(p0, p1, c_outer, 11.0 * taper + 1.5, true)
+			draw_line(p0, p1, c_mid, 5.2 * taper + 1.0, true)
+			draw_line(p0, p1, c_core, 2.2 * taper + 0.6, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

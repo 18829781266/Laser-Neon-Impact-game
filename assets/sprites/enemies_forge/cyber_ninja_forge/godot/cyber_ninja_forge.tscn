@@ -5,7 +5,7 @@
 [node name="cyber_ninja_forge" type="AnimatedSprite2D"]
 texture_filter = 2
 sprite_frames = ExtResource("1_frames")
-animation = &"run"
-autoplay = "run"
+animation = &"idle"
+autoplay = "idle"
 centered = false
 offset = Vector2(-288.0, -480.0)

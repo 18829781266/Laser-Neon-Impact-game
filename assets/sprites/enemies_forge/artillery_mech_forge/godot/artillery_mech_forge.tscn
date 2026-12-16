@@ -5,7 +5,7 @@
 [node name="artillery_mech_forge" type="AnimatedSprite2D"]
 texture_filter = 2
 sprite_frames = ExtResource("1_frames")
-animation = &"walk"
-autoplay = "walk"
+animation = &"idle"
+autoplay = "idle"
 centered = false
 offset = Vector2(-288.0, -480.0)

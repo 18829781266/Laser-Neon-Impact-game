@@ -1,8 +1,9 @@
 extends EnemyBase
 class_name CyberNinja
-## 精英怪：重制版高精度赛博忍者 (6帧高速疾跑 run + 拔刀蓄势 telegraph + 等离子太刀居合突刺 iaido_dash)
+## 精英怪：重制版高精度赛博忍者 (8帧生物力学交替疾跑 run + 拔刀蓄势 telegraph + 等离子太刀居合突刺 iaido_dash)
 
 const NINJA_FRAMES_PATH := "res://assets/sprites/enemies_forge/cyber_ninja_forge/godot/cyber_ninja_forge.tres"
+const RUN_STRIDE_PX: float = 20.5
 
 enum State { CHASE, TELEPORT_PREP, SLASH_TELEGRAPH, IAIDO_DASH, RECOVER }
 
@@ -13,6 +14,8 @@ var _anim_t: float = 0.0
 var _slash_dir: float = 1.0
 var _slash_hit_player: bool = false
 var _anim: AnimatedSprite2D = null
+var _run_phase: float = 0.0
+var _was_running: bool = false
 
 func _ready() -> void:
 	super._ready()
@@ -52,6 +55,7 @@ func _ai_tick(delta: float) -> void:
 
 	if not is_instance_valid(target_player):
 		velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
+		_play_idle_or_run(delta)
 		return
 
 	var dx := target_player.global_position.x - global_position.x
@@ -62,18 +66,19 @@ func _ai_tick(delta: float) -> void:
 			if absf(dx) > 10.0:
 				facing = signf(dx)
 			_anim.flip_h = facing < 0.0
-			if _anim.animation != &"run" or not _anim.is_playing():
-				_anim.play(&"run")
 
 			if dy < -90.0 and is_on_floor() and absf(dx) < 280.0:
 				velocity.y = -640.0
 
 			velocity.x = move_toward(velocity.x, facing * 245.0, 1400.0 * delta)
+			_play_idle_or_run(delta)
 
 			if blink_cooldown <= 0.0 and absf(dx) < 460.0:
 				state = State.TELEPORT_PREP
 				state_timer = 0.38
 				velocity.x = 0.0
+				_was_running = false
+				_anim.speed_scale = 1.0
 				_anim.play(&"telegraph")
 				AudioSynth.play_sfx("dash", 1.35, 1.5, -4.0)
 			elif absf(dx) < 98.0 and absf(dy) < 82.0:
@@ -93,6 +98,8 @@ func _ai_tick(delta: float) -> void:
 				state = State.IAIDO_DASH
 				state_timer = 0.18
 				_slash_hit_player = false
+				_was_running = false
+				_anim.speed_scale = 1.0
 				velocity.x = _slash_dir * 860.0
 				_anim.play(&"iaido_dash")
 				AudioSynth.play_sfx("sword_swing", 1.25, 1.4, -2.0)
@@ -112,9 +119,40 @@ func _ai_tick(delta: float) -> void:
 
 		State.RECOVER:
 			velocity.x = move_toward(velocity.x, 0.0, 1500.0 * delta)
+			_play_idle_or_run(delta)
 			state_timer -= delta
 			if state_timer <= 0.0:
 				state = State.CHASE
+
+## 依据水平移动速度与步幅 STRIDE 耦合驱动 8 帧疾跑动画，防止滑步与跳帧
+func _play_idle_or_run(delta: float) -> void:
+	if _anim.sprite_frames == null:
+		return
+	_anim.speed_scale = 1.0
+	var has_run: bool = _anim.sprite_frames.has_animation(&"run")
+	if not is_on_floor():
+		_was_running = false
+		if has_run:
+			var run_fc: int = maxi(1, _anim.sprite_frames.get_frame_count(&"run"))
+			_anim.animation = &"run"
+			_anim.pause()
+			_anim.frame = mini(3 if _run_phase < 4.0 else 7, run_fc - 1)
+		return
+	var spd_x: float = absf(velocity.x)
+	if spd_x > 14.0 and has_run:
+		if not _was_running:
+			_was_running = true
+			_run_phase = 1.0
+		var run_fc: int = maxi(1, _anim.sprite_frames.get_frame_count(&"run"))
+		_run_phase = fposmod(_run_phase + (spd_x / RUN_STRIDE_PX) * delta, float(run_fc))
+		_anim.animation = &"run"
+		_anim.pause()
+		_anim.frame = int(_run_phase) % run_fc
+	else:
+		_was_running = false
+		var idle_name: StringName = &"idle" if _anim.sprite_frames.has_animation(&"idle") else &"telegraph"
+		if _anim.animation != idle_name or not _anim.is_playing():
+			_anim.play(idle_name)
 
 func _perform_shadow_blink() -> void:
 	VfxManager.spawn_pixelfx("cyber_warp", global_position, 2.0)
@@ -131,6 +169,8 @@ func _perform_shadow_blink() -> void:
 func _enter_slash_telegraph() -> void:
 	state = State.SLASH_TELEGRAPH
 	state_timer = 0.48
+	_was_running = false
+	_anim.speed_scale = 1.0
 	_anim.play(&"telegraph")
 	TelegraphBus.play_warn_sfx(TelegraphBus.SEM_RED, 1.08, -2.0)
 	if is_instance_valid(target_player):

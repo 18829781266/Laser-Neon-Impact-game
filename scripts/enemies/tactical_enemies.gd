@@ -12,6 +12,46 @@ const ARTILLERY_FRAMES_PATH := "res://assets/sprites/enemies_forge/artillery_mec
 const HOUND_FRAMES_PATH := "res://assets/sprites/enemies_forge/hound_forge/godot/hound_forge.tres"
 const SNIPER_FRAMES_PATH := "res://assets/sprites/enemies_forge/sniper_forge/godot/sniper_forge.tres"
 
+## 通用地面敌人步幅-动画耦合驱动器：根据真实水平移动速度 vx 乘以面向符号推进走跑帧率，确保前进/后退步态均不滑步
+static func update_stride_locomotion(
+	anim: AnimatedSprite2D,
+	vx: float,
+	facing_dir: float,
+	on_floor: bool,
+	phase: float,
+	stride_px: float,
+	delta: float,
+	move_anim: StringName = &"walk",
+	idle_anim: StringName = &"idle",
+	airborne_frame: int = 3
+) -> float:
+	if anim == null or anim.sprite_frames == null:
+		return phase
+	anim.speed_scale = 1.0
+	var has_move := anim.sprite_frames.has_animation(move_anim)
+	if not on_floor and has_move:
+		var fc_air: int = maxi(1, anim.sprite_frames.get_frame_count(move_anim))
+		anim.animation = move_anim
+		anim.pause()
+		anim.frame = mini(airborne_frame, fc_air - 1)
+		return phase
+	if absf(vx) > 12.0 and has_move:
+		var fc: int = maxi(1, anim.sprite_frames.get_frame_count(move_anim))
+		var signed_spd: float = vx * facing_dir
+		var next_phase: float = fposmod(phase + (signed_spd / maxf(4.0, stride_px)) * delta, float(fc))
+		anim.animation = move_anim
+		anim.pause()
+		anim.frame = int(next_phase) % fc
+		return next_phase
+	if anim.sprite_frames.has_animation(idle_anim):
+		if anim.animation != idle_anim or not anim.is_playing():
+			anim.play(idle_anim)
+	elif has_move:
+		anim.animation = move_anim
+		anim.pause()
+		anim.frame = 0
+	return 0.0
+
 
 # ==============================================================================
 # 附属投射物与地面危险区：等离子迫击炮弹 & 持续电浆封锁池
@@ -125,6 +165,7 @@ class RailgunTrooper extends EnemyBase:
 	var _recoil: float = 0.0
 	var _aim_dir: Vector2 = Vector2.LEFT
 	var _anim: AnimatedSprite2D = null
+	var _walk_phase: float = 0.0
 
 	func _ready() -> void:
 		super._ready()
@@ -162,9 +203,7 @@ class RailgunTrooper extends EnemyBase:
 		if not is_instance_valid(target_player):
 			velocity.x = move_toward(velocity.x, 0.0, 600.0 * delta)
 			_anim.flip_h = facing < 0.0
-			if _anim.animation != &"walk" or not _anim.is_playing():
-				_anim.play(&"walk")
-			_anim.speed_scale = 0.55
+			_walk_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _walk_phase, 16.0, delta, &"walk", &"idle")
 			return
 
 		var dx := target_player.global_position.x - global_position.x
@@ -176,23 +215,23 @@ class RailgunTrooper extends EnemyBase:
 		if _windup > 0.0:
 			_windup -= delta
 			velocity.x = move_toward(velocity.x, 0.0, 950.0 * delta)
+			_anim.speed_scale = 1.0
 			if _anim.animation != &"aim_rail" or not _anim.is_playing():
 				_anim.play(&"aim_rail")
-			_anim.speed_scale = 1.0
 			if _windup <= 0.0:
 				_fire_parry_lance()
 			return
 
-		# 保持 260~440px 中距离射击姿态
+		# 保持 260~440px 中距离射击姿态 (叠加液压重步律动，进退均随真实水平位移反向/正向驱动步态)
+		var step_u: float = fmod(_walk_phase, 4.0) / 4.0
+		var gait_mult: float = 1.0 - 0.12 * sin(step_u * TAU)
 		if adx < 210.0:
-			velocity.x = -facing * 125.0
+			velocity.x = -facing * 125.0 * gait_mult
 		elif adx > 470.0:
-			velocity.x = facing * 145.0
+			velocity.x = facing * 145.0 * gait_mult
 		else:
 			velocity.x = move_toward(velocity.x, 0.0, 680.0 * delta)
-		if _anim.animation != &"walk" or not _anim.is_playing():
-			_anim.play(&"walk")
-		_anim.speed_scale = 1.0 if absf(velocity.x) > 15.0 else 0.55
+		_walk_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _walk_phase, 16.0, delta, &"walk", &"idle")
 
 		_fire_cd -= delta
 		if _fire_cd <= 0.0 and adx <= 760.0 and TelegraphBus.try_acquire_heavy_slot(get_instance_id(), WINDUP_SEC + 0.15):
@@ -256,6 +295,7 @@ class PlasmaMortarTech extends EnemyBase:
 	var _windup: float = 0.0
 	var _locked_target_pos: Vector2 = Vector2.ZERO
 	var _anim: AnimatedSprite2D = null
+	var _walk_phase: float = 0.0
 
 	func _ready() -> void:
 		super._ready()
@@ -293,9 +333,7 @@ class PlasmaMortarTech extends EnemyBase:
 		if not is_instance_valid(target_player):
 			velocity.x = move_toward(velocity.x, 0.0, 600.0 * delta)
 			_anim.flip_h = facing < 0.0
-			if _anim.animation != &"walk" or not _anim.is_playing():
-				_anim.play(&"walk")
-			_anim.speed_scale = 0.55
+			_walk_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _walk_phase, 15.5, delta, &"walk", &"idle")
 			return
 
 		var dx := target_player.global_position.x - global_position.x
@@ -307,22 +345,22 @@ class PlasmaMortarTech extends EnemyBase:
 		if _windup > 0.0:
 			_windup -= delta
 			velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
+			_anim.speed_scale = 1.0
 			if _anim.animation != &"fire_mortar" or not _anim.is_playing():
 				_anim.play(&"fire_mortar")
-			_anim.speed_scale = 1.0
 			if _windup <= 0.0:
 				_launch_mortar_shell()
 			return
 
+		var step_u: float = fmod(_walk_phase, 4.0) / 4.0
+		var gait_mult: float = 1.0 - 0.12 * sin(step_u * TAU)
 		if adx < 280.0:
-			velocity.x = -facing * 110.0
+			velocity.x = -facing * 110.0 * gait_mult
 		elif adx > 580.0:
-			velocity.x = facing * 125.0
+			velocity.x = facing * 125.0 * gait_mult
 		else:
 			velocity.x = move_toward(velocity.x, 0.0, 650.0 * delta)
-		if _anim.animation != &"walk" or not _anim.is_playing():
-			_anim.play(&"walk")
-		_anim.speed_scale = 1.0 if absf(velocity.x) > 15.0 else 0.55
+		_walk_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _walk_phase, 15.5, delta, &"walk", &"idle")
 
 		_fire_cd -= delta
 		if _fire_cd <= 0.0 and adx <= 860.0 and TelegraphBus.try_acquire_heavy_slot(get_instance_id(), WINDUP_SEC + 0.15):
@@ -529,6 +567,7 @@ class MagChainHound extends EnemyBase:
 	var _lunge_hit_landed: bool = false
 	var _whiff_jam_t: float = 0.0
 	var _anim: AnimatedSprite2D = null
+	var _prowl_phase: float = 0.0
 
 	func _ready() -> void:
 		super._ready()
@@ -563,17 +602,33 @@ class MagChainHound extends EnemyBase:
 		var force_crit := true if _whiff_jam_t > 0.0 else is_crit
 		super.take_damage(mult_amt, knockback, force_crit, hit_stun, stance_dmg * (1.6 if _whiff_jam_t > 0.0 else 1.0), bypass_frontal_shield, source_x)
 
-	func _sync_hound_anim() -> void:
+## 同步磁链猎犬在硬直卡颚、飞扑突刺、蓄力前摇与潜行巡逻四状态下的精灵帧与俯仰倾角
+	func _sync_hound_anim(delta: float = 0.0) -> void:
 		_anim.flip_h = facing < 0.0
+		_anim.speed_scale = 1.0
 		if _whiff_jam_t > 0.0:
 			_anim.rotation = facing * 0.16
-			_anim.speed_scale = 0.3
-		else:
-			_anim.rotation = 0.0
-			_anim.speed_scale = 1.0
-		var want_anim := &"lunge" if (_lunge_t > 0.0 or _windup > 0.0) else &"prowl"
-		if _anim.animation != want_anim or not _anim.is_playing():
-			_anim.play(want_anim)
+			if _anim.sprite_frames != null and _anim.sprite_frames.has_animation(&"lunge"):
+				var lfc: int = maxi(1, _anim.sprite_frames.get_frame_count(&"lunge"))
+				_anim.animation = &"lunge"
+				_anim.pause()
+				_anim.frame = mini(1, lfc - 1)
+			return
+		_anim.rotation = 0.0
+		if _lunge_t > 0.0:
+			if _anim.sprite_frames != null and _anim.sprite_frames.has_animation(&"lunge"):
+				var lfc2: int = maxi(1, _anim.sprite_frames.get_frame_count(&"lunge"))
+				_anim.animation = &"lunge"
+				_anim.pause()
+				_anim.frame = mini(1, lfc2 - 1)
+			return
+		if _windup > 0.0:
+			if _anim.sprite_frames != null and _anim.sprite_frames.has_animation(&"lunge"):
+				_anim.animation = &"lunge"
+				_anim.pause()
+				_anim.frame = 0
+			return
+		_prowl_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _prowl_phase, 21.0, delta, &"prowl", &"idle", 3)
 
 	func _ai_tick(delta: float) -> void:
 		_anim_t += delta
@@ -583,12 +638,12 @@ class MagChainHound extends EnemyBase:
 		if _whiff_jam_t > 0.0:
 			_whiff_jam_t -= delta
 			velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
-			_sync_hound_anim()
+			_sync_hound_anim(delta)
 			return
 
 		if not is_instance_valid(target_player):
 			velocity.x = move_toward(velocity.x, 0.0, 700.0 * delta)
-			_sync_hound_anim()
+			_sync_hound_anim(delta)
 			return
 
 		var dx := target_player.global_position.x - global_position.x
@@ -614,7 +669,7 @@ class MagChainHound extends EnemyBase:
 					_whiff_jam_t = 2.0
 					AudioSynth.play_sfx("shield_clang", 0.75, 0.85, -2.0)
 					VfxManager.spawn_sparks(global_position + Vector2(facing * 28.0, -12.0), TelegraphBus.COL_YEL, 14, 1.1)
-			_sync_hound_anim()
+			_sync_hound_anim(delta)
 			return
 
 		if _windup > 0.0:
@@ -627,7 +682,7 @@ class MagChainHound extends EnemyBase:
 				velocity.y = -185.0
 				AudioSynth.play_sfx("enemy_dash", 0.88, 0.96, -1.0)
 				VfxManager.spawn_sparks(global_position + Vector2(0, -22), TelegraphBus.COL_PUR, 14, 1.2)
-			_sync_hound_anim()
+			_sync_hound_anim(delta)
 			return
 
 		if adx > 10.0:
@@ -644,7 +699,7 @@ class MagChainHound extends EnemyBase:
 			_windup = WINDUP_SEC
 			_grab_cd = 3.4
 			TelegraphBus.play_warn_sfx(TelegraphBus.SEM_PUR, 1.0, -1.0)
-		_sync_hound_anim()
+		_sync_hound_anim(delta)
 
 	func _draw() -> void:
 		super._draw()
@@ -680,6 +735,7 @@ class PhaseRefractSniper extends EnemyBase:
 	var _laser_flash_t: float = 0.0
 	var _laser_end_world: Vector2 = Vector2.ZERO
 	var _anim: AnimatedSprite2D = null
+	var _walk_phase: float = 0.0
 
 	func _ready() -> void:
 		super._ready()
@@ -723,11 +779,15 @@ class PhaseRefractSniper extends EnemyBase:
 				VfxManager.spawn_sparks(global_position + Vector2(facing * 44.0, -56.0), Color(0.7, 0.45, 1.0), 6, 0.75)
 		super.take_damage(adj_amt, knockback, is_crit, hit_stun, adj_stance, bypass_frontal_shield, source_x)
 
-	func _sync_sniper_anim() -> void:
+## 同步相位折射狙击手在瞄准蓄力与 8 帧机械走位步态间的动画切换
+	func _sync_sniper_anim(delta: float = 0.0) -> void:
 		_anim.flip_h = facing < 0.0
-		var want_anim := &"aim" if _phase_state != 0 else &"idle"
-		if _anim.animation != want_anim or not _anim.is_playing():
-			_anim.play(want_anim)
+		if _phase_state != 0:
+			_anim.speed_scale = 1.0
+			if _anim.animation != &"aim" or not _anim.is_playing():
+				_anim.play(&"aim")
+			return
+		_walk_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _walk_phase, 17.5, delta, &"walk", &"idle")
 
 	func _ai_tick(delta: float) -> void:
 		_anim_t += delta
@@ -737,7 +797,7 @@ class PhaseRefractSniper extends EnemyBase:
 			velocity.y += 1350.0 * delta
 		if not is_instance_valid(target_player):
 			velocity.x = move_toward(velocity.x, 0.0, 600.0 * delta)
-			_sync_sniper_anim()
+			_sync_sniper_anim(delta)
 			return
 
 		var dx := target_player.global_position.x - global_position.x
@@ -746,7 +806,7 @@ class PhaseRefractSniper extends EnemyBase:
 		if _phase_state != 0:
 			velocity.x = move_toward(velocity.x, 0.0, 950.0 * delta)
 			_tick_attack_sequence(delta)
-			_sync_sniper_anim()
+			_sync_sniper_anim(delta)
 			return
 
 		if adx > 10.0:
@@ -772,7 +832,7 @@ class PhaseRefractSniper extends EnemyBase:
 					_phase_state = 1
 					_state_t = SINGLE_WINDUP_SEC
 					TelegraphBus.play_warn_sfx(TelegraphBus.SEM_RED, 1.05, -1.5)
-		_sync_sniper_anim()
+		_sync_sniper_anim(delta)
 
 	func _lock_aim() -> void:
 		if not is_instance_valid(target_player):

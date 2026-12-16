@@ -16,6 +16,8 @@ signal menu_requested
 
 const AVATAR_RYAN := preload("res://assets/ui/ryan_avatar.png")
 const AVATAR_HOSHINO := preload("res://assets/ui/hoshino_avatar.png")
+const TEX_EMP_ICON := preload("res://assets/sprites/vfx/emp_grenade_icon.png")
+const TEX_AMMO_PICKUPS := preload("res://assets/sprites/vfx/ammo_pickups_strip.png")
 
 var player_ref: PlayerController = null
 
@@ -108,6 +110,9 @@ func _process(delta: float) -> void:
 			_weapon_panel.dash_cd_sec = maxf(0.0, player_ref.dash_cooldown)
 			_weapon_panel.skill_cd_ratio = clampf(player_ref.skill_cooldown / maxf(0.1, player_ref.skill_max_cd), 0.0, 1.0)
 			_weapon_panel.skill_cd_sec = maxf(0.0, player_ref.skill_cooldown)
+			_weapon_panel.emp_charges = player_ref.emp_charges
+			_weapon_panel.emp_max_charges = PlayerController.EMP_MAX_CHARGES
+			_weapon_panel.emp_busy = (player_ref.char_id == "hoshino" and player_ref.has_method("is_emp_busy") and bool(player_ref.call("is_emp_busy")))
 			_weapon_panel.queue_redraw()
 			_hurt_overlay.low_hp = _hp_ratio > 0.0 and _hp_ratio <= 0.25
 
@@ -1320,6 +1325,9 @@ class WeaponHudDial extends Control:
 	var overdrive_max_charges: int = 30
 	var skill_cd_ratio: float = 0.0
 	var skill_cd_sec: float = 0.0
+	var emp_charges: int = 4
+	var emp_max_charges: int = 4
+	var emp_busy: bool = false
 	var dash_cd_ratio: float = 0.0
 	var dash_cd_sec: float = 0.0
 
@@ -1388,21 +1396,30 @@ class WeaponHudDial extends Control:
 				od_col = cyan if overdrive_mode == "E" else (CyberUiTheme.COL_ORANGE if overdrive_mode == "R" else pink)
 				m_name = "电弧过载 · ARC" if overdrive_mode == "E" else ("热熔火箭 · RKT" if overdrive_mode == "R" else "散射激光 · SPR")
 			CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(24.0, 27.0), "★ " + m_name, HORIZONTAL_ALIGNMENT_LEFT, 182.0, 14, gold, CyberUiTheme.COL_OUTLINE, 3)
-			if char_id == "ryan":
-				draw_line(Vector2(24.0, 62.0), Vector2(39.0, 42.0), od_col, 3.0, true)
-				draw_line(Vector2(31.0, 62.0), Vector2(46.0, 42.0), gold, 2.6, true)
-				CyberUiTheme.draw_outlined_string(self, f_num, Vector2(54.0, 62.0), "%02d" % overdrive_charges, HORIZONTAL_ALIGNMENT_LEFT, 54.0, 24, Color.WHITE, CyberUiTheme.COL_OUTLINE, 4)
-				CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(92.0, 60.0), "发斩魄" if overdrive_mode == "F" else "发剑波", HORIZONTAL_ALIGNMENT_LEFT, 90.0, 13, od_col.lightened(0.2), CyberUiTheme.COL_OUTLINE, 2)
-			elif overdrive_mode == "E":
-				var bolt := PackedVector2Array([Vector2(36.0, 39.0), Vector2(26.0, 52.0), Vector2(34.0, 52.0), Vector2(25.0, 65.0)])
-				draw_polyline(bolt, cyan, 2.8, true)
-				CyberUiTheme.draw_outlined_string(self, f_num, Vector2(48.0, 62.0), "%02d" % overdrive_charges, HORIZONTAL_ALIGNMENT_LEFT, 54.0, 24, Color.WHITE, CyberUiTheme.COL_OUTLINE, 4)
-				CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(86.0, 60.0), "次过载", HORIZONTAL_ALIGNMENT_LEFT, 90.0, 13, od_col.lightened(0.2), CyberUiTheme.COL_OUTLINE, 2)
-			else:
-				for b_i in range(3):
-					_draw_bullet_icon(24.0 + float(b_i) * 7.5, 42.0, od_col)
-				CyberUiTheme.draw_outlined_string(self, f_num, Vector2(54.0, 62.0), "%02d" % overdrive_charges, HORIZONTAL_ALIGNMENT_LEFT, 54.0, 24, Color.WHITE, CyberUiTheme.COL_OUTLINE, 4)
-				CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(92.0, 60.0), "发重火", HORIZONTAL_ALIGNMENT_LEFT, 90.0, 13, od_col.lightened(0.2), CyberUiTheme.COL_OUTLINE, 2)
+			# 与场内掉落物共享同一套 5 模式八角全息徽章图标（R/S/E/B/F 对应 0..4 槽位）
+			var od_badge_idx: int = 0
+			match overdrive_mode:
+				"R":
+					od_badge_idx = 0
+				"S":
+					od_badge_idx = 1
+				"E":
+					od_badge_idx = 2
+				"B":
+					od_badge_idx = 3
+				"F":
+					od_badge_idx = 4
+				_:
+					od_badge_idx = 1
+			draw_texture_rect_region(
+				TEX_AMMO_PICKUPS,
+				Rect2(19.0, 32.0, 36.0, 36.0),
+				Rect2(float(od_badge_idx) * 128.0, 0.0, 128.0, 128.0),
+				Color.WHITE
+			)
+			CyberUiTheme.draw_outlined_string(self, f_num, Vector2(58.0, 62.0), "%02d" % overdrive_charges, HORIZONTAL_ALIGNMENT_LEFT, 54.0, 24, Color.WHITE, CyberUiTheme.COL_OUTLINE, 4)
+			var unit_lbl: String = ("发斩魄" if overdrive_mode == "F" else "发剑波") if char_id == "ryan" else ("次过载" if overdrive_mode == "E" else "发重火")
+			CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(96.0, 60.0), unit_lbl, HORIZONTAL_ALIGNMENT_LEFT, 90.0, 13, od_col.lightened(0.2), CyberUiTheme.COL_OUTLINE, 2)
 			# 过载剩余能量进度条
 			var od_ratio := clampf(float(overdrive_charges) / maxf(1.0, float(overdrive_max_charges)), 0.0, 1.0)
 			CyberUiTheme.draw_slanted_bar(self, bar_x, bar_y, bar_w, 8.0, 3.0, 1.0, Color(0.16, 0.12, 0.04, 0.92))
@@ -1435,32 +1452,45 @@ class WeaponHudDial extends Control:
 		# 中间斜切分隔线
 		draw_line(Vector2(214.0, 14.0), Vector2(204.0, h - 14.0), Color(0.35, 0.56, 0.78, 0.46), 1.5, true)
 
-		# 右侧圆环 1：[E] 专属战技 (含倒计时弧 + 秒数 + 立体键帽)
+		# 右侧圆环 1：[E] 专属战技 (含 4 颗装弹分段环 + 慢恢复倒计时弧 + x4 角标 + 立体键帽)
 		var c_e := Vector2(252.0, 37.0)
-		var e_ready := skill_cd_ratio <= 0.01
+		var e_ready := skill_cd_ratio <= 0.01 and (char_id == "ryan" or emp_charges > 0)
 		var e_col := pink if e_ready else Color(0.42, 0.36, 0.50, 0.85)
 		if _skill_flash > 0.01:
 			draw_arc(c_e, 24.0 + (1.0 - _skill_flash) * 10.0, 0.0, TAU, 32, Color(pink.r, pink.g, pink.b, _skill_flash * 0.85), 2.5, true)
 		draw_circle(c_e, 23.0, Color(0.06, 0.04, 0.12, 0.96))
-		draw_arc(c_e, 23.0, 0.0, TAU, 32, Color(e_col.r, e_col.g, e_col.b, 0.32 if not e_ready else 0.94), 2.2, true)
-		if not e_ready:
-			draw_arc(c_e, 23.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - skill_cd_ratio), 32, pink, 3.0, true)
-			CyberUiTheme.draw_outlined_string(self, f_num, Vector2(c_e.x - 18.0, c_e.y + 5.0), "%.1f" % skill_cd_sec, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 13, Color(1.0, 0.88, 0.94), CyberUiTheme.COL_OUTLINE, 3)
-		else:
-			# 角色专属战技矢量图标
-			if char_id == "ryan":
-				# 裂地升龙斩弧刃
+		if char_id == "ryan":
+			draw_arc(c_e, 23.0, 0.0, TAU, 32, Color(e_col.r, e_col.g, e_col.b, 0.32 if not e_ready else 0.94), 2.2, true)
+			if not e_ready:
+				draw_arc(c_e, 23.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - skill_cd_ratio), 32, pink, 3.0, true)
+				CyberUiTheme.draw_outlined_string(self, f_num, Vector2(c_e.x - 18.0, c_e.y + 5.0), "%.1f" % skill_cd_sec, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 13, Color(1.0, 0.88, 0.94), CyberUiTheme.COL_OUTLINE, 3)
+			else:
 				draw_arc(c_e + Vector2(-2.0, 2.0), 12.0, -2.3, 0.4, 20, pink.lightened(0.20), 2.6, true)
 				draw_line(c_e + Vector2(-9.0, 8.0), c_e + Vector2(9.0, -9.0), Color.WHITE, 2.0, true)
 				draw_circle(c_e + Vector2(8.0, -8.0), 2.5, cyan)
+		else:
+			# 星野 [E] EMP手雷：展示高清手雷图标 + 4段式余弹充能弧 + ×4角标，掷空后转入 8.5s 缓步回复弧
+			var icon_tint := Color(1.0, 1.0, 1.0, 0.98) if e_ready else Color(0.65, 0.65, 0.78, 0.28)
+			draw_texture_rect(TEX_EMP_ICON, Rect2(c_e - Vector2(15.0, 15.0), Vector2(30.0, 30.0)), false, icon_tint)
+			if e_ready:
+				# 4 段高能手雷装填弧：亮青/品红高亮显示当前剩余可连掷颗数
+				var seg_step: float = TAU / float(maxi(1, emp_max_charges))
+				var seg_arc: float = seg_step * 0.76
+				var gap_half: float = (seg_step - seg_arc) * 0.5
+				for seg_i in range(emp_max_charges):
+					var a0: float = -PI * 0.5 + float(seg_i) * seg_step + gap_half
+					var lit: bool = seg_i < emp_charges
+					var s_col: Color = (cyan if (seg_i % 2 == 0) else pink) if lit else Color(0.24, 0.28, 0.40, 0.42)
+					draw_arc(c_e, 23.0, a0, a0 + seg_arc, 14, s_col, 2.8 if lit else 1.8, true)
+				if emp_busy:
+					draw_arc(c_e, 26.5, _t * 6.0, _t * 6.0 + PI * 0.65, 18, Color(0.0, 0.96, 1.0, 0.85), 2.0, true)
+				CyberUiTheme.draw_outlined_string(self, f_num, Vector2(c_e.x + 1.0, c_e.y - 10.0), "×%d" % emp_charges, HORIZONTAL_ALIGNMENT_RIGHT, 26.0, 11, Color(0.75, 0.99, 1.0), CyberUiTheme.COL_OUTLINE, 3)
 			else:
-				# EMP 脉冲核准星
-				draw_arc(c_e, 11.5, 0.0, TAU, 22, e_col, 1.8, true)
-				draw_circle(c_e, 2.8, Color.WHITE)
-				draw_line(c_e + Vector2(-15.5, 0.0), c_e + Vector2(-7.5, 0.0), e_col, 1.6, true)
-				draw_line(c_e + Vector2(7.5, 0.0), c_e + Vector2(15.5, 0.0), e_col, 1.6, true)
-				draw_line(c_e + Vector2(0.0, -15.5), c_e + Vector2(0.0, -7.5), e_col, 1.6, true)
-				draw_line(c_e + Vector2(0.0, 7.5), c_e + Vector2(0.0, 15.5), e_col, 1.6, true)
+				# 4颗掷空后进入较慢全额回复冷却，显示缓步回复弧与秒数
+				draw_arc(c_e, 23.0, 0.0, TAU, 32, Color(0.32, 0.26, 0.42, 0.36), 2.2, true)
+				draw_arc(c_e, 23.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - skill_cd_ratio), 32, pink, 3.0, true)
+				if skill_cd_sec > 0.05:
+					CyberUiTheme.draw_outlined_string(self, f_num, Vector2(c_e.x - 18.0, c_e.y + 5.0), "%.1f" % skill_cd_sec, HORIZONTAL_ALIGNMENT_CENTER, 36.0, 13, Color(1.0, 0.88, 0.94), CyberUiTheme.COL_OUTLINE, 3)
 		CyberUiTheme.draw_keycap(self, Vector2(252.0, 72.0), Vector2(30.0, 18.0), "E", pink if e_ready else Color(0.45, 0.50, 0.62), e_ready, 10)
 		draw_string(CyberUiTheme.get_body_font(), Vector2(226.0, 96.0), "裂地斩" if char_id == "ryan" else "EMP雷", HORIZONTAL_ALIGNMENT_CENTER, 52.0, 10, CyberUiTheme.COL_TEXT_MUTED)
 

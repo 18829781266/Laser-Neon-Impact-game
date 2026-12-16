@@ -1,6 +1,6 @@
-[gd_resource type="SpriteFrames" load_steps=8 format=3]
+[gd_resource type="SpriteFrames" load_steps=15 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/sprites/enemies_forge/hound_forge/godot/hound_forge-atlas-00.png" id="1_atlas00"]
+[ext_resource type="Texture2D" path="hound_forge-atlas-00.png" id="1_atlas00"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c0"]
 atlas = ExtResource("1_atlas00")
@@ -19,33 +19,97 @@ filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c3"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(3, 439, 576, 432)
+region = Rect2(1743, 3, 576, 432)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c4"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(583, 439, 576, 432)
+region = Rect2(3, 439, 576, 432)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c5"]
 atlas = ExtResource("1_atlas00")
+region = Rect2(583, 439, 576, 432)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c6"]
+atlas = ExtResource("1_atlas00")
 region = Rect2(1163, 439, 576, 432)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c7"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(1743, 439, 576, 432)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c8"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(3, 875, 576, 432)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c9"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(583, 875, 576, 432)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c10"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(1163, 875, 576, 432)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c11"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(1743, 875, 576, 432)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c12"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(3, 1311, 576, 432)
 filter_clip = true
 
 [resource]
 animations = [{
 "frames": [{
-"duration": 5.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c0")
 }, {
-"duration": 5.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c1")
 }, {
-"duration": 5.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c2")
 }, {
-"duration": 5.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c3")
+}],
+"loop": true,
+"name": &"idle",
+"speed": 60.0
+}, {
+"frames": [{
+"duration": 4.0,
+"texture": SubResource("AtlasTexture_p0c0")
+}, {
+"duration": 4.0,
+"texture": SubResource("AtlasTexture_p0c4")
+}, {
+"duration": 4.0,
+"texture": SubResource("AtlasTexture_p0c5")
+}, {
+"duration": 4.0,
+"texture": SubResource("AtlasTexture_p0c6")
+}, {
+"duration": 4.0,
+"texture": SubResource("AtlasTexture_p0c7")
+}, {
+"duration": 4.0,
+"texture": SubResource("AtlasTexture_p0c8")
+}, {
+"duration": 4.0,
+"texture": SubResource("AtlasTexture_p0c9")
+}, {
+"duration": 4.0,
+"texture": SubResource("AtlasTexture_p0c10")
 }],
 "loop": true,
 "name": &"prowl",
@@ -53,10 +117,10 @@ animations = [{
 }, {
 "frames": [{
 "duration": 4.0,
-"texture": SubResource("AtlasTexture_p0c4")
+"texture": SubResource("AtlasTexture_p0c11")
 }, {
 "duration": 4.0,
-"texture": SubResource("AtlasTexture_p0c5")
+"texture": SubResource("AtlasTexture_p0c12")
 }],
 "loop": true,
 "name": &"lunge",

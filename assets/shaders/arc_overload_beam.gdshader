@@ -3,16 +3,18 @@ render_mode blend_add;
 
 // 电弧过载 [E] 全屏水平直线高能等离子电弧激光着色器
 // 还原参考图：炽白金高热细核 + 电光青湍流等离子鞘层 + 霓虹紫品红能量波纹 + 无硬边大气辉光晕
-uniform float beam_intensity : hint_range(0.0, 2.5) = 1.15;
-uniform float fade_alpha : hint_range(0.0, 1.0) = 1.0;
-uniform float time_sec = 0.0;
+uniform float beam_intensity : hint_range(0.0, 2.5) = 1.15; // 光束整体 HDR 亮度倍率
+uniform float fade_alpha : hint_range(0.0, 1.0) = 1.0; // 生命周期衰减透明度 (1.0 -> 0.0)
+uniform float time_sec = 0.0; // 驱动等离子湍流与品红波纹高速轴向流动的时间戳
 
+// 2D 伪随机哈希，供片元噪声湍流采样使用
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
 	p3 += dot(p3, p3.yzx + 33.33);
 	return fract((p3.x + p3.y) * p3.z);
 }
 
+// 双线性平滑 Value Noise
 float value_noise(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
@@ -24,6 +26,7 @@ float value_noise(vec2 p) {
 	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+// 4 层分形布朗运动 (FBM)，生成光束鞘层高速电离湍流纹理
 float fbm_plasma(vec2 p) {
 	float v = 0.0;
 	float amp = 0.5;
@@ -67,7 +70,8 @@ void fragment() {
 	float mag_wave = pow(0.5 + 0.5 * sin(x * 62.0 - r * 5.5 - time_sec * 44.0), 3.2);
 	float mag_band = exp(-pow((r_eff - 0.26 * w_scale) / 0.16, 2.0)) * outer_win;
 
-	float muz_cap = smoothstep(0.0, 0.006, x) * smoothstep(1.0, 0.965, x);
+	// 左端 muz_cap 收紧至 0.0014（约 2px 过渡）确保激光炽白主核紧咬枪口端面、不留暗隙；右端 0.965~1.0 平滑收束
+	float muz_cap = smoothstep(0.0, 0.0014, x) * smoothstep(1.0, 0.965, x);
 
 	// 3. HDR 霓虹色彩合成
 	vec3 col_corona = mix(vec3(0.02, 0.54, 1.0), vec3(0.68, 0.10, 0.98), 0.34 + 0.36 * sin(x * 19.0 - time_sec * 22.0)) * corona * 0.68;

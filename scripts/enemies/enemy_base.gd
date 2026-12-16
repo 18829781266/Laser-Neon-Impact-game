@@ -76,6 +76,7 @@ func _physics_process(delta: float) -> void:
 	# 破防瘫痪倒计时 (2.5秒全攻击必暴击!)
 	if stance_broken_timer > 0.0:
 		stance_broken_timer -= delta
+		_hold_paralyzed_sprite(true)
 		if is_instance_valid(sprite_node) and flash_timer <= 0.0:
 			sprite_node.modulate = Color(1.4, 1.25, 0.45, 1.0)
 		if uses_gravity:
@@ -88,12 +89,16 @@ func _physics_process(delta: float) -> void:
 			stance = max_stance
 			if is_instance_valid(sprite_node):
 				sprite_node.modulate = Color.WHITE
+				if sprite_node is AnimatedSprite2D:
+					(sprite_node as AnimatedSprite2D).speed_scale = 1.0
 		move_and_slide()
 		queue_redraw()
 		return
 
 	if stun_timer > 0.0:
 		stun_timer -= delta
+		if stun_timer > 0.08:
+			_hold_paralyzed_sprite(false)
 		if uses_gravity:
 			if not is_on_floor():
 				velocity.y += 1350.0 * delta
@@ -104,9 +109,23 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return
 
+	if sprite_node is AnimatedSprite2D:
+		(sprite_node as AnimatedSprite2D).speed_scale = 1.0
 	_ai_tick(eff_delta)
 	move_and_slide()
 	queue_redraw()
+
+## 敌人被破防瘫痪或受击硬直期间切换为低速待机或暂停冻结动画帧
+func _hold_paralyzed_sprite(slow_idle: bool) -> void:
+	if not (sprite_node is AnimatedSprite2D):
+		return
+	var anim_sp := sprite_node as AnimatedSprite2D
+	if slow_idle and anim_sp.sprite_frames != null and anim_sp.sprite_frames.has_animation(&"idle"):
+		if anim_sp.animation != &"idle" or not anim_sp.is_playing():
+			anim_sp.play(&"idle")
+		anim_sp.speed_scale = 0.35
+	else:
+		anim_sp.pause()
 
 func _ai_tick(_delta: float) -> void:
 	pass

@@ -27,16 +27,30 @@ static func spawn_ryan_abyssal_leviathan(parent: Node2D, player: Node2D, start_p
 static func spawn_ryan_plasma_wave(parent: Node2D, start_pos: Vector2, facing: float) -> void:
 	spawn_ryan_abyssal_leviathan(parent, null, start_pos, facing)
 
-## 释放星野 9.0 秒三阶段超重型架设式「远古粒子炮」(Ancient Trigger)
-static func spawn_hoshino_ancient_cannon(parent: Node2D, player: Node2D, facing: float = 1.0) -> void:
+## 释放星野 9.0 秒三阶段超重型架设式「远古粒子炮」(Ancient Trigger)：向脚下发射射线寻找实体地面/平台原地锚定部署，星野可自由走动、跳跃并协同射击
+static func spawn_hoshino_ancient_cannon(parent: Node2D, player: Node2D, facing: float = 1.0) -> AncientParticleCannon:
 	var cannon := AncientParticleCannon.new()
 	cannon.player_ref = player
 	cannon.facing = facing if absf(facing) > 0.1 else 1.0
-	if is_instance_valid(player):
-		cannon.global_position = player.global_position
-		if player.has_method("start_siege_cannon_stance"):
-			player.call("start_siege_cannon_stance", AncientParticleCannon.TOTAL_DURATION)
+	var p_pos: Vector2 = player.global_position if is_instance_valid(player) else Vector2(200.0, 620.0)
+	var deploy_pos := Vector2(p_pos.x, minf(p_pos.y, 620.0))
+	if is_instance_valid(parent):
+		var space := parent.get_world_2d().direct_space_state
+		if space != null:
+			# 向下探测物理层 8（地面与平台）以固定炮台着陆标高，避免空中开大时炮台悬空
+			var q := PhysicsRayQueryParameters2D.create(p_pos + Vector2(0.0, -16.0), Vector2(p_pos.x, 636.0), 8)
+			q.collide_with_bodies = true
+			q.collide_with_areas = false
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty() and (hit["normal"] as Vector2).y < -0.5:
+				deploy_pos = Vector2(p_pos.x, (hit["position"] as Vector2).y)
+			elif p_pos.y <= 624.0:
+				deploy_pos = Vector2(p_pos.x, 620.0)
+	cannon.global_position = deploy_pos
+	if is_instance_valid(player) and player.has_method("start_siege_cannon_stance"):
+		player.call("start_siege_cannon_stance", AncientParticleCannon.TOTAL_DURATION)
 	parent.add_child(cannon)
+	return cannon
 
 
 # =========================================================================
@@ -717,8 +731,7 @@ class AncientParticleCannon extends Node2D:
 
 	func _process(delta: float) -> void:
 		_t += delta
-		if is_instance_valid(player_ref):
-			global_position = player_ref.global_position
+		# 重炮部署于释放点独立自主运转，不再跟随角色位移拖行!
 
 		if _t < PHASE1_END:
 			_beam_rect.visible = false
@@ -953,8 +966,11 @@ class AncientParticleCannon extends Node2D:
 		AudioSynth.stop_beam_loop()
 		if is_instance_valid(player_ref):
 			player_ref.set("siege_recoil_jitter", 0.0)
-			if SaveManager.has_chip("hoshino_cannon_overclock") and player_ref.has_method("grant_overdrive"):
-				player_ref.call("grant_overdrive", "S", 28)
+			if SaveManager.has_chip("hoshino_cannon_overclock"):
+				if player_ref.get("char_id") == "hoshino" and player_ref.has_method("grant_overdrive"):
+					player_ref.call("grant_overdrive", "S", 28)
+				elif player_ref.has_method("_grant_overdrive_for"):
+					player_ref.call("_grant_overdrive_for", "hoshino", "S", 28)
 
 		var boom_center := global_position + Vector2(facing * 140.0, -76.0)
 		var boom_ground := global_position + Vector2(facing * 140.0, -4.0)

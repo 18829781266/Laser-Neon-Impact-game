@@ -7,8 +7,8 @@
   },
   "source": {
     "path": "../built_clips/animation-clips.json",
-    "sha256": "ce355a87cdb2374c6737e8682e2e7e3de8ec8326f327e847d7ea44185c0287d2",
-    "bytes": 25450,
+    "sha256": "e694ad45074878db5fef1fc2e77a63a5c064b0540ae25c6ecec9dd507b08fbd0",
+    "bytes": 34347,
     "schema": "generate2dsprite.animation_clips.v2"
   },
   "targets": [
@@ -26,7 +26,7 @@
   "pixel_art": false,
   "art_source": "host_image",
   "placeholder": false,
-  "default_clip": "run",
+  "default_clip": "idle",
   "atlas": {
     "max_size": 4096,
     "padding": 2,
@@ -36,10 +36,11 @@
         "index": 0,
         "size": [
           2322,
-          1598
+          2130
         ],
-        "cells": 10,
+        "cells": 15,
         "clips": [
+          "idle",
           "run",
           "telegraph",
           "iaido_dash"
@@ -55,24 +56,20 @@
     "subject_height_source": "body_height_px"
   },
   "clips": {
-    "run": {
+    "idle": {
       "frames": [
         0,
         1,
         2,
-        3,
-        4,
-        5
+        3
       ],
       "duration_ms": [
-        67,
-        66,
-        67,
-        67,
-        66,
-        67
+        117,
+        116,
+        117,
+        117
       ],
-      "total_duration_ms": 400,
+      "total_duration_ms": 467,
       "loop": true,
       "loop_policy": "cycle",
       "events_ms": [],
@@ -82,12 +79,74 @@
         "hz": 60,
         "max_drift_ms": 0.333,
         "frame_ticks": [
-          4,
-          4,
-          4,
-          4,
-          4,
-          4
+          7,
+          7,
+          7,
+          7
+        ],
+        "zero_tick_positions": [],
+        "even": true,
+        "cycle_ticks": 28.02,
+        "cycle_aligned": false,
+        "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
+      },
+      "ticks": [
+        7,
+        7,
+        7,
+        7
+      ],
+      "tick_hz": 60,
+      "godot": {
+        "speed": 60.0,
+        "basis": "ticks at 60 Hz",
+        "relative_durations": [
+          7.0,
+          7.0,
+          7.0,
+          7.0
+        ]
+      }
+    },
+    "run": {
+      "frames": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "duration_ms": [
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50,
+        50
+      ],
+      "total_duration_ms": 400,
+      "loop": true,
+      "loop_policy": "cycle",
+      "events_ms": [],
+      "page": 0,
+      "role": "enemy",
+      "tick_grid": {
+        "hz": 60,
+        "max_drift_ms": 0.0,
+        "frame_ticks": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
         ],
         "zero_tick_positions": [],
         "even": true,
@@ -96,31 +155,35 @@
         "method": "cumulative integer-ms frame boundaries rounded half-up to the nearest tick"
       },
       "ticks": [
-        4,
-        4,
-        4,
-        4,
-        4,
-        4
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
       ],
       "tick_hz": 60,
       "godot": {
         "speed": 60.0,
         "basis": "ticks at 60 Hz",
         "relative_durations": [
-          4.0,
-          4.0,
-          4.0,
-          4.0,
-          4.0,
-          4.0
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0,
+          3.0
         ]
       }
     },
     "telegraph": {
       "frames": [
-        6,
-        7
+        12,
+        13
       ],
       "duration_ms": [
         83,
@@ -161,8 +224,8 @@
     },
     "iaido_dash": {
       "frames": [
-        8,
-        9
+        14,
+        15
       ],
       "duration_ms": [
         67,
@@ -267,18 +330,18 @@
   "files": [
     {
       "path": "godot/cyber_ninja_forge-atlas-00.png",
-      "sha256": "69e4cd1df382b0d2637be2c18e832c7df50bfed75c49c9f01c0f86cfcf686d97",
-      "bytes": 526714
+      "sha256": "93c226a30a24da1f968c51f1b6500a888e4bfdfaddd79cc49cbc56378cfe8c2f",
+      "bytes": 1263437
     },
     {
       "path": "godot/cyber_ninja_forge.tres",
-      "sha256": "889a36b87f8b15c4da0c648b41e484d60394ad7b1aec0a540d1fe122c0c270d2",
-      "bytes": 2477
+      "sha256": "23ce6a6c799d5fe8b6755bf8da8c3bfe47e401c8c28eac4cb8459461a11aeaf3",
+      "bytes": 3681
     },
     {
       "path": "godot/cyber_ninja_forge.tscn",
-      "sha256": "200d20610a08878be88f85216ba8fbf34cc03bbca9f6f3a391a2b720e8ac18e3",
-      "bytes": 315
+      "sha256": "cc07d345f8a1629af4c7e4bb4c28ee6d101b9eb8dea9259677d5fba96ed5aefe",
+      "bytes": 317
     }
   ],
   "qa": {
@@ -294,7 +357,7 @@
         "id": "godot_spriteframes_roundtrip",
         "status": "pass",
         "value": {
-          "animations": 3
+          "animations": 4
         },
         "threshold": null
       },
@@ -314,8 +377,8 @@
         "id": "source_frame_hashes",
         "status": "pass",
         "value": {
-          "verified": 10,
-          "frames": 10
+          "verified": 16,
+          "frames": 16
         },
         "threshold": null
       }
@@ -323,72 +386,102 @@
     "inputs": [
       {
         "path": "../built_clips/animation-clips.json",
-        "sha256": "ce355a87cdb2374c6737e8682e2e7e3de8ec8326f327e847d7ea44185c0287d2",
-        "bytes": 25450
+        "sha256": "e694ad45074878db5fef1fc2e77a63a5c064b0540ae25c6ecec9dd507b08fbd0",
+        "bytes": 34347
       },
       {
         "path": "../built_clips/frames/frame-00.png",
-        "sha256": "5917a0f29826250a1bc44f401cf36f44ba39efb7d913d1498b8c1e5104610866",
-        "bytes": 105173
+        "sha256": "f10c10fc5070c4f0af4d2f19d994a3433166a453ff3237ccda40cbe66ce7631f",
+        "bytes": 104878
       },
       {
         "path": "../built_clips/frames/frame-01.png",
-        "sha256": "2dfed068366cbb81628780d67a7d09f3456ffaf28109d951c8fbcbf472b17eed",
-        "bytes": 105168
+        "sha256": "e3a5fec4c8bff9511384d736923d2aef9b894d8c0ae0421890f78991d1f1d03c",
+        "bytes": 104844
       },
       {
         "path": "../built_clips/frames/frame-02.png",
-        "sha256": "061aab96ba6b0607b327aa95c18972a036b5a08bb59aeb8dee2c3a7b4a0092b2",
-        "bytes": 105065
+        "sha256": "8e3677a1ddc681b73da5505ff0562a187e2390eed55919afee598ea3061f9955",
+        "bytes": 104855
       },
       {
         "path": "../built_clips/frames/frame-03.png",
-        "sha256": "679a6497cdd93a76bc6da0648156dc9d4b4dcacaa4f8848f67deb646c9ef2825",
-        "bytes": 105087
+        "sha256": "5db8bb95c7d3e24688fffe3fba6a4a6267ebd2c3b6981107992d10f870a9071a",
+        "bytes": 104817
       },
       {
         "path": "../built_clips/frames/frame-04.png",
-        "sha256": "87481bc2beb12432c97f39f8851fb13211c3f52d4ee74e221598bd23e1698c06",
-        "bytes": 105133
+        "sha256": "4a30f83f6c29ec277f2eede3a4bd8b8cd8cd1788efe05827dcf4466c8085e2f9",
+        "bytes": 116845
       },
       {
         "path": "../built_clips/frames/frame-05.png",
-        "sha256": "e9b6b371de2702443c54c762cabd5825b26b81a7a2d4b140cf6c9e6982f1cdf8",
-        "bytes": 105162
+        "sha256": "013d9db92d7ada91118fecf4a21c3204464e356b3fd0564f24405c296b759562",
+        "bytes": 107209
       },
       {
         "path": "../built_clips/frames/frame-06.png",
-        "sha256": "f5b4a80b9cc917cd235005073d18cf3218555981ef5fdf4dc1ba908334b1bd4b",
-        "bytes": 105380
+        "sha256": "806a314a674ae8e4e4cfca0325958180b9d4a6407392f1632b40a1fb3ad63074",
+        "bytes": 117513
       },
       {
         "path": "../built_clips/frames/frame-07.png",
-        "sha256": "82c91bda882dc31f7d76d2fb0aff288553ebec8779a3aba1aa7583f146de671f",
-        "bytes": 104475
+        "sha256": "e7558cf805f3bfc825821e6423c08adab1d3d303843f0af230027c07e2823ca6",
+        "bytes": 115512
       },
       {
         "path": "../built_clips/frames/frame-08.png",
-        "sha256": "376dbc327cc674ef1c3106bf34f20b4051c7323caae1db5782daa7f8c428211b",
-        "bytes": 104098
+        "sha256": "6e4918eb9ffbc82a88cb91a2358c0a0d5e210365a84be9514b007282c2a6e581",
+        "bytes": 111989
       },
       {
         "path": "../built_clips/frames/frame-09.png",
-        "sha256": "0a09e56fbb681f30d2d9c32d5396b9a2b5aafbede0f381e4ff8995ed88a2f5dd",
-        "bytes": 103578
+        "sha256": "042d68e8353fac1f8dbe7961ced6aadc803cabe1f64f404fee19fdb0aba7bf68",
+        "bytes": 103619
+      },
+      {
+        "path": "../built_clips/frames/frame-10.png",
+        "sha256": "00f41c204c6e286ff5ab8fe26861795a42c7c3274930f20ebb650d33aeca0690",
+        "bytes": 112554
+      },
+      {
+        "path": "../built_clips/frames/frame-11.png",
+        "sha256": "fb8420902c2d561dd2aae571e3d32b52fdad257c8c698321a20b1e4a70c00ad8",
+        "bytes": 112741
+      },
+      {
+        "path": "../built_clips/frames/frame-12.png",
+        "sha256": "f10c10fc5070c4f0af4d2f19d994a3433166a453ff3237ccda40cbe66ce7631f",
+        "bytes": 104878
+      },
+      {
+        "path": "../built_clips/frames/frame-13.png",
+        "sha256": "cb8350aa83779bff2e498490209a52c372f611df08e607ea0411c3d3a338d380",
+        "bytes": 103978
+      },
+      {
+        "path": "../built_clips/frames/frame-14.png",
+        "sha256": "c46e4f8b91510ff9459459eef1dec2fd710e0db7e2ca9642a7704eaef32c598c",
+        "bytes": 103800
+      },
+      {
+        "path": "../built_clips/frames/frame-15.png",
+        "sha256": "3bc316c3a508d248038c8413097b4bd63d3d6fabe08aac4d45bed7201a4ebf1b",
+        "bytes": 103211
       }
     ],
     "outputs": [
       {
         "path": "godot/cyber_ninja_forge-atlas-00.png",
-        "sha256": "69e4cd1df382b0d2637be2c18e832c7df50bfed75c49c9f01c0f86cfcf686d97"
+        "sha256": "93c226a30a24da1f968c51f1b6500a888e4bfdfaddd79cc49cbc56378cfe8c2f"
       },
       {
         "path": "godot/cyber_ninja_forge.tres",
-        "sha256": "889a36b87f8b15c4da0c648b41e484d60394ad7b1aec0a540d1fe122c0c270d2"
+        "sha256": "23ce6a6c799d5fe8b6755bf8da8c3bfe47e401c8c28eac4cb8459461a11aeaf3"
       },
       {
         "path": "godot/cyber_ninja_forge.tscn",
-        "sha256": "200d20610a08878be88f85216ba8fbf34cc03bbca9f6f3a391a2b720e8ac18e3"
+        "sha256": "cc07d345f8a1629af4c7e4bb4c28ee6d101b9eb8dea9259677d5fba96ed5aefe"
       }
     ],
     "tool": {

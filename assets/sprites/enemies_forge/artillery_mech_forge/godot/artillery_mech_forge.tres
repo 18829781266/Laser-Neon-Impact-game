@@ -1,6 +1,6 @@
-[gd_resource type="SpriteFrames" load_steps=12 format=3]
+[gd_resource type="SpriteFrames" load_steps=19 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/sprites/enemies_forge/artillery_mech_forge/godot/artillery_mech_forge-atlas-00.png" id="1_atlas00"]
+[ext_resource type="Texture2D" path="artillery_mech_forge-atlas-00.png" id="1_atlas00"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c0"]
 atlas = ExtResource("1_atlas00")
@@ -24,54 +24,118 @@ filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c4"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(3, 535, 576, 528)
+region = Rect2(2323, 3, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c5"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(583, 535, 576, 528)
+region = Rect2(3, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c6"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1163, 535, 576, 528)
+region = Rect2(583, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c7"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1743, 535, 576, 528)
+region = Rect2(1163, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c8"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(3, 1067, 576, 528)
+region = Rect2(1743, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c9"]
 atlas = ExtResource("1_atlas00")
+region = Rect2(2323, 535, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c10"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(3, 1067, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c11"]
+atlas = ExtResource("1_atlas00")
 region = Rect2(583, 1067, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c12"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(1163, 1067, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c13"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(1743, 1067, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c14"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(2323, 1067, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c15"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(3, 1599, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c16"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(583, 1599, 576, 528)
 filter_clip = true
 
 [resource]
 animations = [{
 "frames": [{
-"duration": 6.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c0")
 }, {
-"duration": 6.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c1")
 }, {
-"duration": 6.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c2")
 }, {
-"duration": 6.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c3")
 }, {
-"duration": 6.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c4")
 }, {
-"duration": 6.0,
+"duration": 7.0,
 "texture": SubResource("AtlasTexture_p0c5")
+}],
+"loop": true,
+"name": &"idle",
+"speed": 60.0
+}, {
+"frames": [{
+"duration": 5.0,
+"texture": SubResource("AtlasTexture_p0c0")
+}, {
+"duration": 5.0,
+"texture": SubResource("AtlasTexture_p0c6")
+}, {
+"duration": 5.0,
+"texture": SubResource("AtlasTexture_p0c7")
+}, {
+"duration": 5.0,
+"texture": SubResource("AtlasTexture_p0c8")
+}, {
+"duration": 5.0,
+"texture": SubResource("AtlasTexture_p0c9")
+}, {
+"duration": 5.0,
+"texture": SubResource("AtlasTexture_p0c10")
+}, {
+"duration": 5.0,
+"texture": SubResource("AtlasTexture_p0c11")
+}, {
+"duration": 5.0,
+"texture": SubResource("AtlasTexture_p0c12")
 }],
 "loop": true,
 "name": &"walk",
@@ -79,10 +143,10 @@ animations = [{
 }, {
 "frames": [{
 "duration": 5.0,
-"texture": SubResource("AtlasTexture_p0c6")
+"texture": SubResource("AtlasTexture_p0c13")
 }, {
 "duration": 5.0,
-"texture": SubResource("AtlasTexture_p0c7")
+"texture": SubResource("AtlasTexture_p0c14")
 }],
 "loop": true,
 "name": &"aim_rail",
@@ -90,10 +154,10 @@ animations = [{
 }, {
 "frames": [{
 "duration": 5.0,
-"texture": SubResource("AtlasTexture_p0c8")
+"texture": SubResource("AtlasTexture_p0c15")
 }, {
 "duration": 5.0,
-"texture": SubResource("AtlasTexture_p0c9")
+"texture": SubResource("AtlasTexture_p0c16")
 }],
 "loop": true,
 "name": &"fire_mortar",
