@@ -38,7 +38,7 @@ func _ready() -> void:
 	_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 	_anim.flip_h = facing < 0.0
 	_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var sf := load(NINJA_FRAMES_PATH) as SpriteFrames
+	var sf := load(NINJA_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(NINJA_FRAMES_PATH) else null
 	if sf != null:
 		_anim.sprite_frames = sf
 		_anim.play(&"run")
@@ -103,8 +103,8 @@ func _ai_tick(delta: float) -> void:
 				velocity.x = _slash_dir * 860.0
 				_anim.play(&"iaido_dash")
 				AudioSynth.play_sfx("sword_swing", 1.25, 1.4, -2.0)
-				VfxManager.spawn_forge_fx("dash_burst", global_position + Vector2(-_slash_dir * 14.0, -48.0), Vector2(1.9 * _slash_dir, 1.9))
-				VfxManager.spawn_forge_fx("forge_slash_arc", global_position + Vector2(_slash_dir * 32.0, -52.0), Vector2(2.4 * _slash_dir, 2.2), 0.0, Color(0.5, 1.45, 1.6, 1.0), 39)
+				VfxManager.spawn_pixelfx("fx_dash", global_position + Vector2(-_slash_dir * 14.0, -12.0), 1.6, _slash_dir < 0.0, 0.0, Color(0.9, 1.2, 1.3, 1.0))
+				VfxManager.spawn_pixelfx("fx_enemy_slash", global_position + Vector2(_slash_dir * 18.0, -8.0), 1.75, _slash_dir < 0.0, 0.0, Color(0.9, 1.2, 1.3, 1.0), 39)
 
 		State.IAIDO_DASH:
 			state_timer -= delta

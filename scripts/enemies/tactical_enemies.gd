@@ -89,6 +89,15 @@ class PlasmaHazardZone extends Node2D:
 		draw_rect(Rect2(-hw, -18.0, zone_width, 22.0), Color(col.r, col.g, col.b, 0.24 * remain_u), true)
 		draw_rect(Rect2(-hw, -4.0, zone_width, 8.0), Color(0.35, 0.88, 1.0, 0.65 * remain_u), true)
 		draw_rect(Rect2(-hw, -18.0, zone_width, 22.0), Color(1.0, 1.0, 1.0, 0.55 * remain_u), false, 1.6)
+		# 液体电浆的水平折射纹、能量网格与边缘电弧，判定范围保持原样。
+		for gx in range(int(-hw), int(hw), 20):
+			draw_line(Vector2(gx, -17), Vector2(gx + 10, 3), Color(0.35, 0.84, 1.0, 0.20 * remain_u), 1.0, true)
+		for i in range(4):
+			var y: float = -2.0 - i * 4.0
+			var wave := PackedVector2Array()
+			for j in range(17):
+				wave.append(Vector2(lerpf(-hw, hw, j / 16.0), y + sin(j * 1.1 + _age * 6.0 + i) * 2.2))
+			draw_polyline(wave, Color(0.44, 0.88, 1.0, (0.28 + i * 0.07) * remain_u), 1.3, true)
 		for i in range(7):
 			var bx := lerpf(-hw + 16.0, hw - 16.0, float(i) / 6.0) + sin(_age * 7.0 + float(i) * 1.3) * 8.0
 			var bh := 10.0 + 12.0 * absf(sin(_age * 9.5 + float(i)))
@@ -150,8 +159,18 @@ class PlasmaMortarShell extends Node2D:
 		queue_free()
 
 	func _draw() -> void:
-		draw_circle(Vector2.ZERO, 13.0, TelegraphBus.COL_BLU)
-		draw_circle(Vector2.ZERO, 7.0, Color.WHITE)
+		# 蓝色电浆迫击炮弹：陶瓷尾翼、旋转约束环、内芯和飞行方向尾迹。
+		var velocity_dir := (target_pos - start_pos + Vector2(0, -220 * (1.0 - 2.0 * _t / maxf(flight_duration, 0.1)))).normalized()
+		var n := velocity_dir.orthogonal()
+		draw_line(-velocity_dir * 12, -velocity_dir * 36, Color(0.16, 0.52, 1.0, 0.30), 9, true)
+		for s in [-1.0, 1.0]:
+			draw_colored_polygon(PackedVector2Array([-velocity_dir * 7, -velocity_dir * 19 + n * s * 10, velocity_dir * 4 + n * s * 5]), Color(0.12, 0.23, 0.40))
+		draw_circle(Vector2.ZERO, 15, Color(0.16, 0.52, 1.0, 0.19))
+		draw_arc(Vector2.ZERO, 12, _t * 11, _t * 11 + PI * 1.65, 24, TelegraphBus.COL_BLU.lightened(0.3), 2.6, true)
+		draw_circle(Vector2.ZERO, 7.5, TelegraphBus.COL_BLU)
+		draw_circle(Vector2(-1.5, -2.0), 3.6, Color(1.3, 1.4, 1.5))
+		for i in range(3):
+			draw_circle(-velocity_dir * (28 + i * 9), 2.0 - i * 0.4, Color(0.27, 0.78, 1.0, 0.50 - i * 0.1))
 
 
 # ==============================================================================
@@ -188,7 +207,7 @@ class RailgunTrooper extends EnemyBase:
 		_anim.offset = Vector2(-288.0, -480.0)
 		_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 		_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var sf := load(ARTILLERY_FRAMES_PATH) as SpriteFrames
+		var sf := load(ARTILLERY_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(ARTILLERY_FRAMES_PATH) else null
 		if sf != null:
 			_anim.sprite_frames = sf
 			_anim.play(&"walk")
@@ -319,7 +338,7 @@ class PlasmaMortarTech extends EnemyBase:
 		_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 		_anim.modulate = Color(0.86, 0.96, 1.12, 1.0)
 		_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var sf := load(ARTILLERY_FRAMES_PATH) as SpriteFrames
+		var sf := load(ARTILLERY_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(ARTILLERY_FRAMES_PATH) else null
 		if sf != null:
 			_anim.sprite_frames = sf
 			_anim.play(&"walk")
@@ -590,7 +609,7 @@ class MagChainHound extends EnemyBase:
 		_anim.offset = Vector2(-288.0, -384.0)
 		_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 		_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var sf := load(HOUND_FRAMES_PATH) as SpriteFrames
+		var sf := load(HOUND_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(HOUND_FRAMES_PATH) else null
 		if sf != null:
 			_anim.sprite_frames = sf
 			_anim.play(&"prowl")
@@ -758,7 +777,7 @@ class PhaseRefractSniper extends EnemyBase:
 		_anim.offset = Vector2(-288.0, -480.0)
 		_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 		_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var sf := load(SNIPER_FRAMES_PATH) as SpriteFrames
+		var sf := load(SNIPER_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(SNIPER_FRAMES_PATH) else null
 		if sf != null:
 			_anim.sprite_frames = sf
 			_anim.play(&"idle")
@@ -939,8 +958,26 @@ class PhaseRefractSniper extends EnemyBase:
 
 		if _laser_flash_t > 0.0:
 			var end_local := to_local(_laser_end_world)
-			draw_line(Vector2(f * 44.0, -62.0), end_local, Color(1.0, 0.25, 0.35, _laser_flash_t * 4.0), 14.0)
-			draw_line(Vector2(f * 44.0, -62.0), end_local, Color.WHITE, 4.5)
+			var muzzle := Vector2(f * 44.0, -62.0)
+			var col := TelegraphBus.COL_RED
+			var text := "RED // PIERCE"
+			if dual_beat_mode:
+				col = TelegraphBus.COL_BLU
+				text = "BLUE // PLASMA"
+			var fade := clampf(_laser_flash_t / 0.22, 0.0, 1.0)
+			var dir := (end_local - muzzle).normalized()
+			var side := dir.orthogonal()
+			draw_line(muzzle, end_local, Color(col.r, col.g, col.b, 0.16 * fade), 30.0, true)
+			for offset in [-5.0, 5.0]:
+				draw_line(muzzle + side * offset, end_local + side * offset, Color(col.r, col.g, col.b, 0.72 * fade), 1.8, true)
+			draw_line(muzzle, end_local, Color(col.r, col.g, col.b, fade), 11.0, true)
+			draw_line(muzzle, end_local, Color(1.35, 1.45, 1.5, fade), 3.2, true)
+			for i in range(5):
+				var p := muzzle.lerp(end_local, 0.08 + i * 0.16)
+				draw_line(p - side * 12.0, p + side * 12.0, Color(col.r, col.g, col.b, 0.45 * fade), 1.5, true)
+			draw_circle(muzzle, 15.0 * fade, Color(col.r, col.g, col.b, 0.30 * fade))
+			draw_circle(muzzle, 6.0, Color.WHITE)
+			draw_string(CyberUiTheme.get_num_font(), muzzle + side * 25.0 + dir * 90.0, text, HORIZONTAL_ALIGNMENT_LEFT, 140, 10, Color(col.r, col.g, col.b, fade))
 
 	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
 		if _phase_state == 0 or is_dead_ragdoll:

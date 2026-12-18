@@ -618,7 +618,9 @@ class BossChronosArbiter extends EnemyBase:
 	var right_prism: BossTitanMech.BossWeaponPart = null
 	var prisms_alive: int = 2
 
-	# 反套路 #2：墙角驻留 >2.4s 触发 0.85s 蓝框磁暴线圈驱离!
+	# 固定落点磁暴：1.05s 预警，蓝框宽度与真实水平伤害判定完全一致。
+	const CORNER_WARNING_DURATION: float = 1.05
+	const CORNER_STRIKE_RADIUS: float = 88.0
 	var _corner_dwell_t: float = 0.0
 	var _corner_strike_t: float = 0.0
 	var _corner_strike_x: float = 0.0
@@ -743,7 +745,7 @@ class BossChronosArbiter extends EnemyBase:
 			if _corner_strike_t <= 0.0:
 				VfxManager.spawn_pixelfx("ult_lightning", Vector2(_corner_strike_x, floor_y), 2.3)
 				AudioSynth.play_sfx("emp_blast", 1.15, 1.25, -1.0)
-				if is_instance_valid(target_player) and absf(target_player.global_position.x - _corner_strike_x) <= 88.0:
+				if is_instance_valid(target_player) and absf(target_player.global_position.x - _corner_strike_x) <= CORNER_STRIKE_RADIUS:
 					var push_in := 1.0 if _corner_strike_x < (arena_min_x + arena_max_x) * 0.5 else -1.0
 					target_player.take_damage(42.0, Vector2(push_in * 360.0, -210.0))
 			return
@@ -757,8 +759,8 @@ class BossChronosArbiter extends EnemyBase:
 			_corner_dwell_t += delta
 			if _corner_dwell_t >= 2.4:
 				_corner_dwell_t = 0.0
-				_corner_strike_t = 0.85
-				_corner_strike_x = px
+				_corner_strike_t = CORNER_WARNING_DURATION
+				_corner_strike_x = px  # 起手即锁定落点，预警期间绝不追踪玩家
 				TelegraphBus.play_warn_sfx(TelegraphBus.SEM_BLU, 1.12, -1.0)
 		else:
 			_corner_dwell_t = maxf(0.0, _corner_dwell_t - delta * 1.5)
@@ -954,7 +956,9 @@ class BossChronosArbiter extends EnemyBase:
 		GameManager.boss_status_updated.emit(vis, title, maxi(0, hp), max_hp, stance, max_stance, stance_broken_timer > 0.0)
 		if not vis:
 			return
-		if phase in [Phase.SIG_GRAV_WARN, Phase.SIG_GRAV_ACTIVE]:
+		if _corner_strike_t > 0.0:
+			GameManager.boss_mechanic_updated.emit("⚡ 磁暴落点已锁定：横向离开蓝框！", TelegraphBus.COL_BLU, 1.0)
+		elif phase in [Phase.SIG_GRAV_WARN, Phase.SIG_GRAV_ACTIVE]:
 			GameManager.boss_mechanic_updated.emit("🔵 天顶重力反转：速踏入青色重力锚定护罩免疫上浮!", VfxManager.COLOR_TECH_CYAN, 1.0)
 		elif prisms_alive > 0:
 			GameManager.boss_mechanic_updated.emit("🔮 远距折射力场激活：切入 <480px 金环内全额输出或拆毁双棱镜 (%d/2)" % prisms_alive, TelegraphBus.COL_PUR.lightened(0.25), float(prisms_alive) * 0.5)
@@ -964,6 +968,12 @@ class BossChronosArbiter extends EnemyBase:
 	func _draw() -> void:
 		if hp <= 0:
 			return
+		if _corner_strike_t > 0.0:
+			var strike_x := _corner_strike_x - global_position.x
+			var ground_y := floor_y - global_position.y
+			var warning_rect := Rect2(strike_x - CORNER_STRIKE_RADIUS, ground_y - 136.0, CORNER_STRIKE_RADIUS * 2.0, 140.0)
+			var progress := 1.0 - _corner_strike_t / CORNER_WARNING_DURATION
+			TelegraphBus.draw_boss_lightning_zone(self, warning_rect, progress, "离开蓝框", _corner_strike_t)
 		var c := Vector2(0.0, -96.0)
 		var gold := Color(0.98, 0.82, 0.24)
 		var pur := TelegraphBus.COL_PUR

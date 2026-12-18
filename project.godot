@@ -1,6 +1,10 @@
 ; Engine configuration file.
 ; It's best edited using the editor UI and not directly,
 ; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
 
 config_version=5
 
@@ -10,7 +14,7 @@ config/name="霓虹冲击：Neon Breaker"
 config/description="2D横屏赛博废土像素动作闯关游戏 (合金弹头×超合金冲击融合版)"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
-config/icon="res://icon.svg"
+config/icon="res://assets/ui/neon_breaker_icon.png"
 
 [autoload]
 

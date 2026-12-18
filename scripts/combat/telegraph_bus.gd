@@ -221,3 +221,20 @@ static func draw_corridor(
 	_sem: String = SEM_RED
 ) -> void:
 	return
+
+## 仅用于本轮指定的 Boss 雷电/轰炸落点，不开启全局徽标和通用预警框。
+## rect 必须与攻击真实判定一致；落点在起手时锁定，不追踪玩家。
+static func draw_boss_lightning_zone(ci: CanvasItem, rect: Rect2, progress: float, caption: String, remaining: float) -> void:
+	var p := clampf(progress, 0.0, 1.0)
+	var blue := COL_BLU.lerp(Color.WHITE, 0.12 + 0.18 * p)
+	ci.draw_rect(rect, Color(0.06, 0.28, 0.80, 0.12 + p * 0.10), true)
+	ci.draw_rect(rect, Color(0.03, 0.07, 0.18, 0.82), false, 5.0)
+	ci.draw_rect(rect, blue, false, 2.0)
+	# 顶部蓄能条及两侧收拢刻度清楚显示落雷拍点，地面文字不遮挡角色。
+	ci.draw_rect(Rect2(rect.position, Vector2(rect.size.x * p, 3.0)), Color(0.74, 0.94, 1.0, 0.95), true)
+	for i in range(5):
+		var x := rect.position.x + rect.size.x * float(i) / 4.0
+		ci.draw_line(Vector2(x, rect.end.y - 7.0), Vector2(x, rect.end.y), blue, 2.0)
+	var font := CyberUiTheme.get_ui_font()
+	var text := caption if remaining < 0.0 else "%s  %.1fs" % [caption, maxf(0.0, remaining)]
+	CyberUiTheme.draw_outlined_string(ci, font, rect.position + Vector2(0.0, -10.0), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 16, Color(0.82, 0.95, 1.0), COL_BG_INK, 3)

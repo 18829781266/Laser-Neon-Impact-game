@@ -88,7 +88,8 @@ func trigger_hitstop(duration_sec: float, time_scale_val: float = 0.04) -> void:
 	if target_end > _hitstop_end_usec:
 		_hitstop_end_usec = target_end
 	_in_hitstop = true
-	Engine.time_scale = time_scale_val
+	# 重叠命中共享真实时间截止点；新的较轻反馈不得把已有慢动作提前恢复。
+	Engine.time_scale = minf(Engine.time_scale, clampf(time_scale_val, 0.0, 1.0))
 
 func request_shake(intensity: float, duration: float = 0.15) -> void:
 	shake_requested.emit(intensity, duration)

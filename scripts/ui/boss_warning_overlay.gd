@@ -126,6 +126,23 @@ class WarningBannerCanvas extends Control:
 		_draw_warning_triangle(Vector2(-272.0 * s, 2.0 * s), s * 0.62, a, pulse)
 		_draw_warning_triangle(Vector2(272.0 * s, 2.0 * s), s * 0.62, a, pulse)
 
+		# 三次锁定蜂鸣对应三段扫描线、靶环和确认刻印，不做无意义乱闪。
+		var lock_times := [0.10, 0.60, 1.10]
+		for i in range(3):
+			var lt: float = t_time - float(lock_times[i])
+			var target := Vector2((-112.0 + i * 112.0) * s, 63.0 * s)
+			if lt >= 0.0:
+				var confirmed: float = 1.0 if lt < 0.24 else 0.42
+				draw_arc(target, 13.0 * s, 0.0, TAU, 24, Color(1.0, 0.24, 0.16, a * confirmed), 1.8 * s, true)
+				draw_line(target + Vector2(-21, 0) * s, target + Vector2(-8, 0) * s, red_vivid, 2.0 * s, true)
+				draw_line(target + Vector2(8, 0) * s, target + Vector2(21, 0) * s, red_vivid, 2.0 * s, true)
+				if lt < 0.24:
+					var sweep_x: float = lerpf(ox, -ox, lt / 0.24)
+					draw_line(Vector2(sweep_x, -58.0 * s), Vector2(sweep_x - 22.0 * s, 58.0 * s), Color(1.0, 0.18, 0.10, 0.34 * a), 2.0 * s, true)
+					draw_arc(target, (13.0 + lt * 35.0) * s, 0.0, TAU, 24, Color(1.0, 0.42, 0.22, a * (1.0 - lt / 0.24)), 1.5 * s, true)
+		if t_time >= 1.88:
+			draw_line(Vector2(-226, 66) * s, Vector2(226, 66) * s, Color(1.0, 0.78, 0.45, a), 2.2 * s, true)
+
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	func _draw_hazard_band(ox: float, w: float, y0: float, y1: float, scroll_x: float, s: float, a: float, is_top: bool) -> void:

@@ -1,10 +1,10 @@
 extends Node
 class_name UltimateAttacks
 ## 双角色全屏终极觉醒技演出系统
-## - 雷恩(Ryan)：超压迫召唤觉醒技「深渊巨鱼破土吞噬」(参考《DNF》鬼泣一觉“邪神之怖拉修”，总时长 3.4 秒三阶段演出)：
-##   * 第一阶段 (0.0 ~ 0.6s)：脚下及前方蔓延深蓝/漆黑暗影冥界沼泽，幽暗雾气升腾，中心剧烈沸腾迸发蓝紫幽灵水花
-##   * 第二阶段 (0.6 ~ 2.0s)：占据半屏的半透明暗紫深蓝幽灵巨鱼头(发光背刺+森白利齿+狂暴蓝白电弧与暗影气流)呈抛物线跃起猛扑狠咬，触发毁天灭地大范围爆发伤害与强震屏!
-##   * 第三阶段 (2.0 ~ 3.4s)：巨鱼顺着弧线一头扎回暗影沼泽消失，激起深蓝色能量水波与暗影余烬，沼泽收缩消散!
+## - 雷恩(Ryan)：超压迫召唤觉醒技「深渊巨鱼破土吞噬」，现总时长 5.35 秒：
+##   * 第一阶段 (0.0 ~ 1.5s)：冥界沼泽展开，用户冒泡音与密集水泡同步持续 1.5 秒
+##   * 第二阶段 (1.5 ~ 4.68s)：破水、跃起、扑咬和雷暴保持原动作速度；咆哮 PCM 原样保留
+##   * 第三阶段 (4.68 ~ 5.35s)：巨鱼潜入沼泽，水泡余波与水纹收尾。
 ## - 星野(Hoshino)：超重型架设式「远古粒子炮」(Ancient Trigger，总时长 9.0 秒三阶段史诗演出)
 
 const TEX_ABYSSAL_WHALE_HORIZ := preload("res://assets/sprites/ryan_forge/abyssal_whale_horizontal.png")
@@ -20,6 +20,8 @@ static func spawn_ryan_abyssal_leviathan(parent: Node2D, player: Node2D, start_p
 		player.call("start_abyss_summon_stance", AbyssalLeviathanDevour.TOTAL_DURATION)
 	# 超宽冥界沼泽始终铺展于主战场地面 (y=620)，避免在窄跳台释放时沼泽悬空，同时纵向判定覆盖全场高低空敌军!
 	summon.global_position = Vector2(start_pos.x, 620.0)
+	# 前1.50秒冒泡严格对应破水前阶段，随后完整播放原3秒咆哮音，保持原速与单次触发。
+	AudioSynth.play_sfx("leviathan_whale_user", 1.0, 1.0, -3.5)
 	parent.add_child(summon)
 	return summon
 
@@ -58,11 +60,12 @@ static func spawn_hoshino_ancient_cannon(parent: Node2D, player: Node2D, facing:
 # - 28段脊椎弯曲网格 (Polygon2D)：巨鲸沿抛物线拱桥真实弯曲脊背——鱼头已俯冲扎入前方沼泽时，鱼尾仍在后方沼泽下，绝不整条悬空!
 # =========================================================================
 class AbyssalLeviathanDevour extends Node2D:
-	const PHASE1_END: float = 0.50      # 0.00 ~ 0.50s 冥界黑水沼泽展开 + 密集深渊水泡翻涌沸腾
-	const APEX_MOMENT: float = 0.94     # 0.50 ~ 0.94s (0.44秒快速破水跃出!) 超巨型紫晶鱼头与前躯迅猛冲出水面!
-	const BITE_MOMENT: float = 1.08     # 1.08s 巨首率先轰然扎入前方沼泽引爆大范围吞噬爆发，此时鱼尾仍在后方地底!
-	const SUBMERGE_DONE: float = 3.68   # 0.94 ~ 3.68s (2.74秒慢速沉重下落!) 头部先入地 -> 庞大紫晶躯干滑入 -> 最后鱼尾依次浮出并潜入沼泽!
-	const TOTAL_DURATION: float = 4.35  # 3.68 ~ 4.35s 水泡余波、深蓝水纹扩散与沼泽收缩消散
+	const PRELUDE_EXTRA: float = 1.00   # 用户指定：冒泡前奏由 0.50s 延长到 1.50s；破水后节奏不变
+	const PHASE1_END: float = 0.50 + PRELUDE_EXTRA
+	const APEX_MOMENT: float = 0.94 + PRELUDE_EXTRA     # 破水上升仍为 0.44s
+	const BITE_MOMENT: float = 1.08 + PRELUDE_EXTRA     # 顶点至扑咬仍为 0.14s，伤害数值不变
+	const SUBMERGE_DONE: float = 3.68 + PRELUDE_EXTRA   # 顺序下沉仍为 2.74s
+	const TOTAL_DURATION: float = 4.35 + PRELUDE_EXTRA  # 收尾仍为 0.67s，总长 5.35s
 
 	const SLICE_COUNT: int = 40
 	const WHALE_TEX_W: float = 960.0
@@ -84,6 +87,7 @@ class AbyssalLeviathanDevour extends Node2D:
 	var _whale_poly: Polygon2D = null
 	var _jaw_local: Vector2 = Vector2.ZERO
 	var _fish_visible_above: bool = false
+	var _sky_lightning: AbyssalSkyLightning = null
 
 	var _phase2_breached: bool = false
 	var _bite_triggered: bool = false
@@ -100,6 +104,8 @@ class AbyssalLeviathanDevour extends Node2D:
 
 	func _ready() -> void:
 		z_index = 46
+		_sky_lightning = AbyssalSkyLightning.new()
+		add_child(_sky_lightning)
 		# 超宽幅对称水面裁剪层 (-3600..+3600, 高1500px)，仅在底边 y = +4 处裁剪沼泽水面以下部分!
 		_water_clip = Control.new()
 		_water_clip.position = Vector2(-3600.0, -1496.0)
@@ -129,7 +135,6 @@ class AbyssalLeviathanDevour extends Node2D:
 		# 初始立即冒出一批沸腾冥界水泡
 		_spawn_swamp_bubbles(facing * 260.0, 340.0, 18)
 
-		AudioSynth.play_sfx("leviathan_swamp_boil", 0.92, 1.0, 0.0)
 		GameManager.request_shake(8.5, 0.35)
 		VfxManager.spawn_pixelfx("skill_ground_slam", global_position + Vector2(facing * 120.0, 2.0), 2.5, facing < 0.0, 0.0, Color(0.45, 0.35, 1.45, 0.95))
 
@@ -203,8 +208,8 @@ class AbyssalLeviathanDevour extends Node2D:
 		var expand_u: float = clampf(_t / 0.30, 0.0, 1.0)
 		var ease_open: float = 1.0 - pow(1.0 - expand_u, 3.0)
 		var shrink_u: float = 1.0
-		if _t > 3.70:
-			shrink_u = clampf((TOTAL_DURATION - _t) / (TOTAL_DURATION - 3.70), 0.0, 1.0)
+		if _t > SUBMERGE_DONE + 0.02:
+			shrink_u = clampf((TOTAL_DURATION - _t) / (TOTAL_DURATION - SUBMERGE_DONE - 0.02), 0.0, 1.0)
 			shrink_u = pow(shrink_u, 1.45)
 		var span_scale: float = ease_open * shrink_u
 		var center_x: float = facing * 435.0
@@ -213,8 +218,8 @@ class AbyssalLeviathanDevour extends Node2D:
 
 	func _get_head_s(time_sec: float) -> float:
 		# 双段式非对称速度曲线 —— 【快出破水 · 顺序慢沉】：
-		# 1) 快速跃出段 (0.50s ~ 0.94s，仅 0.44s)：超巨型紫晶鱼头与前躯迅猛破水跃起 (s: -0.78 -> +0.80)
-		# 2) 顺序慢沉段 (0.94s ~ 3.68s，长达 2.74s)：鱼头率先扎入前方沼泽潜没，随后庞大躯干与尾鳍才依次缓缓滑出并沉入地面 (s: +0.80 -> +4.12)!
+		# 1) 快速跃出段保持 0.44s：PHASE1_END -> APEX_MOMENT，破水曲线不变
+		# 2) 顺序慢沉段保持 2.74s：APEX_MOMENT -> SUBMERGE_DONE，轨迹与伤害不变
 		if time_sec <= APEX_MOMENT:
 			var u_up: float = clampf((time_sec - PHASE1_END) / (APEX_MOMENT - PHASE1_END), 0.0, 1.0)
 			var fast_ease: float = 1.0 - pow(1.0 - u_up, 2.05)
@@ -233,8 +238,8 @@ class AbyssalLeviathanDevour extends Node2D:
 		_arc_seed += delta * 34.0
 		_update_particles(delta)
 
-		# 全程在沼泽表面持续冒出咕嘟翻滚的冥界水泡 (消散阶段渐止)
-		if _t < 3.35:
+		# 1.50 秒前奏持续密集冒泡，破水后的泡群与收尾同步顺延。
+		if _t < SUBMERGE_DONE - 0.33:
 			_bubble_accum += delta
 			var b_interval: float = 0.042 if _t < PHASE1_END else 0.075
 			if _bubble_accum >= b_interval:
@@ -252,7 +257,7 @@ class AbyssalLeviathanDevour extends Node2D:
 
 		queue_redraw()
 
-	# --- 第一阶段 (0.0 ~ 0.72s)：冥界黑蓝沼泽展开 + 密集水泡翻涌沸腾 ---
+	# --- 第一阶段 (0.0 ~ 1.50s)：冥界黑蓝沼泽展开 + 密集水泡翻涌沸腾 ---
 	func _process_phase1_swamp_boil(delta: float) -> void:
 		_boil_accum += delta
 		if _t >= 0.14 and _boil_accum >= 0.075:
@@ -262,11 +267,10 @@ class AbyssalLeviathanDevour extends Node2D:
 			GameManager.request_shake(4.5 + _t * 5.5, 0.09)
 			_pull_enemies_lightly(delta * 12.0)
 
-	# --- 第二阶段 (0.72 ~ 3.08s)：巨鲸缓慢沉稳弯弓破水 -> 1.82s 巨首俯冲入水大爆发 -> 紫晶背脊与鱼尾从容潜回沼泽! ---
+	# --- 第二阶段 (1.50 ~ 4.68s)：保持原破水、扑咬与顺序下沉速度 ---
 	func _process_phase2_and_dive(delta: float) -> void:
 		if not _phase2_breached:
 			_phase2_breached = true
-			AudioSynth.play_sfx("leviathan_breach_roar", 0.82, 0.88, 0.6)
 			GameManager.request_shake(15.0, 0.32)
 			var br_pos := Vector2(facing * 105.0, 0.0)
 			_spawn_abyss_droplets(br_pos, 26, 1.55)
@@ -293,12 +297,12 @@ class AbyssalLeviathanDevour extends Node2D:
 		var s_lag: float = _get_head_s(maxf(PHASE1_END, _t - 0.075))
 		_ghost_poly.visible = true
 		_update_whale_mesh(_ghost_poly, s_lag, 0.96)
+		# 鲸鱼实际破水后才启动高空雷暴，让闪电与跃出动作严格同步。
+		_sky_lightning.begin(self, facing)
 
 		# 巨鲸头冠率先轰然扎入前方沼泽水面 (x ≈ 774) —— 激起沸腾水泡群、深蓝水波与毁天灭地大爆发!
 		if not _bite_triggered and _t >= BITE_MOMENT:
 			_bite_triggered = true
-			AudioSynth.play_sfx("leviathan_bite_crunch", 0.94, 1.0, 1.2)
-			AudioSynth.play_sfx("leviathan_submerge_wave", 0.92, 0.98, 0.0)
 			GameManager.request_shake(28.0, 0.48)
 			GameManager.trigger_hitstop(0.085, 0.05)
 
@@ -688,6 +692,8 @@ class AncientParticleCannon extends Node2D:
 		_beam_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_beam_rect.visible = false
 		add_child(_beam_rect)
+
+		# 恢复上一版纯光束：不再在青白主光束内部生成红粉粒子流。
 
 		# 前景光学叠加层 (Additive 混合：绘制前侧 3D 穿环半弧、分叉高压电弧、光学星芒与物理飞溅金橙火星!)
 		_front_fx = CannonFrontOverlay.new()

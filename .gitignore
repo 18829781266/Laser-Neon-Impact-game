@@ -3,7 +3,6 @@
 .mono/
 data_*/
 mono_crash.*.json
-export_presets.cfg
 
 # Intermediate sprite-forge raw staging & local agent metadata
 assets/sprites/_forge_staging/

@@ -1,0 +1,582 @@
+{
+  "upstream": "https://github.com/patch-gg/pixelfx",
+  "license": "MIT",
+  "stock_actor_included": false,
+  "pipeline": "v09 official renderer, semantic palette calibration, no character frames",
+  "custom": [
+    "lightning/neon-chain-beam",
+    "lightning/neon-storm-fork"
+  ],
+  "effects": {
+    "crit_burst": {
+      "effect": "impacts/crit-hit",
+      "options": {
+        "palette": [
+          "#201506",
+          "#5d370b",
+          "#a76a15",
+          "#e6a72a",
+          "#ffd660",
+          "#ffeda0",
+          "#fff8d8",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "plasma_boom": {
+      "effect": "explosions/plasma-explosion",
+      "options": {
+        "palette": [
+          "#0d0828",
+          "#271353",
+          "#4c2586",
+          "#7846cb",
+          "#a77aff",
+          "#d0b3ff",
+          "#eddcff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "emp_nova": {
+      "effect": "scifi/emp-blast",
+      "options": {
+        "palette": [
+          "#050b21",
+          "#0b254c",
+          "#124c89",
+          "#137ad1",
+          "#19bdef",
+          "#7beeff",
+          "#d3faff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "shield_ricochet": {
+      "effect": "impacts/shield-block",
+      "options": {
+        "palette": [
+          "#201506",
+          "#5d370b",
+          "#a76a15",
+          "#e6a72a",
+          "#ffd660",
+          "#ffeda0",
+          "#fff8d8",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "shatter_debris": {
+      "effect": "explosions/plasma-explosion",
+      "options": {
+        "palette": [
+          "#211207",
+          "#662310",
+          "#b44b16",
+          "#ee8522",
+          "#ffb52e",
+          "#ffe278",
+          "#fff1b8",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "chain_zap": {
+      "effect": "lightning/zap-hit",
+      "options": {
+        "palette": [
+          "#050b21",
+          "#0b254c",
+          "#124c89",
+          "#137ad1",
+          "#19bdef",
+          "#7beeff",
+          "#d3faff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "skill_ground_slam": {
+      "effect": "impacts/ground-slam",
+      "options": {},
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "barrel_boom": {
+      "effect": "explosions/small-explosion",
+      "options": {
+        "palette": [
+          "#211207",
+          "#662310",
+          "#b44b16",
+          "#ee8522",
+          "#ffb52e",
+          "#ffe278",
+          "#fff1b8",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "skill_rising_pillar": {
+      "effect": "fire/flame-pillar",
+      "options": {
+        "palette": [
+          "#211207",
+          "#662310",
+          "#b44b16",
+          "#ee8522",
+          "#ffb52e",
+          "#ffe278",
+          "#fff1b8",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "skill_emp_dome": {
+      "effect": "scifi/force-field",
+      "options": {
+        "palette": [
+          "#050b21",
+          "#0b254c",
+          "#124c89",
+          "#137ad1",
+          "#19bdef",
+          "#7beeff",
+          "#d3faff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "proj_sword_beam": {
+      "effect": "ice/ice-lance",
+      "options": {
+        "palette": [
+          "#1c061d",
+          "#4b0b45",
+          "#8e1467",
+          "#d32789",
+          "#ff4fa5",
+          "#ff9ac6",
+          "#ffd3e7",
+          "#ffffff"
+        ],
+        "length": 60
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "neon_custom": {
+      "effect": "arcane/mana-burst",
+      "options": {
+        "palette": [
+          "#0d0828",
+          "#271353",
+          "#4c2586",
+          "#7846cb",
+          "#a77aff",
+          "#d0b3ff",
+          "#eddcff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_chain_arc_beam": {
+      "effect": "lightning/neon-chain-beam",
+      "options": {
+        "palette": [
+          "#050b21",
+          "#0b254c",
+          "#124c89",
+          "#137ad1",
+          "#19bdef",
+          "#7beeff",
+          "#d3faff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "cyber_warp": {
+      "effect": "scifi/teleporter-pad",
+      "options": {
+        "palette": [
+          "#1c061d",
+          "#4b0b45",
+          "#8e1467",
+          "#d32789",
+          "#ff4fa5",
+          "#ff9ac6",
+          "#ffd3e7",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_leech_heal": {
+      "effect": "holy/heal",
+      "options": {
+        "palette": [
+          "#201506",
+          "#5d370b",
+          "#a76a15",
+          "#e6a72a",
+          "#ffd660",
+          "#ffeda0",
+          "#fff8d8",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "ryan_uppercut": {
+      "effect": "melee/uppercut",
+      "options": {
+        "palette": [
+          "#1c061d",
+          "#4b0b45",
+          "#8e1467",
+          "#d32789",
+          "#ff4fa5",
+          "#ff9ac6",
+          "#ffd3e7",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_air_jump": {
+      "effect": "pickups/collect-burst",
+      "options": {
+        "palette": [
+          "#050c24",
+          "#0b254c",
+          "#124c89",
+          "#117bd1",
+          "#19c9e8",
+          "#73f4ff",
+          "#c6fbff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "ryan_slash_1": {
+      "effect": "melee/sword-slash",
+      "options": {
+        "palette": [
+          "#1c061d",
+          "#4b0b45",
+          "#8e1467",
+          "#d32789",
+          "#ff4fa5",
+          "#ff9ac6",
+          "#ffd3e7",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "ryan_slash_2": {
+      "effect": "melee/uppercut",
+      "options": {
+        "palette": [
+          "#1c061d",
+          "#4b0b45",
+          "#8e1467",
+          "#d32789",
+          "#ff4fa5",
+          "#ff9ac6",
+          "#ffd3e7",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "ryan_cleave": {
+      "effect": "melee/heavy-cleave",
+      "options": {
+        "palette": [
+          "#1c061d",
+          "#4b0b45",
+          "#8e1467",
+          "#d32789",
+          "#ff4fa5",
+          "#ff9ac6",
+          "#ffd3e7",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "muzzle_pulse": {
+      "effect": "projectiles/muzzle-smg",
+      "options": {
+        "palette": [
+          "#050c24",
+          "#0b254c",
+          "#124c89",
+          "#117bd1",
+          "#19c9e8",
+          "#73f4ff",
+          "#c6fbff",
+          "#ffffff"
+        ],
+        "height": 26
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_echo_trap": {
+      "effect": "scifi/energy-core",
+      "options": {},
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "ult_lightning": {
+      "effect": "lightning/neon-storm-fork",
+      "options": {
+        "palette": [
+          "#050b21",
+          "#0b254c",
+          "#124c89",
+          "#137ad1",
+          "#19bdef",
+          "#7beeff",
+          "#d3faff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "hit_spark": {
+      "effect": "impacts/bullet-impact",
+      "options": {
+        "palette": [
+          "#050b21",
+          "#0b254c",
+          "#124c89",
+          "#137ad1",
+          "#19bdef",
+          "#7beeff",
+          "#d3faff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "pickup_star": {
+      "effect": "pickups/collect-burst",
+      "options": {},
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "proj_pulse": {
+      "effect": "projectiles/laser-bolt",
+      "options": {
+        "palette": [
+          "#050c24",
+          "#0b254c",
+          "#124c89",
+          "#117bd1",
+          "#19c9e8",
+          "#73f4ff",
+          "#c6fbff",
+          "#ffffff"
+        ],
+        "length": 44
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "proj_drone": {
+      "effect": "projectiles/laser-bolt",
+      "options": {
+        "palette": [
+          "#050c24",
+          "#0b254c",
+          "#124c89",
+          "#117bd1",
+          "#19c9e8",
+          "#73f4ff",
+          "#c6fbff",
+          "#ffffff"
+        ],
+        "length": 32
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "proj_rocket": {
+      "effect": "projectiles/rocket",
+      "options": {},
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "proj_scatter": {
+      "effect": "projectiles/laser-bolt",
+      "options": {
+        "palette": [
+          "#1c061d",
+          "#4b0b45",
+          "#8e1467",
+          "#d32789",
+          "#ff4fa5",
+          "#ff9ac6",
+          "#ffd3e7",
+          "#ffffff"
+        ],
+        "length": 32
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "proj_arc": {
+      "effect": "projectiles/plasma-shot",
+      "options": {
+        "palette": [
+          "#0d0828",
+          "#271353",
+          "#4c2586",
+          "#7846cb",
+          "#a77aff",
+          "#d0b3ff",
+          "#eddcff",
+          "#ffffff"
+        ],
+        "size": 5
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_cryo_shatter": {
+      "effect": "ice/frost-nova",
+      "options": {},
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_whirlwind": {
+      "effect": "melee/spin-slash",
+      "options": {
+        "palette": [
+          "#1c061d",
+          "#4b0b45",
+          "#8e1467",
+          "#d32789",
+          "#ff4fa5",
+          "#ff9ac6",
+          "#ffd3e7",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_holy_judgment": {
+      "effect": "holy/holy-pillar",
+      "options": {
+        "palette": [
+          "#201506",
+          "#5d370b",
+          "#a76a15",
+          "#e6a72a",
+          "#ffd660",
+          "#ffeda0",
+          "#fff8d8",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_enemy_slash": {
+      "effect": "melee/sword-slash",
+      "options": {
+        "palette": [
+          "#050c24",
+          "#0b254c",
+          "#124c89",
+          "#117bd1",
+          "#19c9e8",
+          "#73f4ff",
+          "#c6fbff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_dash": {
+      "effect": "melee/double-slash",
+      "options": {
+        "palette": [
+          "#050c24",
+          "#0b254c",
+          "#124c89",
+          "#117bd1",
+          "#19c9e8",
+          "#73f4ff",
+          "#c6fbff",
+          "#ffffff"
+        ]
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_flying_blade": {
+      "effect": "ice/ice-lance",
+      "options": {
+        "palette": [
+          "#1c061d",
+          "#4b0b45",
+          "#8e1467",
+          "#d32789",
+          "#ff4fa5",
+          "#ff9ac6",
+          "#ffd3e7",
+          "#ffffff"
+        ],
+        "length": 28
+      },
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    },
+    "fx_micro_missile": {
+      "effect": "projectiles/rocket",
+      "options": {},
+      "renderer": "tools/render.mjs --sheet --no-actor",
+      "seeded": true
+    }
+  }
+}

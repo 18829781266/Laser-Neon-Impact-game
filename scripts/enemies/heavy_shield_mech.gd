@@ -42,7 +42,7 @@ func _ready() -> void:
 	_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 	_anim.flip_h = true # 默认朝左面对玩家
 	_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var sf := load(MECH_FRAMES_PATH) as SpriteFrames
+	var sf := load(MECH_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(MECH_FRAMES_PATH) else null
 	if sf != null:
 		_anim.sprite_frames = sf
 		_anim.play(&"walk")
@@ -111,7 +111,7 @@ func _ai_tick(delta: float) -> void:
 				_anim.speed_scale = 1.0
 				velocity.x = facing * 520.0
 				_anim.play(&"bash_charge")
-				VfxManager.spawn_forge_fx("dash_burst", global_position + Vector2(-facing * 18.0, -52.0), Vector2(2.1 * facing, 2.1))
+				VfxManager.spawn_pixelfx("fx_dash", global_position + Vector2(-facing * 18.0, -12.0), 1.9, facing < 0.0, 0.0, Color(0.9, 1.2, 1.3, 1.0))
 				AudioSynth.play_sfx("sword_swing", 0.72, 0.82, -2.0)
 
 		MechState.BASH_CHARGE:

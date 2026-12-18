@@ -5,6 +5,7 @@ extends Node
 
 const MIX_RATE: int = 44100
 const BGM_MIX_RATE: int = 22050
+const BOSS_WARNING_USER: AudioStreamMP3 = preload("res://assets/audio/boss_warning_user.mp3")
 
 var _sfx_cache: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
@@ -12,7 +13,7 @@ var _rr_idx: int = 0
 var _beam_loop_player: AudioStreamPlayer
 var _bgm_player: AudioStreamPlayer
 var _normal_bgm: AudioStreamWAV
-var _boss_intro_bgm: AudioStreamWAV
+var _boss_intro_bgm: AudioStream
 var _boss_bgm: AudioStreamWAV
 var bgm_enabled: bool = true
 
@@ -59,7 +60,7 @@ func play_boss_entrance_bgm() -> void:
 		_bgm_player.pitch_scale = 1.0
 		_bgm_player.play()
 		_bgm_player.stream_paused = not bgm_enabled
-	play_sfx("sfx_warn_red_heavy", 0.90, 0.94, -1.5)
+	# 新提示音已包含锁定、蓄能与冲击，不再叠加旧红色防空警笛。
 
 func play_sfx(sfx_name: String, pitch_min: float = 0.95, pitch_max: float = 1.05, vol_db: float = -4.0) -> void:
 	if not _sfx_cache.has(sfx_name):
@@ -252,7 +253,8 @@ func _prebuild_sfx() -> void:
 
 func _setup_synthwave_bgm() -> void:
 	_normal_bgm = _build_loop_bgm(false)
-	_boss_intro_bgm = _build_boss_intro_fanfare()
+	# 直接使用用户提供的 MP3，保留原始音色，不再合成旧警告音。
+	_boss_intro_bgm = BOSS_WARNING_USER
 	_boss_bgm = _build_loop_bgm(true)
 
 	_bgm_player = AudioStreamPlayer.new()
@@ -262,52 +264,39 @@ func _setup_synthwave_bgm() -> void:
 	_bgm_player.play()
 
 func _build_boss_intro_fanfare() -> AudioStreamWAV:
-	# 2.15s Boss 登场专属红色警报 + 暗黑金属号角拉升 (4 次防空警笛扫频 + 低频战号 + 末段军鼓急奏)
+	# 原创「目标锁定」提示：三次分离式确认蜂鸣 → 蓄能上扫 → 低频闸门冲击。
+	# 替换旧防空警笛；总长严格保持 2.15s，与三段锁定画面同步。
 	var dur: float = 2.15
 	var total_samples: int = int(BGM_MIX_RATE * dur)
 	var bytes := PackedByteArray()
 	bytes.resize(total_samples * 2)
 	var dt: float = 1.0 / float(BGM_MIX_RATE)
-	var ph_siren1: float = 0.0
-	var ph_siren2: float = 0.0
-	var ph_brass1: float = 0.0
-	var ph_brass2: float = 0.0
-	var ph_sub: float = 0.0
+	var phase: float = 0.0
 	var lp: float = 0.0
-
 	for i in range(total_samples):
 		var t: float = float(i) * dt
-		var cyc_t: float = fmod(t, 0.50)
-		var siren_u: float = clampf(cyc_t / 0.50, 0.0, 1.0)
-		var siren_f: float = lerpf(560.0, 930.0, sin(PI * siren_u)) if siren_u < 0.72 else lerpf(930.0, 520.0, (siren_u - 0.72) / 0.28)
-		ph_siren1 += TAU * siren_f * dt
-		ph_siren2 += TAU * (siren_f * 1.498) * dt
-		var siren_env: float = clampf(cyc_t * 22.0, 0.0, 1.0) * (1.0 - 0.35 * siren_u) * (1.0 if t < 1.98 else clampf((2.15 - t) / 0.17, 0.0, 1.0))
-		var siren: float = (tanh(sin(ph_siren1) * 1.7) * 0.44 + sin(ph_siren2) * 0.22) * siren_env * 0.52
-
-		# 深渊铜管战号渐强合奏 (D2 + A2 + F3)
-		var horn_rise: float = clampf(t / 1.4, 0.25, 1.0)
-		ph_sub += TAU * 36.71 * dt
-		ph_brass1 += TAU * 73.42 * dt
-		ph_brass2 += TAU * 110.0 * dt
-		var saw_b: float = (fmod(ph_brass1 / TAU, 1.0) * 2.0 - 1.0) * 0.34 + (fmod(ph_brass2 / TAU, 1.0) * 2.0 - 1.0) * 0.22
-		var horn: float = (sin(ph_sub) * 0.45 + tanh(saw_b * 1.9) * 0.45) * horn_rise
-
-		# 重锤心跳底鼓 + 1.45s~2.15s 加速战鼓滚奏
-		var beat_t: float = fmod(t, 0.48)
-		var impact_drum: float = sin(TAU * lerpf(160.0, 38.0, minf(beat_t * 14.0, 1.0)) * beat_t) * exp(-beat_t * 15.0) * 0.52
-		var riser: float = 0.0
-		if t >= 1.45:
-			var ru: float = (t - 1.45) / 0.70
-			var step_dur: float = lerpf(0.14, 0.055, ru)
-			var st: float = fmod(t - 1.45, step_dur)
-			riser = (_hash_noise(t, 91283.7) * 0.45 + sin(TAU * lerpf(210.0, 70.0, minf(st * 16.0, 1.0)) * st) * 0.55) * exp(-st * 26.0) * (0.45 + 0.55 * ru)
-
-		var raw: float = siren + horn + impact_drum + riser
-		lp += 0.42 * (raw - lp)
-		var sample: float = clampf(lp * 0.85, -1.0, 1.0)
-		bytes.encode_s16(i * 2, int(sample * 32760.0))
-
+		var sig: float = 0.0
+		var lock_times := [0.10, 0.60, 1.10]
+		for j in range(3):
+			var bt: float = t - float(lock_times[j])
+			if bt >= 0.0 and bt < 0.24:
+				var freq: float = [740.0, 880.0, 1174.66][j]
+				var env: float = sin(PI * bt / 0.24) * exp(-bt * 7.0)
+				sig += (sin(TAU * freq * bt) * 0.52 + sin(TAU * freq * 2.01 * bt) * 0.13) * env
+		if t >= 1.42:
+			var u: float = clampf((t - 1.42) / 0.48, 0.0, 1.0)
+			phase += TAU * lerpf(92.0, 820.0, pow(u, 1.6)) * dt
+			sig += tanh(sin(phase) * 1.6) * sin(PI * u) * 0.24
+			sig += _hash_noise(t, 81572.4) * sin(PI * u) * 0.075
+		var it: float = t - 1.88
+		if it >= 0.0:
+			phase += TAU * lerpf(118.0, 36.0, minf(it * 9.0, 1.0)) * dt
+			var impact: float = sin(phase) * exp(-it * 11.5) * 0.84
+			var metal: float = (sin(TAU * 1320.0 * it) + sin(TAU * 1977.0 * it) * 0.5) * exp(-it * 25.0) * 0.17
+			sig += impact + metal
+		sig *= clampf((dur - t) / 0.06, 0.0, 1.0)
+		lp += 0.78 * (sig - lp)
+		bytes.encode_s16(i * 2, int(clampf(lp * 0.90, -1.0, 1.0) * 32760.0))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = BGM_MIX_RATE
@@ -693,13 +682,11 @@ func _build_warrior_sword_sfx() -> void:
 		w.data = b
 		return w
 
-	# 第1段：迅捷横一文字斩 (清脆干练)
-	_sfx_cache["sword_slash_1"] = build_katana_slash.call(0.155, 1950.0, 580.0, 290.0, 130.0, 2760.0, false)
-	# 第2段：逆风挑斩 (音色略高扬清越，与第1段形成鲜明一呼一吸节奏感)
-	_sfx_cache["sword_slash_2"] = build_katana_slash.call(0.165, 1350.0, 2380.0, 240.0, 175.0, 3240.0, false)
-	# 第3段：重装裂地大劈斩 (浑厚重刃轰鸣 + 清亮刀锋余韵)
-	_sfx_cache["sword_slash_3"] = build_katana_slash.call(0.260, 2250.0, 380.0, 340.0, 56.0, 2320.0, true)
-	# E战技升龙斩旋风刀鸣
+	# 用户指定的挥剑声统一覆盖剑士三段普攻、升龙斩与幻影挥剑；保留原出招时序和音量。
+	var user_swing := load("res://assets/audio/sword_swing_user.mp3") as AudioStreamMP3
+	for swing_key in ["sword_slash_1", "sword_slash_2", "sword_slash_3", "player_sword_swing"]:
+		_sfx_cache[swing_key] = user_swing
+	# 敌方机甲与忍者继续使用原共享挥剑声，不受剑士专属替换影响。
 	_sfx_cache["sword_swing"] = build_katana_slash.call(0.210, 920.0, 2450.0, 185.0, 310.0, 2950.0, false)
 
 	# 刀刃命中敌人 (普通斩击 + 重斩/暴击斩裂)：利刃切入护甲脆响 + 饱满低频打击感!
@@ -737,113 +724,12 @@ func _build_warrior_sword_sfx() -> void:
 	_sfx_cache["sword_hit"] = build_katana_hit.call(0.160, false)
 	_sfx_cache["sword_hit_heavy"] = build_katana_hit.call(0.225, true)
 
-## 雷恩终极召唤大招「深渊巨鱼破土吞噬」(怖拉修) 专属高保真音效组
+## 雷恩终极召唤大招：1.50秒用户冒泡前奏 + 完整3秒用户咆哮音，不叠加其他合成音。
 func _build_abyssal_leviathan_sfx() -> void:
-	var dt: float = 1.0 / float(MIX_RATE)
-
-	# 1) 第一阶段：深渊沼泽蔓延与沸腾涌动 (0.65s)
-	var sw_n: int = int(MIX_RATE * 0.65)
-	var sw_b := PackedByteArray()
-	sw_b.resize(sw_n * 2)
-	var ph_sw1: float = 0.0
-	var ph_sw2: float = 0.0
-	var bp_l: float = 0.0
-	var bp_b: float = 0.0
-	for i in range(sw_n):
-		var t: float = float(i) * dt
-		var u: float = t / 0.65
-		ph_sw1 += TAU * lerpf(74.0, 42.0, u) * dt
-		ph_sw2 += TAU * lerpf(112.0, 210.0, pow(u, 1.4)) * dt
-		# 动态调制水泡沸腾滤波器
-		var bub_hz: float = 340.0 + 210.0 * sin(TAU * 14.0 * t) + 120.0 * cos(TAU * 23.0 * t)
-		var f_svf: float = clampf(2.0 * sin(PI * bub_hz * dt), 0.02, 0.55)
-		var wn: float = _hash_noise(t, 39182.5)
-		bp_l += f_svf * bp_b
-		var hi: float = wn - bp_l - 0.28 * bp_b
-		bp_b += f_svf * hi
-		var env: float = clampf(t * 7.0, 0.0, 1.0) * (0.65 + 0.35 * u)
-		var drone: float = sin(ph_sw1) * 0.52 + sin(ph_sw2) * 0.24 * u
-		var boil: float = bp_b * (0.48 + 0.32 * u)
-		sw_b.encode_s16(i * 2, int(clampf((drone + boil) * env * 1.15, -1.0, 1.0) * 32760.0))
-	var wav_sw := AudioStreamWAV.new()
-	wav_sw.format = AudioStreamWAV.FORMAT_16_BITS
-	wav_sw.mix_rate = MIX_RATE
-	wav_sw.data = sw_b
-	_sfx_cache["leviathan_swamp_boil"] = wav_sw
-
-	# 2) 第二阶段初：巨型幽灵怪鱼破水跃起与深海魔兽咆哮 (0.92s)
-	var br_n: int = int(MIX_RATE * 0.92)
-	var br_b := PackedByteArray()
-	br_b.resize(br_n * 2)
-	var ph_r1: float = 0.0
-	var ph_r2: float = 0.0
-	var ph_howl: float = 0.0
-	var lp_sp: float = 0.0
-	for i in range(br_n):
-		var t: float = float(i) * dt
-		var u: float = t / 0.92
-		# 破水巨浪冲击
-		var splash_raw: float = _hash_noise(t, 72819.3) * exp(-t * 5.2) * 0.62
-		lp_sp += 0.22 * (splash_raw - lp_sp)
-		# 深渊利维坦双八度咆哮共鸣 (先昂首怒号升频，再低沉震颤压迫)
-		var roar_curve: float = sin(PI * pow(u, 0.62))
-		var f_growl: float = lerpf(88.0, 156.0, sin(PI * minf(u * 1.35, 1.0))) * (1.0 + 0.05 * sin(TAU * 26.0 * t))
-		ph_r1 += TAU * f_growl * dt
-		ph_r2 += TAU * (f_growl * 0.502) * dt
-		ph_howl += TAU * lerpf(620.0, 340.0, pow(u, 0.7)) * dt
-		var growl: float = (tanh(sin(ph_r1) * 2.2) * 0.46 + sin(ph_r2) * 0.44 + sin(ph_howl) * 0.16) * roar_curve
-		br_b.encode_s16(i * 2, int(clampf((lp_sp + growl) * 1.22, -1.0, 1.0) * 32760.0))
-	var wav_br := AudioStreamWAV.new()
-	wav_br.format = AudioStreamWAV.FORMAT_16_BITS
-	wav_br.mix_rate = MIX_RATE
-	wav_br.data = br_b
-	_sfx_cache["leviathan_breach_roar"] = wav_br
-
-	# 3) 第二阶段高潮：森白巨口轰然合拢吞噬扑咬 + 狂暴雷霆重低音震爆 (0.62s)
-	var bt_n: int = int(MIX_RATE * 0.62)
-	var bt_b := PackedByteArray()
-	bt_b.resize(bt_n * 2)
-	var ph_bsub: float = 0.0
-	var ph_jaw: float = 0.0
-	var lp_bt: float = 0.0
-	for i in range(bt_n):
-		var t: float = float(i) * dt
-		var u: float = t / 0.62
-		# 0..70ms 利齿森然咬合骨裂巨响
-		ph_jaw += TAU * lerpf(1920.0, 310.0, minf(t * 20.0, 1.0)) * dt
-		var jaw_snap: float = (sin(ph_jaw) * 0.58 + sin(TAU * 2680.0 * t) * 0.32) * exp(-t * 36.0)
-		# 毁天灭地深渊重低音下潜冲击 (210Hz -> 28Hz)
-		ph_bsub += TAU * lerpf(210.0, 28.0, pow(u, 0.36)) * dt
-		var sub_crush: float = tanh(sin(ph_bsub) * 1.85) * exp(-t * 4.6) * 0.90
-		# 蓝白电弧爆裂与暗水炸裂
-		var zap_burst: float = _hash_noise(t, 91427.1) * exp(-t * 6.8) * 0.58
-		lp_bt += 0.34 * ((jaw_snap + sub_crush + zap_burst) - lp_bt)
-		bt_b.encode_s16(i * 2, int(clampf(lp_bt * 1.28, -1.0, 1.0) * 32760.0))
-	var wav_bt := AudioStreamWAV.new()
-	wav_bt.format = AudioStreamWAV.FORMAT_16_BITS
-	wav_bt.mix_rate = MIX_RATE
-	wav_bt.data = bt_b
-	_sfx_cache["leviathan_bite_crunch"] = wav_bt
-
-	# 4) 第三阶段：巨鱼扎回暗影沼泽激起深蓝水波与余波消散 (0.85s)
-	var sm_n: int = int(MIX_RATE * 0.85)
-	var sm_b := PackedByteArray()
-	sm_b.resize(sm_n * 2)
-	var ph_sm: float = 0.0
-	var lp_sm: float = 0.0
-	for i in range(sm_n):
-		var t: float = float(i) * dt
-		var u: float = t / 0.85
-		ph_sm += TAU * lerpf(145.0, 36.0, pow(u, 0.52)) * dt
-		var plunge_sub: float = sin(ph_sm) * exp(-t * 4.2) * 0.68
-		var water_wash: float = _hash_noise(t, 54129.8) * sin(PI * pow(u, 0.45)) * exp(-t * 3.2) * 0.54
-		lp_sm += lerpf(0.30, 0.08, u) * ((plunge_sub + water_wash) - lp_sm)
-		sm_b.encode_s16(i * 2, int(clampf(lp_sm * 1.20, -1.0, 1.0) * 32760.0))
-	var wav_sm := AudioStreamWAV.new()
-	wav_sm.format = AudioStreamWAV.FORMAT_16_BITS
-	wav_sm.mix_rate = MIX_RATE
-	wav_sm.data = sm_b
-	_sfx_cache["leviathan_submerge_wave"] = wav_sm
+	var whale := load("res://assets/audio/leviathan_whale_bubbles_user.wav") as AudioStreamWAV
+	if whale != null:
+		whale.loop_mode = AudioStreamWAV.LOOP_DISABLED
+		_sfx_cache["leviathan_whale_user"] = whale
 
 ## 全局五色三件套单声道程序化预警音效 (900~3400Hz 穿透频段，彻底错开 Boss BGM 低频锯齿贝斯)
 func _build_telegraph_and_parry_sfx() -> void:

@@ -192,15 +192,19 @@ func _build_menu() -> void:
 	CyberUiTheme.style_label(center_sub, 11, CyberUiTheme.COL_TEXT_MUTED, false, 2)
 	add_child(center_sub)
 
-	var mid_launch_btn := CyberUiTheme.CyberActionButton.new("▶  点击立即出击", CyberUiTheme.COL_CYAN, false, 15)
-	mid_launch_btn.anchor_left = 0.5
-	mid_launch_btn.anchor_right = 0.5
-	mid_launch_btn.offset_left = -98.0
-	mid_launch_btn.offset_right = 98.0
-	mid_launch_btn.offset_top = 122.0
-	mid_launch_btn.offset_bottom = 158.0
-	mid_launch_btn.pressed.connect(_launch_mission)
-	add_child(mid_launch_btn)
+	# 中央只展示特工，不设置重复出击按钮；唯一主行动按钮置于底部。
+	var deployment_tag := Label.new()
+	deployment_tag.text = "01  /  选择首发特工     02  /  确认战术部署"
+	deployment_tag.anchor_left = 0.5
+	deployment_tag.anchor_right = 0.5
+	deployment_tag.offset_left = -210.0
+	deployment_tag.offset_right = 210.0
+	deployment_tag.offset_top = 79.0
+	deployment_tag.offset_bottom = 99.0
+	deployment_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	deployment_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	CyberUiTheme.style_num_label(deployment_tag, 10, CyberUiTheme.COL_CYAN_SOFT, 2)
+	add_child(deployment_tag)
 
 	# 5. 右上角精致斜切功能按钮栏
 	var util_bar := HBoxContainer.new()
@@ -301,10 +305,10 @@ func _build_menu() -> void:
 	btn_campaign.anchor_right = 0.5
 	btn_campaign.anchor_top = 1.0
 	btn_campaign.anchor_bottom = 1.0
-	btn_campaign.offset_left = -492.0
-	btn_campaign.offset_right = -238.0
-	btn_campaign.offset_top = -74.0
-	btn_campaign.offset_bottom = -28.0
+	btn_campaign.offset_left = -480.0
+	btn_campaign.offset_right = -254.0
+	btn_campaign.offset_top = -86.0
+	btn_campaign.offset_bottom = -30.0
 	btn_campaign.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_close_all_modals()
@@ -318,10 +322,10 @@ func _build_menu() -> void:
 	_start_btn.anchor_right = 0.5
 	_start_btn.anchor_top = 1.0
 	_start_btn.anchor_bottom = 1.0
-	_start_btn.offset_left = -224.0
-	_start_btn.offset_right = 224.0
-	_start_btn.offset_top = -74.0
-	_start_btn.offset_bottom = -28.0
+	_start_btn.offset_left = -242.0
+	_start_btn.offset_right = 242.0
+	_start_btn.offset_top = -90.0
+	_start_btn.offset_bottom = -30.0
 	_start_btn.pressed.connect(_launch_mission)
 	add_child(_start_btn)
 
@@ -330,10 +334,10 @@ func _build_menu() -> void:
 	btn_boss_rush.anchor_right = 0.5
 	btn_boss_rush.anchor_top = 1.0
 	btn_boss_rush.anchor_bottom = 1.0
-	btn_boss_rush.offset_left = 238.0
-	btn_boss_rush.offset_right = 492.0
-	btn_boss_rush.offset_top = -74.0
-	btn_boss_rush.offset_bottom = -28.0
+	btn_boss_rush.offset_left = 254.0
+	btn_boss_rush.offset_right = 480.0
+	btn_boss_rush.offset_top = -86.0
+	btn_boss_rush.offset_bottom = -30.0
 	btn_boss_rush.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_close_all_modals()

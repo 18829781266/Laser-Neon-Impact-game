@@ -651,6 +651,13 @@ class BossOuroborosPrime extends EnemyBase:
 	var _scorched_right_half: bool = false
 	var _locked_chain_pos: Vector2 = Vector2.ZERO
 
+	# 外环雷留出 0.88s 贴近时间；交错轰炸第二波为 0.62s，列间保留安全带。
+	const RING_OUTER_WARNING: float = 0.88
+	const CHECKER_LEAD_TIME: float = 0.82
+	const CHECKER_SECOND_WAVE_DELAY: float = 0.62
+	const CHECKER_FALL_TIME: float = 0.90
+	const CHECKER_HIT_RADIUS: float = 74.0
+
 	func set_arena_bounds(min_x: float, max_x: float) -> void:
 		arena_min_x = min_x
 		arena_max_x = max_x
@@ -887,7 +894,7 @@ class BossOuroborosPrime extends EnemyBase:
 				if phase_timer <= 0.0:
 					_strike_inner_ring()
 					phase = Phase.RING_OUTER_RED
-					phase_timer = 0.72
+					phase_timer = RING_OUTER_WARNING
 					TelegraphBus.play_warn_sfx(TelegraphBus.SEM_RED, 1.08, -0.5)
 
 			Phase.RING_OUTER_RED:
@@ -968,7 +975,7 @@ class BossOuroborosPrime extends EnemyBase:
 			TelegraphBus.play_warn_sfx(TelegraphBus.SEM_PUR, 1.0, -0.5)
 		else:
 			phase = Phase.CHECKER_LIGHTNING
-			phase_timer = 0.82
+			phase_timer = CHECKER_LEAD_TIME
 			TelegraphBus.play_warn_sfx(TelegraphBus.SEM_BLU, 1.0, -1.0)
 
 	func _start_three_beat_finale() -> void:
@@ -1041,18 +1048,22 @@ class BossOuroborosPrime extends EnemyBase:
 				var pull := signf(global_position.x - target_player.global_position.x)
 				target_player.take_damage(52.0, Vector2(pull * 340.0, -230.0))
 
+	func _get_checker_strike_x(column: int) -> float:
+		var step_w := (arena_max_x - arena_min_x - 140.0) / 4.0
+		return arena_min_x + 70.0 + float(column) * step_w
+
 	func _spawn_checker_lightning() -> void:
 		var canvas := VfxManager.get_canvas()
 		if canvas == null:
 			return
-		var cols := 5
-		var step_w := (arena_max_x - arena_min_x - 140.0) / float(cols - 1)
-		for i in range(cols):
+		for i in range(5):
+			var wave_delay := 0.0 if (i % 2 == 0) else CHECKER_SECOND_WAVE_DELAY
 			var strike := BossTitanMech.BossArtilleryStrike.new()
-			strike.global_position = Vector2(arena_min_x + 70.0 + float(i) * step_w, floor_y)
+			strike.global_position = Vector2(_get_checker_strike_x(i), floor_y)
 			strike.player_ref = target_player
 			strike.damage = 46.0
-			strike.setup_delay(0.0 if (i % 2 == 0) else 0.42)
+			strike.setup_delay(wave_delay)
+			strike.setup_checker_telegraph(CHECKER_LEAD_TIME, wave_delay, i % 2)
 			canvas.add_child(strike)
 
 	func _execute_twin_pincer_grab() -> bool:
@@ -1239,9 +1250,18 @@ class BossOuroborosPrime extends EnemyBase:
 		elif phase == Phase.RING_INNER_RED:
 			TelegraphBus.draw_aoe_box(self, Rect2(-230.0, gy - 130.0, 460.0, 134.0), 1.0 - phase_timer / 0.78, TelegraphBus.SEM_RED, _anim_t)
 		elif phase == Phase.RING_OUTER_RED:
-			var p := 1.0 - phase_timer / 0.72
-			TelegraphBus.draw_aoe_box(self, Rect2(-540.0, gy - 130.0, 310.0, 134.0), p, TelegraphBus.SEM_RED, _anim_t)
-			TelegraphBus.draw_aoe_box(self, Rect2(230.0, gy - 130.0, 310.0, 134.0), p, TelegraphBus.SEM_RED, _anim_t)
+			var p := 1.0 - phase_timer / RING_OUTER_WARNING
+			TelegraphBus.draw_boss_lightning_zone(self, Rect2(-540.0, gy - 136.0, 310.0, 140.0), p, "外环雷·贴近内环", phase_timer)
+			TelegraphBus.draw_boss_lightning_zone(self, Rect2(230.0, gy - 136.0, 310.0, 140.0), p, "外环雷·贴近内环", phase_timer)
+			draw_rect(Rect2(-226.0, gy - 7.0, 452.0, 9.0), Color(0.14, 0.90, 1.0, 0.70), true)
+		elif phase == Phase.CHECKER_LIGHTNING:
+			for i in range(5):
+				var wave_delay := 0.0 if i % 2 == 0 else CHECKER_SECOND_WAVE_DELAY
+				var remaining := phase_timer + wave_delay + CHECKER_FALL_TIME
+				var total := CHECKER_LEAD_TIME + wave_delay + CHECKER_FALL_TIME
+				var caption := "一波·躲避" if i % 2 == 0 else "二波·换位"
+				var rect := Rect2(_get_checker_strike_x(i) - global_position.x - CHECKER_HIT_RADIUS, gy - 136.0, CHECKER_HIT_RADIUS * 2.0, 140.0)
+				TelegraphBus.draw_boss_lightning_zone(self, rect, 1.0 - remaining / total, caption, remaining)
 
 	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
 		if hp <= 0 or stance_broken_timer > 0.0:
@@ -1271,12 +1291,12 @@ class BossOuroborosPrime extends EnemyBase:
 			Phase.RING_INNER_RED:
 				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.78, "内环退开", 1.02, d)
 			Phase.RING_OUTER_RED:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.72, "外环贴近", 1.02, d)
+				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / RING_OUTER_WARNING, "外环贴近", 1.02, d)
 			Phase.PINCER_GRAB_PUR:
 				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_PUR, 1.0 - phase_timer / 0.86, "双蛇破霸钳", 1.04, d)
 			Phase.MIRROR_BOUNCE_YEL:
 				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, 1.0 - phase_timer / 0.75, "折跃弹反", 1.04, d)
 			Phase.CHECKER_LIGHTNING:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, 1.0 - phase_timer / 0.82, "棋盘落雷", 0.98, d)
+				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, 1.0 - phase_timer / CHECKER_LEAD_TIME, "交错轰炸·横向躲避", 0.98, d)
 			Phase.OUROBOROS_REGEN_GRN:
 				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_GRN, 1.0 - phase_timer / 3.2, "极性塔打断", 1.06, d)

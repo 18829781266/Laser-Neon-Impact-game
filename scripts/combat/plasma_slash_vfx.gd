@@ -14,19 +14,16 @@ func _ready() -> void:
 		radius = 182.0
 		_duration = 0.35
 
-	# 挂载 agent-sprite-forge codeart2d 编译导出的描边像素刀光精灵动画
+	# 每段攻击使用与其轨迹一致的独立像素帧动画，脚底锚点与原攻击判定保持一致。
 	var flip_x: bool = facing < 0.0
+	var feet_pos: Vector2 = global_position + Vector2(-facing * 18.0, 52.0)
 	if combo_stage == 1:
-		VfxManager.spawn_forge_fx("forge_slash_arc", global_position + Vector2(facing * 26.0, 4.0), Vector2(2.85 * facing, 2.85), 0.0, Color(1.35, 1.15, 1.35, 1.0), 37)
+		VfxManager.spawn_pixelfx("ryan_slash_1", feet_pos, 2.35, flip_x, 0.0, Color(1.20, 1.12, 1.24, 1.0), 37)
 	elif combo_stage == 2:
-		# 二段逆向挑斩：垂直翻转像素刀光
-		VfxManager.spawn_forge_fx("forge_slash_arc", global_position + Vector2(facing * 30.0, -6.0), Vector2(2.95 * facing, -2.95), -0.15 * facing, Color(1.2, 1.3, 1.4, 1.0), 37)
+		VfxManager.spawn_pixelfx("ryan_slash_2", feet_pos, 2.45, flip_x, -0.08 * facing, Color(1.18, 1.18, 1.28, 1.0), 37)
 	else:
-		# 三段裂地重劈：双层巨型交错像素剑弧
-		VfxManager.spawn_forge_fx("forge_slash_arc", global_position + Vector2(facing * 44.0, -4.0), Vector2(3.85 * facing, 3.85), 0.12 * facing, Color(1.45, 1.2, 1.4, 1.0), 37)
-		VfxManager.spawn_forge_fx("forge_slash_arc", global_position + Vector2(facing * 22.0, 8.0), Vector2(3.15 * facing, 3.15), -0.22 * facing, Color(0.85, 1.45, 1.55, 0.9), 36)
-		if flip_x:
-			pass
+		VfxManager.spawn_pixelfx("ryan_cleave", feet_pos, 2.45, flip_x, 0.06 * facing, Color(1.30, 1.10, 1.22, 1.0), 37)
+		VfxManager.spawn_pixelfx("ryan_slash_1", feet_pos + Vector2(facing * 22.0, -8.0), 1.85, flip_x, -0.12 * facing, Color(0.78, 1.24, 1.36, 0.82), 36)
 
 func _process(delta: float) -> void:
 	_age += delta

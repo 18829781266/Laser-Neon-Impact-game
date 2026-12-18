@@ -22,6 +22,7 @@ const FORGE_SPRITE_SCALE := Vector2(1.0 / 3.0, 1.0 / 3.0)
 const FORGE_SPRITE_OFFSET := Vector2(-288.0, -480.0)
 const RYAN_FRAMES_PATH := "res://assets/sprites/ryan_forge/godot/ryan_forge.tres"
 const HOSHINO_FRAMES_PATH := "res://assets/sprites/hoshino_forge/godot/hoshino_forge.tres"
+const HOSHINO_MUZZLE_PATH := "res://assets/sprites/hoshino_forge/muzzle_offsets.json"
 const SHADER_ARC_OVERLOAD_BEAM := preload("res://assets/shaders/arc_overload_beam.gdshader")
 
 var char_id: String = "ryan"
@@ -119,6 +120,7 @@ var _active_arc_beam_fx: ArcOverloadPulseVfx = null # 当前激活中的星野 [
 var _active_muzzle_pulse: Node2D = null # 当前激活中的常规/散弹/火箭枪口焰，每帧随枪口位移同步
 
 var _sprite_frames_bank: Dictionary = {}
+var _hoshino_muzzle_frames: Dictionary = {}
 
 func _ready() -> void:
 	collision_layer = 1
@@ -136,7 +138,16 @@ func _load_forge_sprite_frames() -> void:
 		_sprite_frames_bank["ryan"] = ryan_sf
 	if hoshino_sf != null:
 		_sprite_frames_bank["hoshino"] = hoshino_sf
-	print("PlayerController: loaded mini SpriteFrames ryan=%s hoshino=%s" % [str(ryan_sf != null), str(hoshino_sf != null)])
+	_hoshino_muzzle_frames.clear()
+	if FileAccess.file_exists(HOSHINO_MUZZLE_PATH):
+		var parser := JSON.new()
+		if parser.parse(FileAccess.get_file_as_string(HOSHINO_MUZZLE_PATH)) == OK and parser.data is Dictionary:
+			var clips: Dictionary = parser.data.get("clips", {})
+			for clip_name in clips:
+				var points: Variant = clips[clip_name]
+				if points is Array and not points.is_empty():
+					_hoshino_muzzle_frames[StringName(str(clip_name))] = points
+	print("PlayerController: loaded mini SpriteFrames ryan=%s hoshino=%s muzzleClips=%d" % [str(ryan_sf != null), str(hoshino_sf != null), _hoshino_muzzle_frames.size()])
 
 func _build_forge_sprite_rig() -> void:
 	var col := CollisionShape2D.new()
@@ -521,7 +532,7 @@ func _activate_signature_skill() -> void:
 		is_super_armor = true
 		rising_dragon_timer = 0.30
 		velocity = Vector2(facing * 420.0, -565.0)
-		AudioSynth.play_sfx("sword_swing", 0.80, 0.92, -1.0)
+		AudioSynth.play_sfx("player_sword_swing", 0.80, 0.92, -1.0)
 		AudioSynth.play_sfx("emp_blast", 1.15, 1.28, -4.0)
 
 		var slash := PlasmaSlashVfx.new()
@@ -690,7 +701,7 @@ func _start_dash() -> void:
 		facing = signf(input_x)
 	velocity = Vector2(facing * (740.0 if char_id == "hoshino" else 640.0), 0.0)
 	AudioSynth.play_sfx("dash", 0.95, 1.1, -4.0)
-	VfxManager.spawn_forge_fx("dash_burst", global_position + Vector2(-facing * 14.0, -44.0), Vector2(1.9 * facing, 1.9))
+	VfxManager.spawn_pixelfx("fx_dash", global_position + Vector2(-facing * 14.0, -12.0), 1.75, facing < 0.0, 0.0, Color(0.86, 1.14, 1.26, 1.0))
 	VfxManager.spawn_sparks(global_position + Vector2(0, -32), VfxManager.COLOR_TECH_CYAN, 8, 0.85)
 
 func _process_dash(delta: float) -> void:
@@ -816,12 +827,8 @@ func _execute_ryan_slash() -> void:
 	if canvas:
 		canvas.add_child(slash)
 
-	if combo_step == 1:
-		VfxManager.spawn_pixelfx("ryan_slash_1", global_position, 2.35, facing < 0.0)
-	elif combo_step == 2:
-		VfxManager.spawn_pixelfx("ryan_slash_2", global_position, 2.45, facing < 0.0)
-	else:
-		VfxManager.spawn_pixelfx("ryan_cleave", global_position, 2.35, facing < 0.0)
+	# 三段刀光统一由 PlasmaSlashVfx 播放，避免同一动作叠放两遍图集。
+	if combo_step == 3:
 		VfxManager.spawn_pixelfx("skill_ground_slam", global_position + Vector2(facing * 72.0, 4.0), 1.85, facing < 0.0)
 		VfxManager.spawn_pixelfx("neon_custom", global_position + Vector2(facing * 82.0, -52.0), 1.9, facing < 0.0)
 
@@ -947,8 +954,13 @@ func _fire_ryan_overdrive_wave(canvas: Node2D) -> void:
 			b.owner_player = self
 			canvas.add_child(b)
 
-## 按 hoshino_forge 图集各帧逐像素实测偏移 (offset=[-288,-480], scale=1/3)，返回当前动画帧的精确枪口孔局部坐标
+## 优先使用与透明图集共同生成的逐帧枪口坐标；旧表仅在资源缺失时兜底。
 func _get_hoshino_frame_muzzle_local(anim_name: StringName, frame_idx: int) -> Vector2:
+	if _hoshino_muzzle_frames.has(anim_name):
+		var points: Array = _hoshino_muzzle_frames[anim_name]
+		var point: Variant = points[clampi(frame_idx, 0, points.size() - 1)]
+		if point is Array and point.size() >= 2:
+			return Vector2(float(point[0]), float(point[1]))
 	match anim_name:
 		&"idle":
 			return Vector2(34.50, -68.00)
@@ -1094,6 +1106,8 @@ func _execute_hoshino_gun_shot(shot_cd: float) -> void:
 			_active_muzzle_pulse.queue_free()
 			_active_muzzle_pulse = null
 		_active_muzzle_pulse = VfxManager.spawn_pixelfx("muzzle_pulse", muzzle_world, 0.92, facing < 0.0, 0.0, Color(0.55, 1.25, 1.45, 1.0), 44, 0.09)
+		# 保存发射当帧坐标；后续后坐动画只跟随新枪口，不回移已出膛弹体。
+		_active_muzzle_pulse.set_meta("shot_muzzle_world", muzzle_world)
 	GameManager.request_shake(3.0 if shot_mode == "R" else 2.0, 0.05)
 	AudioSynth.play_sfx("emp_blast" if shot_mode == "E" else "rifle_shot", 0.95, 1.08, -6.5)
 	if shot_mode != "E":

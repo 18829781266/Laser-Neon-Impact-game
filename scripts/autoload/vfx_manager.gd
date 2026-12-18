@@ -18,7 +18,8 @@ func _ready() -> void:
 
 func _load_pixelfx_bank() -> void:
 	if not FileAccess.file_exists(PIXELFX_MANIFEST_PATH):
-		push_warning("VfxManager: missing pixelfx manifest at %s" % PIXELFX_MANIFEST_PATH)
+		# 资源包不可用时由本地语义特效层承接，不留空白，也不阻断开局。
+		print("VfxManager: using local semantic effects for unavailable pixelfx assets.")
 		return
 	var raw_text: String = FileAccess.get_file_as_string(PIXELFX_MANIFEST_PATH)
 	var parsed: Variant = JSON.parse_string(raw_text)
@@ -35,6 +36,7 @@ func _load_pixelfx_bank() -> void:
 			push_warning("VfxManager: failed to load %s" % tex_path)
 			continue
 		var pivot_arr: Array = entry.get("pivot", [0, 0])
+		var frame_size: Array = entry.get("frame_size", [1, 1])
 		_pxfx_bank[fx_key] = {
 			"tex": tex,
 			"fps": float(entry.get("fps", 30)),
@@ -43,6 +45,8 @@ func _load_pixelfx_bank() -> void:
 			"rows": int(entry.get("rows", 1)),
 			"pivot": Vector2(float(pivot_arr[0]), float(pivot_arr[1])),
 			"loop": bool(entry.get("loop", false)),
+			"content_scale": maxf(0.01, float(entry.get("content_scale", 1.0))),
+			"rest_length": maxf(1.0, float(entry.get("rest_length", float(frame_size[0]) - float(pivot_arr[0])))),
 		}
 	print("VfxManager: loaded %d pixelfx sprite sheets + forge_fx=%s." % [_pxfx_bank.size(), str(_forge_fx_frames != null)])
 
@@ -66,7 +70,19 @@ func spawn_pixelfx(
 	max_duration: float = -1.0
 ) -> Node2D:
 	if not _pxfx_bank.has(fx_key):
-		return null
+		var parent := get_canvas()
+		if parent == null:
+			return null
+		var fallback := SemanticFxFallback.new()
+		fallback.effect_key = fx_key
+		fallback.global_position = world_pos
+		fallback.rotation = rot_rad
+		fallback.scale = Vector2((-1.0 if flip_x else 1.0) * scale_val, scale_val)
+		fallback.tint = Color(minf(hdr_boost.r, 1.3), minf(hdr_boost.g, 1.3), minf(hdr_boost.b, 1.3))
+		fallback.z_index = z_idx
+		fallback.life = max_duration if max_duration > 0.0 else 0.58
+		parent.add_child(fallback)
+		return fallback
 	var parent := get_canvas()
 	if parent == null:
 		return null
@@ -75,8 +91,12 @@ func spawn_pixelfx(
 	var player := PixelFxSpritePlayer.new()
 	player.global_position = world_pos
 	player.rotation = rot_rad
-	player.scale = Vector2((-1.0 if flip_x else 1.0) * scale_val, scale_val)
+	var final_scale: float = scale_val * float(meta.get("content_scale", 1.0))
+	player.scale = Vector2((-1.0 if flip_x else 1.0) * final_scale, final_scale)
 	player.z_index = z_idx
+	player.set_meta("pixelfx_key", fx_key)
+	if max_duration < 0.0:
+		max_duration = float(meta.get("max_duration", -1.0))
 	var should_loop: bool = bool(meta["loop"]) and max_duration < 0.0
 	player.setup(
 		meta["tex"] as Texture2D,
@@ -100,12 +120,23 @@ func attach_looping_pixelfx(
 	hdr_boost: Color = Color(1.28, 1.2, 1.32, 1.0),
 	local_offset: Vector2 = Vector2.ZERO
 ) -> Node2D:
-	if host_node == null or not is_instance_valid(host_node) or not _pxfx_bank.has(fx_key):
+	if host_node == null or not is_instance_valid(host_node):
 		return null
+	if not _pxfx_bank.has(fx_key):
+		var fallback := SemanticFxFallback.new()
+		fallback.effect_key = fx_key
+		fallback.position = local_offset
+		fallback.scale = Vector2(scale_val, scale_val)
+		fallback.tint = Color(minf(hdr_boost.r, 1.3), minf(hdr_boost.g, 1.3), minf(hdr_boost.b, 1.3))
+		fallback.persistent = true
+		host_node.add_child(fallback)
+		return fallback
 	var meta: Dictionary = _pxfx_bank[fx_key]
 	var player := PixelFxSpritePlayer.new()
 	player.position = local_offset
-	player.scale = Vector2(scale_val, scale_val)
+	var final_scale: float = scale_val * float(meta.get("content_scale", 1.0))
+	player.scale = Vector2(final_scale, final_scale)
+	player.set_meta("pixelfx_key", fx_key)
 	player.setup(
 		meta["tex"] as Texture2D,
 		float(meta["fps"]),
@@ -119,6 +150,29 @@ func attach_looping_pixelfx(
 	)
 	host_node.add_child(player)
 	return player
+
+func has_pixelfx(fx_key: String) -> bool:
+	return _pxfx_bank.has(fx_key)
+
+## 用横向电弧连接两个真实世界坐标；素材枢轴固定在起点，横向缩放到目标端点。
+func spawn_beam_pixelfx(
+	fx_key: String,
+	start_pos: Vector2,
+	end_pos: Vector2,
+	thickness_scale: float = 0.90,
+	tint: Color = Color(1.18, 1.32, 1.45, 1.0)
+) -> Node2D:
+	var delta_pos := end_pos - start_pos
+	if not _pxfx_bank.has(fx_key):
+		return spawn_pixelfx(fx_key, (start_pos + end_pos) * 0.5, 1.0, false, delta_pos.angle(), tint, 48, 0.24)
+	var meta: Dictionary = _pxfx_bank[fx_key]
+	var content_scale := float(meta["content_scale"])
+	var scale_x := maxf(1.0, delta_pos.length()) / (float(meta["rest_length"]) * content_scale)
+	var beam := spawn_pixelfx(fx_key, start_pos, scale_x, false, delta_pos.angle(), tint, 48, float(meta.get("max_duration", 0.36)))
+	if beam != null:
+		# 一次性设置非均匀缩放，避免逐分量写入导致 X 被重新归一化。
+		beam.scale = Vector2(scale_x * content_scale, content_scale * thickness_scale)
+	return beam
 
 ## 播放 agent-sprite-forge (codeart2d -> export_engine.py) 导出的 Godot SpriteFrames 像素特效
 func spawn_forge_fx(

@@ -56,6 +56,13 @@ func _exit_tree() -> void:
 		_rocket_trail.detach_from_rocket()
 
 func _attach_pixel_projectile_sprite() -> void:
+	# 图2同款普通尖梭弹：只替换星野基础子弹，其他弹药与无人机保持原样。
+	if weapon_mode.is_empty():
+		_use_sleek_lance = false
+		var pulse_visual := HoshinoPulseLanceVisual.new()
+		pulse_visual.is_crit = is_crit
+		add_child(pulse_visual)
+		return
 	match weapon_mode:
 		"R":
 			_use_sleek_lance = false
@@ -64,29 +71,50 @@ func _attach_pixel_projectile_sprite() -> void:
 			_rocket_cur_speed = 500.0
 			_rocket_max_speed = maxf(1360.0, speed * 1.18)
 			_rocket_wobble_seed = randf_range(0.0, TAU)
+			VfxManager.attach_looping_pixelfx(self, "proj_rocket", 1.0, Color(1.16, 1.12, 1.08, 1.0))
 			_setup_realistic_thermal_rocket()
 		"SWORD_BEAM":
 			_use_sleek_lance = false
-			VfxManager.attach_looping_pixelfx(self, "proj_sword_beam", 2.15, Color(1.4, 1.15, 1.35, 1.0))
+			# 雷恩挥剑发射旋转火焰齿轮；火箭与单发 FLAME_BLADE 不共用此视觉。
+			add_child(SwordGearVisual.new())
 		"FLAME_BLADE":
 			_use_sleek_lance = false
 			VfxManager.attach_looping_pixelfx(self, "proj_sword_beam", 2.45, Color(1.65, 0.72, 0.24, 1.0))
 		_:
-			# 普通步枪弹 / 棱镜分裂弹[S] / 电弧过载弹[E] 全部采用图2流线型尖梭蓝白等离子枪弹!
-			_use_sleek_lance = true
+			var fx_key := "proj_pulse"
+			# 青蓝白芯激光弹：只放大视觉精灵，碰撞与伤害判定保持原样。
+			var fx_scale := 0.64
+			var tint := Color(0.88, 1.20, 1.32, 1.0)
+			match weapon_mode:
+				"S":
+					fx_key = "proj_scatter"
+					fx_scale = 0.52
+					tint = Color(1.24, 0.92, 1.10, 1.0)
+				"E":
+					fx_key = "proj_arc"
+					fx_scale = 0.46
+					tint = Color(1.02, 1.08, 1.34, 1.0)
+				"DRONE":
+					fx_key = "proj_drone"
+					fx_scale = 0.44
+			if is_crit:
+				tint = Color(1.38, 1.26, 0.86, 1.0)
+			# 素材丢失时才保留旧矢量弹体，不让新旧两层弹道叠在一起。
+			_use_sleek_lance = VfxManager.attach_looping_pixelfx(self, fx_key, fx_scale, tint) == null
 
 func _setup_realistic_thermal_rocket() -> void:
-	# 1. GPU 超音速马赫激波尾焰着色器 (直接紧贴火箭尾部喷口，随加速动态拉长增强!)
-	_plume_mat = ShaderMaterial.new()
-	_plume_mat.shader = SHADER_ROCKET_PLUME
-	_plume_mat.set_shader_parameter("thrust", 0.72)
-	_plume_rect = ColorRect.new()
-	_plume_rect.size = Vector2(86.0, 42.0)
-	_plume_rect.position = Vector2(-102.0, -21.0)
-	_plume_rect.color = Color.WHITE
-	_plume_rect.material = _plume_mat
-	_plume_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_plume_rect)
+	# pixelfx 已包含火箭弹体与喷焰时，不再叠加旧的 GPU 尾焰。
+	if not VfxManager.has_pixelfx("proj_rocket"):
+		_plume_mat = ShaderMaterial.new()
+		_plume_mat.shader = SHADER_ROCKET_PLUME
+		_plume_mat.set_shader_parameter("thrust", 0.72)
+		_plume_rect = ColorRect.new()
+		_plume_rect.size = Vector2(86.0, 42.0)
+		_plume_rect.position = Vector2(-102.0, -21.0)
+		_plume_rect.color = Color.WHITE
+		_plume_rect.material = _plume_mat
+		_plume_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_plume_rect)
 
 	# 2. 世界空间独立残存浓烟与炽热熔渣火星拖尾 (火箭爆炸后仍会在空中自然翻卷滞留消散!)
 	var canvas := VfxManager.get_canvas()
@@ -138,9 +166,18 @@ func _physics_process(delta: float) -> void:
 
 func _draw() -> void:
 	if _is_thermal_rocket:
-		_draw_thermal_rocket_body()
+		if not VfxManager.has_pixelfx("proj_rocket"):
+			_draw_thermal_rocket_body()
 		return
 	if not _use_sleek_lance:
+		return
+	if weapon_mode == "DRONE":
+		# 护航机专用小型青色针束，短尾迹不会与黄色弹反光球混淆。
+		draw_line(Vector2(-29, 0), Vector2(-7, 0), Color(0.10, 0.70, 1.0, 0.16), 8, true)
+		draw_line(Vector2(-24, 0), Vector2(2, 0), Color(0.18, 0.94, 1.0, 0.65), 3, true)
+		draw_colored_polygon(PackedVector2Array([Vector2(13, 0), Vector2(1, -3.8), Vector2(-7, 0), Vector2(1, 3.8)]), Color(0.30, 1.10, 1.28))
+		draw_line(Vector2(-5, 0), Vector2(12, 0), Color(1.3, 1.4, 1.4), 1.8, true)
+		draw_circle(Vector2(-26 - fmod(_t * 100, 7), 0), 1.0, Color(0.25, 0.9, 1.0, 0.6))
 		return
 
 	# 1:1 还原图2流线型水平尖梭电光蓝等离子弹 (右端尖锐菱梭弹头 + 纯白高亮内核 + 水平渐变深蓝彗尾 + 尾端离子星点)
@@ -313,12 +350,15 @@ func _on_target_hit(target: Node) -> void:
 		AudioSynth.play_sfx("bullet_crit", 0.96, 1.10, -2.5)
 	else:
 		AudioSynth.play_sfx("bullet_hit", 0.92, 1.14, -3.2)
-	if is_crit:
+	if weapon_mode == "DRONE":
+		VfxManager.spawn_sparks(global_position, Color(0.20, 0.98, 1.0), 5, 0.55)
+	elif is_crit:
 		VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0, 18), 2.1, direction.x < 0.0)
 	else:
 		VfxManager.spawn_pixelfx("hit_spark", global_position + Vector2(0, 18), 1.9, direction.x < 0.0)
-	var spk_col := VfxManager.COLOR_TECH_CYAN if weapon_mode == "E" else (VfxManager.COLOR_CRIT_GOLD if is_crit else VfxManager.COLOR_NEON_PINK)
-	VfxManager.spawn_sparks(global_position, spk_col, 7, 0.85)
+	if weapon_mode != "DRONE":
+		var spk_col := VfxManager.COLOR_TECH_CYAN if weapon_mode == "E" else (VfxManager.COLOR_CRIT_GOLD if is_crit else VfxManager.COLOR_NEON_PINK)
+		VfxManager.spawn_sparks(global_position, spk_col, 7, 0.85)
 
 	if pierce_left > 0:
 		pierce_left -= 1
@@ -354,15 +394,10 @@ func _trigger_chain_lightning(first_target: Node) -> void:
 		if npos.distance_to(origin) <= 245.0 and node.has_method("take_damage"):
 			chained += 1
 			node.take_damage(int(damage * 0.65), Vector2(0, -80), false, 0.08, 38.0, true, origin.x)
-			VfxManager.spawn_pixelfx("chain_zap", npos, 2.2)
+			VfxManager.spawn_pixelfx("chain_zap", npos, 2.2, npos.x < origin.x)
 			VfxManager.spawn_sparks(npos, VfxManager.COLOR_TECH_CYAN, 8, 0.9)
-			# 挂载 pixelfx 像素连锁闪电束连接 origin -> npos
-			var delta_vec := npos - origin
-			var mid := (origin + npos) * 0.5
-			var beam_scale := clampf(delta_vec.length() / 165.0, 0.85, 2.4)
-			var beam := VfxManager.spawn_pixelfx("fx_chain_arc_beam", mid, beam_scale, false, delta_vec.angle(), Color(1.3, 1.4, 1.55, 1.0), 48, 0.24)
-			if beam != null:
-				beam.scale.y = 1.35
+			# 光束和命中电花共用实际攻击方向，长距离也能看清分叉。
+			VfxManager.spawn_beam_pixelfx("fx_chain_arc_beam", origin, npos, 0.90, Color(1.18, 1.32, 1.45, 1.0))
 
 func _draw_thermal_rocket_body() -> void:
 	var speed_u: float = clampf((_rocket_cur_speed - 500.0) / maxf(1.0, _rocket_max_speed - 500.0), 0.0, 1.0)

@@ -1,0 +1,10 @@
+{
+  "frames": 24,
+  "fps": 30,
+  "cols": 3,
+  "rows": 8,
+  "frame_size": [112, 64],
+  "pivot": [86, 32],
+  "loop": true,
+  "source": "用户提供的图2：提取齿轮主体与火焰，透明背景"
+}

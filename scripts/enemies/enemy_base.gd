@@ -226,6 +226,20 @@ func _enter_parabolic_ragdoll_death(knockback: Vector2) -> void:
 	is_dead_ragdoll = true
 	remove_from_group("enemies")
 	collision_layer = 0
+	collision_mask = 0
+	if not is_boss:
+		# 小怪原地爆甲：不移位、不翻转整具尸体；碎片只属于短寿命视觉实体。
+		velocity = Vector2.ZERO
+		set_physics_process(false)
+		var burst := preload("res://scripts/art/enemy_armor_burst.gd").new()
+		burst.global_position = global_position + Vector2(0.0, -48.0)
+		burst.accent = VfxManager.COLOR_TECH_CYAN if is_elite else VfxManager.COLOR_NEON_PINK
+		var canvas := VfxManager.get_canvas()
+		if canvas != null:
+			canvas.add_child(burst)
+		GameManager.register_kill(is_elite)
+		_shatter_explode()
+		return
 	ragdoll_timer = 0.52
 	var launch_x := signf(knockback.x) * maxf(absf(knockback.x), 360.0)
 	if absf(launch_x) < 10.0:

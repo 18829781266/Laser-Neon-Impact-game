@@ -47,6 +47,7 @@ var _target_cam_right: float = 1600.0
 var _shake_strength: float = 0.0
 var _shake_decay: float = 10.0
 var _shake_phase: float = 0.0
+var _shake_last_usec: int = 0
 var _pending_ult_pos: Vector2 = Vector2.ZERO
 var _pending_ult_facing: float = 1.0
 
@@ -94,11 +95,16 @@ func _process(delta: float) -> void:
 		camera.limit_right = int(move_toward(float(camera.limit_right), _target_cam_right, 1800.0 * delta))
 
 		if _shake_strength > 0.08:
+			var now_usec := Time.get_ticks_usec()
+			var real_delta := float(now_usec - _shake_last_usec) / 1_000_000.0
+			_shake_last_usec = now_usec
 			_shake_phase += PI + randf_range(-0.75, 0.75)
 			camera.offset = Vector2.from_angle(_shake_phase) * _shake_strength
-			_shake_strength = move_toward(_shake_strength, 0.0, _shake_decay * delta)
+			# 命中停顿只冻结战斗模拟，镜头反馈按真实时间衰减，避免镜头卡在偏移处。
+			_shake_strength = move_toward(_shake_strength, 0.0, _shake_decay * maxf(0.0, real_delta))
 		else:
 			camera.offset = Vector2.ZERO
+			_shake_last_usec = Time.get_ticks_usec()
 
 	if _stage_finished or _boss_warning_active:
 		return
@@ -136,6 +142,8 @@ func _build_parallax_and_stage_geometry() -> void:
 	var rail_col: Color = arena_theme.get("rail_col", Color(0.32, 1.32, 1.36, 0.92))
 
 	var para := ParallaxBackground.new()
+	# ParallaxBackground 是 CanvasLayer，用 layer 而不是 Node2D 的 z_index。
+	para.layer = -100
 	var layer_sky := ParallaxLayer.new()
 	layer_sky.motion_scale = Vector2(0.58 if arena_id == "A03" else 0.32, 0.0)
 	layer_sky.motion_mirroring = Vector2(1536.0, 0.0)
@@ -148,6 +156,14 @@ func _build_parallax_and_stage_geometry() -> void:
 	layer_sky.add_child(sky_sp)
 	para.add_child(layer_sky)
 	add_child(para)
+
+	# 独立地标与建筑剪影层：六类场景不再只依赖换色。
+	var skyline := StageIdentity.new()
+	skyline.arena_id = arena_id
+	skyline.stage_id = stage_id
+	skyline.accent = rail_col
+	skyline.z_index = -6
+	add_child(skyline)
 
 	var atmos := CyberStageAtmosphere.new()
 	atmos.stage_w = STAGE_WIDTH
@@ -656,6 +672,8 @@ func _complete_stage() -> void:
 	)
 
 func _on_shake_requested(intensity: float, duration: float) -> void:
+	if _shake_strength <= 0.08:
+		_shake_last_usec = Time.get_ticks_usec()
 	_shake_strength = maxf(_shake_strength, intensity)
 	_shake_decay = maxf(intensity / maxf(0.04, duration), 12.0)
 

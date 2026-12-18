@@ -126,7 +126,9 @@ func play_cutin(char_id: String) -> void:
 	_portrait_rect.scale = Vector2(1.14, 1.14)
 	_portrait_rect.rotation = -0.04
 
-	AudioSynth.play_sfx("ult_trigger", 0.98, 1.04, -1.0)
+	# 雷恩鲸鱼大招仅使用用户提供的完整音轨；星野保留原觉醒触发音。
+	if char_id != "ryan":
+		AudioSynth.play_sfx("ult_trigger", 0.98, 1.04, -1.0)
 
 	_tween = create_tween()
 	_tween.set_parallel(true)

@@ -71,7 +71,7 @@ func _ready() -> void:
 	body_anim.centered = false
 	body_anim.offset = Vector2(-150.0, -286.0)
 	body_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var tsf := load(TITAN_FRAMES_PATH) as SpriteFrames
+	var tsf := load(TITAN_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(TITAN_FRAMES_PATH) else null
 	if tsf != null:
 		body_anim.sprite_frames = tsf
 		body_anim.play(&"idle")
@@ -578,9 +578,21 @@ class BossArtilleryStrike extends Node2D:
 	var _detonated: bool = false
 	var _seed: float = 0.0
 	var _smoke_puffs: Array[Dictionary] = []
+	# 默认关闭；仅 B08 交错轰炸启用，其他 Boss 的导弹表现与时序不变。
+	var _checker_telegraph: bool = false
+	var _lead_time: float = 0.0
+	var _wave_delay: float = 0.0
+	var _wave_index: int = 0
 
 	func setup_delay(d: float) -> void:
 		_delay = d
+
+	func setup_checker_telegraph(lead_time: float, wave_delay: float, wave_index: int) -> void:
+		_checker_telegraph = true
+		_lead_time = lead_time
+		_wave_delay = wave_delay
+		_wave_index = wave_index
+		queue_redraw()
 
 	func _ready() -> void:
 		z_index = 26
@@ -612,6 +624,8 @@ class BossArtilleryStrike extends Node2D:
 			_delay -= delta
 			if _delay <= 0.0:
 				_begin_fall()
+			elif _checker_telegraph:
+				queue_redraw()
 			return
 		_timer -= delta
 		if _timer <= 0.0:
@@ -638,6 +652,11 @@ class BossArtilleryStrike extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
+		if _checker_telegraph and not _detonated:
+			var remaining := maxf(_delay, 0.0) + (maxf(_timer, 0.0) if _started else 0.0)
+			var total := _lead_time + _wave_delay + _max_t
+			var caption := "一波·躲避" if _wave_index == 0 else "二波·换位"
+			TelegraphBus.draw_boss_lightning_zone(self, Rect2(-74.0, -136.0, 148.0, 140.0), 1.0 - remaining / total, caption, remaining)
 		if not _started or _missile_sp == null:
 			return
 		var p := clampf(1.0 - (_timer / _max_t), 0.0, 1.0)

@@ -557,6 +557,8 @@ class EmpLayeredExplosionVfx extends Node2D:
 
 	func _ready() -> void:
 		z_index = 46
+		VfxManager.spawn_pixelfx("emp_nova", global_position, 2.5 * scale_mult, false, 0.0, Color(0.90, 1.18, 1.32, 1.0), 47)
+		VfxManager.spawn_pixelfx("barrel_boom", global_position, 2.1 * scale_mult, false, 0.0, Color(1.16, 1.06, 1.08, 1.0), 48)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = int(Time.get_ticks_usec() % 65521) + 31
 
@@ -710,7 +712,8 @@ class EmpLayeredExplosionVfx extends Node2D:
 		var u_total: float = clampf(_t / DURATION, 0.0, 1.0)
 
 		# --- LAYER 5 (Backmost): 余韵烟雾层 (#231D42 / #3B2E63, 0.04s ~ 0.56s) ---
-		for sm in _after_smoke:
+		# 真实像素爆轰承担烟团主体；保留地面冲击环、电弧与金属碎屑，避免矢量圆遮住像素帧。
+		for sm in (_after_smoke if not VfxManager.has_pixelfx("barrel_boom") else []):
 			var d0: float = float(sm["delay"])
 			if _t < d0:
 				continue
@@ -721,7 +724,7 @@ class EmpLayeredExplosionVfx extends Node2D:
 			draw_circle(sm["pos"], sr, scol)
 
 		# --- LAYER 1A (Dome): 半透明青蓝 EMP 球形能量罩与柔和外晕 (0.00s ~ 0.38s) ---
-		if _t < 0.38:
+		if _t < 0.38 and not VfxManager.has_pixelfx("emp_nova"):
 			var du: float = clampf(_t / 0.38, 0.0, 1.0)
 			var d_ease: float = 1.0 - pow(1.0 - du, 3.0)
 			var d_fade: float = 1.0 - pow(du, 1.55)
@@ -735,7 +738,7 @@ class EmpLayeredExplosionVfx extends Node2D:
 			var bu: float = clampf(_t / 0.48, 0.0, 1.0)
 			var b_ease: float = 1.0 - pow(1.0 - bu, 4.0)
 			var b_alpha: float = 1.0 if bu < 0.42 else clampf((1.0 - bu) / 0.58, 0.0, 1.0)
-			for bs in _blast_smoke:
+			for bs in (_blast_smoke if not VfxManager.has_pixelfx("barrel_boom") else []):
 				var bp: Vector2 = (bs["dir"] as Vector2) * float(bs["dist"]) * b_ease
 				var br: float = float(bs["r"]) * lerpf(0.58, 1.24, b_ease)
 				draw_circle(bp, br, Color(0.118, 0.086, 0.157, 0.92 * b_alpha)) # #1E1628 外烟壳
@@ -756,7 +759,7 @@ class EmpLayeredExplosionVfx extends Node2D:
 				draw_line(p_a, p_b, edge_c, 1.4, true)
 
 		# --- LAYER 1B (Core Center): 中心高亮度白黄/橙红/品红核心闪光从烟雾中心迸出 (0.00s ~ 0.34s) ---
-		if _t < 0.34:
+		if _t < 0.34 and not VfxManager.has_pixelfx("barrel_boom"):
 			var cu: float = clampf(_t / 0.34, 0.0, 1.0)
 			var c_fade: float = 1.0 - pow(cu, 1.55)
 			var core_r: float = lerpf(48.0, 14.0, cu) * scale_mult
@@ -1026,12 +1029,14 @@ class RyanFlyingBladeProj extends Node2D:
 	var owner_player: Node2D = null
 	var _vel: Vector2 = Vector2.RIGHT * 780.0
 	var _life: float = 1.15
+	var _pixel_blade: Node2D = null
 
 	func _ready() -> void:
 		z_index = 41
 		if is_instance_valid(target_node):
 			_vel = ((target_node.global_position + Vector2(0.0, -45.0)) - global_position).normalized() * 820.0
 		rotation = _vel.angle()
+		_pixel_blade = VfxManager.attach_looping_pixelfx(self, "fx_flying_blade", 1.15, Color(1.18, 1.06, 1.24, 1.0))
 
 	func _process(delta: float) -> void:
 		_life -= delta
@@ -1055,6 +1060,8 @@ class RyanFlyingBladeProj extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
+		if is_instance_valid(_pixel_blade):
+			return
 		var poly := PackedVector2Array([Vector2(18.0, 0.0), Vector2(-4.0, -5.0), Vector2(-14.0, 0.0), Vector2(-4.0, 5.0)])
 		draw_colored_polygon(poly, Color(1.0, 0.24, 0.64, 0.96))
 		draw_line(Vector2(-24.0, 0.0), Vector2(14.0, 0.0), Color.WHITE, 2.2, true)
@@ -1065,16 +1072,20 @@ class RyanJudgmentPillarVfx extends Node2D:
 	var owner_player: Node2D = null
 	var _t: float = 0.0
 	var _hit_done: bool = false
+	var _has_pixels: bool = false
 
 	func _ready() -> void:
 		z_index = 46
+		# 定位法阵负责前摇，金色火柱负责命中语义；原攻击位置与判定保持不变。
+		_has_pixels = VfxManager.spawn_pixelfx("fx_holy_judgment", global_position, 1.6, false, 0.0, Color(1.22, 1.15, 0.96, 1.0), 45) != null
+		VfxManager.spawn_pixelfx("skill_rising_pillar", global_position, 1.75, false, 0.0, Color(1.12, 1.14, 1.22, 1.0), 46)
 
 	func _process(delta: float) -> void:
 		_t += delta
 		if not _hit_done:
 			_hit_done = true
 			AudioSynth.play_sfx("parry_clash", 0.85, 0.95, -1.5)
-			VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0.0, -48.0), 2.5)
+			VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0.0, -48.0), 1.1)
 			VfxManager.spawn_sparks(global_position + Vector2(0.0, -32.0), Color(1.0, 0.88, 0.24), 18, 1.35)
 			GameManager.request_shake(11.0, 0.20)
 			for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
@@ -1085,9 +1096,12 @@ class RyanJudgmentPillarVfx extends Node2D:
 		if _t >= 0.42:
 			queue_free()
 			return
-		queue_redraw()
+		if not _has_pixels:
+			queue_redraw()
 
 	func _draw() -> void:
+		if _has_pixels:
+			return
 		var a: float = clampf(1.0 - _t / 0.42, 0.0, 1.0)
 		var w: float = 54.0 * a
 		draw_rect(Rect2(-w, -460.0, w * 2.0, 470.0), Color(1.0, 0.82, 0.22, 0.38 * a), true)
@@ -1099,9 +1113,11 @@ class RyanWhirlwindRingVfx extends Node2D:
 	var owner_player: Node2D = null
 	var _t: float = 0.0
 	var _did_hit: bool = false
+	var _has_pixels: bool = false
 
 	func _ready() -> void:
 		z_index = 43
+		_has_pixels = VfxManager.spawn_pixelfx("fx_whirlwind", global_position, 1.7, false, 0.0, Color(1.20, 1.08, 1.22, 1.0), 42) != null
 
 	func _process(delta: float) -> void:
 		_t += delta
@@ -1122,9 +1138,12 @@ class RyanWhirlwindRingVfx extends Node2D:
 		if _t >= 0.30:
 			queue_free()
 			return
-		queue_redraw()
+		if not _has_pixels:
+			queue_redraw()
 
 	func _draw() -> void:
+		if _has_pixels:
+			return
 		var u: float = clampf(_t / 0.30, 0.0, 1.0)
 		var a: float = 1.0 - u
 		var r: float = lerpf(85.0, 168.0, u)
@@ -1136,18 +1155,23 @@ class RyanIaidoDashSlashVfx extends Node2D:
 	var p0: Vector2 = Vector2.ZERO
 	var p1: Vector2 = Vector2.ZERO
 	var _t: float = 0.0
+	var _has_pixels: bool = false
 
 	func _ready() -> void:
 		z_index = 44
+		_has_pixels = VfxManager.spawn_beam_pixelfx("fx_chain_arc_beam", p0, p1, 0.62, Color(1.24, 0.96, 1.18, 1.0)) != null
 
 	func _process(delta: float) -> void:
 		_t += delta
 		if _t >= 0.28:
 			queue_free()
 			return
-		queue_redraw()
+		if not _has_pixels:
+			queue_redraw()
 
 	func _draw() -> void:
+		if _has_pixels:
+			return
 		var a: float = clampf(1.0 - _t / 0.28, 0.0, 1.0)
 		draw_line(p0, p1, Color(1.0, 0.18, 0.56, 0.72 * a), 14.0 * a, true)
 		draw_line(p0, p1, Color(1.0, 0.92, 0.98, 0.98 * a), 4.2 * a, true)
@@ -1165,11 +1189,13 @@ class HoshinoMicroMissile extends Node2D:
 	var _target: Node2D = null
 	var _t: float = 0.0
 	var _exploded: bool = false
+	var _pixel_missile: Node2D = null
 
 	func _ready() -> void:
 		z_index = 42
 		_vel = Vector2(facing_dir * 320.0, -340.0).rotated(launch_angle)
 		rotation = _vel.angle()
+		_pixel_missile = VfxManager.attach_looping_pixelfx(self, "fx_micro_missile", 1.0, Color(1.12, 1.14, 1.18, 1.0))
 		AudioSynth.play_sfx("missile_launch", 1.15, 1.32, -8.0)
 
 	func _process(delta: float) -> void:
@@ -1205,7 +1231,7 @@ class HoshinoMicroMissile extends Node2D:
 
 	func _detonate() -> void:
 		_exploded = true
-		VfxManager.spawn_pixelfx("hit_spark", global_position, 2.1)
+		VfxManager.spawn_pixelfx("barrel_boom", global_position, 1.4)
 		VfxManager.spawn_sparks(global_position, Color(0.18, 0.94, 1.0), 12, 1.15)
 		AudioSynth.play_sfx("missile_hit", 1.15, 1.28, -7.0)
 		var hit_any := false
@@ -1221,15 +1247,36 @@ class HoshinoMicroMissile extends Node2D:
 		queue_free()
 
 	func _draw() -> void:
+		if is_instance_valid(_pixel_missile):
+			return
 		draw_rect(Rect2(-12.0, -2.5, 16.0, 5.0), Color(0.22, 0.92, 1.0), true)
 		draw_colored_polygon(PackedVector2Array([Vector2(4.0, -3.5), Vector2(12.0, 0.0), Vector2(4.0, 3.5)]), Color(1.0, 0.42, 0.72))
 		draw_circle(Vector2(-13.0, 0.0), 4.0, Color(1.0, 0.84, 0.28, 0.85))
 
 
 class HoshinoOrbitDroneNode extends Node2D:
+	const FRIENDLY_FRAMES := preload("res://assets/sprites/enemies_forge/drone_forge/godot/drone_forge.tres")
 	var host_player: CharacterBody2D = null
 	var _t: float = 0.0
 	var _shoot_cd: float = 0.45
+	var _aim_dir := Vector2.RIGHT
+	var _lock_target: Vector2 = Vector2.ZERO
+	var _has_lock: bool = false
+	var _muzzle_flash: float = 0.0
+	var _recoil: float = 0.0
+	var _drone_sprite: AnimatedSprite2D = null
+
+	func _ready() -> void:
+		z_index = 3
+		_drone_sprite = AnimatedSprite2D.new()
+		_drone_sprite.sprite_frames = FRIENDLY_FRAMES
+		_drone_sprite.centered = false
+		_drone_sprite.offset = Vector2(-240.0, -240.0)
+		_drone_sprite.scale = Vector2(0.20, 0.20)
+		_drone_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_drone_sprite.modulate = Color(0.74, 1.12, 1.20, 1.0)
+		add_child(_drone_sprite)
+		_drone_sprite.play(&"hover")
 
 	func _process(delta: float) -> void:
 		if not is_instance_valid(host_player):
@@ -1238,57 +1285,106 @@ class HoshinoOrbitDroneNode extends Node2D:
 		if visible != active:
 			visible = active
 		if not active:
+			_has_lock = false
 			return
 		_t += delta * 4.5
+		_muzzle_flash = maxf(0.0, _muzzle_flash - delta)
+		_recoil = move_toward(_recoil, 0.0, 44.0 * delta)
 		var f: float = float(host_player.get("facing"))
-		position = Vector2(-f * 38.0, -96.0 + sin(_t) * 8.0)
-
+		position = Vector2(-f * 46.0, -102.0 + sin(_t) * 6.0)
+		_has_lock = false
+		var best_d := 640.0
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
+				var p: Vector2 = (e as Node2D).global_position + Vector2(0, -45)
+				var d := p.distance_to(global_position)
+				if d < best_d:
+					best_d = d
+					_lock_target = p
+					_has_lock = true
+		if _has_lock:
+			_aim_dir = (_lock_target - global_position).normalized()
+		else:
+			_aim_dir = Vector2(f, 0)
 		_shoot_cd -= delta
 		if _shoot_cd <= 0.0:
 			var canvas := VfxManager.get_canvas()
-			# 优先自动点破附近黄●可弹反光球，其次点射最近敌人!
-			var target_p := Vector2.ZERO
 			var found := false
 			for orb in get_tree().get_nodes_in_group("parryables"):
 				if is_instance_valid(orb) and orb is Node2D and orb.has_method("trigger_parry"):
 					if (orb as Node2D).global_position.distance_to(global_position) <= 440.0:
 						orb.call("trigger_parry", host_player)
+						_muzzle_flash = 0.13
 						VfxManager.spawn_sparks((orb as Node2D).global_position, Color(0.18, 0.96, 1.0), 8, 0.9)
 						_shoot_cd = 0.42
 						found = true
 						break
-			if not found:
-				var best_d := 640.0
-				var best_e: Node2D = null
-				for e in get_tree().get_nodes_in_group("enemies"):
-					if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
-						var d := (e as Node2D).global_position.distance_to(global_position)
-						if d < best_d:
-							best_d = d
-							best_e = e as Node2D
-				if best_e != null and canvas != null:
-					target_p = best_e.global_position + Vector2(0.0, -45.0)
-					var b := PulseBullet.new()
-					b.global_position = global_position
-					b.direction = (target_p - global_position).normalized()
-					b.speed = 1120.0
-					b.damage = int(19.0 * SaveManager.get_damage_multiplier())
-					b.stance_damage = 11.0
-					b.bypass_shield = true
-					b.owner_player = host_player
-					canvas.add_child(b)
-					AudioSynth.play_sfx("rifle_shot", 1.32, 1.44, -12.0)
-					_shoot_cd = 0.62
-				else:
-					_shoot_cd = 0.25
+			if not found and _has_lock and canvas != null:
+				_muzzle_flash = 0.13
+				_recoil = 5.0
+				var b := PulseBullet.new()
+				b.global_position = global_position + _aim_dir * 26.0
+				b.direction = _aim_dir
+				b.weapon_mode = "DRONE"
+				b.speed = 1120.0
+				b.damage = int(19.0 * SaveManager.get_damage_multiplier())
+				b.stance_damage = 11.0
+				b.bypass_shield = true
+				b.owner_player = host_player
+				canvas.add_child(b)
+				VfxManager.spawn_pixelfx("muzzle_pulse", b.global_position, 0.34, false, _aim_dir.angle(), Color(0.76, 1.22, 1.34, 1.0), 48, 0.09)
+				AudioSynth.play_sfx("rifle_shot", 1.32, 1.44, -12.0)
+				_shoot_cd = 0.62
+			elif not found:
+				_shoot_cd = 0.25
+		if is_instance_valid(_drone_sprite):
+			_drone_sprite.flip_h = _aim_dir.x < 0.0
+			_drone_sprite.position = -_aim_dir * _recoil * 0.55
 		queue_redraw()
 
 	func _draw() -> void:
-		var poly := PackedVector2Array([Vector2(-12.0, 0.0), Vector2(-4.0, -9.0), Vector2(10.0, -6.0), Vector2(14.0, 0.0), Vector2(10.0, 6.0), Vector2(-4.0, 9.0)])
-		draw_colored_polygon(poly, Color(0.08, 0.14, 0.26, 0.96))
-		draw_polyline(CyberUiTheme.close_poly(poly), Color(0.08, 0.96, 1.0), 1.8, true)
-		draw_circle(Vector2(2.0, 0.0), 4.0, Color(0.24, 0.98, 1.0))
-		draw_circle(Vector2(2.0, 0.0), 1.8, Color.WHITE)
+		var cyan := Color(0.14, 0.94, 1.0)
+		var dark := Color(0.035, 0.09, 0.16)
+		var steel := Color(0.45, 0.69, 0.79)
+		# 克制的目标锁定框，不盖住敌人的攻击读招。
+		if _has_lock:
+			var p := to_local(_lock_target)
+			var r := 18.0 + sin(_t * 2.0) * 2.0
+			for a in range(4):
+				var dir := Vector2.from_angle(a * PI * 0.5 + PI * 0.25)
+				var side := dir.orthogonal()
+				draw_line(p + dir * r, p + dir * (r - 7) + side * 3, Color(cyan.r, cyan.g, cyan.b, 0.56), 1.2, true)
+				draw_line(p + dir * r, p + dir * (r - 7) - side * 3, Color(cyan.r, cyan.g, cyan.b, 0.56), 1.2, true)
+		if is_instance_valid(_drone_sprite):
+			# 像素机身保留；索敌枪口独立于机身朝向。
+			draw_line(_aim_dir * 10, _aim_dir * (25 - _recoil), dark, 5, true)
+			draw_line(_aim_dir * 13, _aim_dir * (26 - _recoil), cyan, 2.0, true)
+			return
+		# 双推进器 + 后掠翼，保留参考图六边形核心的辨识点。
+		for s in [-1.0, 1.0]:
+			var y: float = s * 11.0
+			var flame := 10.0 + sin(_t * 7.0 + s) * 3.0
+			draw_colored_polygon(PackedVector2Array([Vector2(-16, y - 3), Vector2(-16 - flame, y), Vector2(-16, y + 3)]), Color(cyan.r, cyan.g, cyan.b, 0.42))
+			draw_line(Vector2(-16, y), Vector2(-20 - flame * 0.4, y), Color(0.77, 1.25, 1.40), 1.6, true)
+			draw_rect(Rect2(-16, y - 4, 12, 8), dark)
+			draw_rect(Rect2(-16, y - 4, 3, 8), steel)
+			draw_colored_polygon(PackedVector2Array([Vector2(-5, s * 4.0), Vector2(-13, s * 20.0), Vector2(6, s * 14.0), Vector2(11, s * 5.0)]), Color(0.12, 0.26, 0.36))
+			draw_line(Vector2(-12, s * 18), Vector2(7, s * 12), cyan, 1.4, true)
+		var hull := PackedVector2Array([Vector2(-17, 0), Vector2(-7, -13), Vector2(11, -11), Vector2(19, 0), Vector2(11, 11), Vector2(-7, 13)])
+		draw_colored_polygon(hull, dark)
+		draw_polyline(CyberUiTheme.close_poly(hull), cyan, 1.8, true)
+		draw_polyline(PackedVector2Array([Vector2(-8, -9), Vector2(8, -7), Vector2(13, -2)]), steel.lightened(0.2), 2.0, true)
+		draw_arc(Vector2(1, 0), 9, _t * 0.3, _t * 0.3 + PI * 1.65, 18, steel, 1.3, true)
+		draw_circle(Vector2(1, 0), 5.2, cyan.darkened(0.15))
+		draw_circle(Vector2(2, -1), 2.4, Color(1.2, 1.35, 1.4))
+		# 枪口沿真实索敌方向转动，弹体与后坐力共用同一方向。
+		draw_line(_aim_dir * 10, _aim_dir * (25 - _recoil), dark, 7, true)
+		draw_line(_aim_dir * 13, _aim_dir * (26 - _recoil), steel, 3.2, true)
+		if _muzzle_flash > 0.0:
+			var p := _aim_dir * 28.0
+			var n := _aim_dir.orthogonal()
+			draw_colored_polygon(PackedVector2Array([p - n * 5, p + _aim_dir * 16, p + n * 5, p - _aim_dir * 3]), Color(0.55, 1.18, 1.35, _muzzle_flash / 0.13))
+			draw_circle(p, 3.0, Color.WHITE)
 
 
 class HoshinoCryoShatterVfx extends Node2D:
@@ -1296,16 +1392,17 @@ class HoshinoCryoShatterVfx extends Node2D:
 	var owner_player: Node2D = null
 	var _t: float = 0.0
 	var _hit: bool = false
+	var _has_pixels: bool = false
 
 	func _ready() -> void:
 		z_index = 45
+		_has_pixels = VfxManager.spawn_pixelfx("fx_cryo_shatter", global_position + Vector2(0.0, 28.0), 1.7, false, 0.0, Color(0.84, 1.16, 1.28, 1.0), 44) != null
 
 	func _process(delta: float) -> void:
 		_t += delta
 		if not _hit:
 			_hit = true
 			AudioSynth.play_sfx("stance_break", 1.15, 1.28, -5.0)
-			VfxManager.spawn_pixelfx("emp_nova", global_position, 2.2, false, 0.0, Color(0.45, 1.35, 1.65, 1.0))
 			VfxManager.spawn_sparks(global_position, Color(0.32, 0.96, 1.0), 18, 1.3)
 			for e in get_tree().get_nodes_in_group("enemies"):
 				if is_instance_valid(e) and e is Node2D and e.has_method("take_damage"):
@@ -1317,9 +1414,12 @@ class HoshinoCryoShatterVfx extends Node2D:
 		if _t >= 0.34:
 			queue_free()
 			return
-		queue_redraw()
+		if not _has_pixels:
+			queue_redraw()
 
 	func _draw() -> void:
+		if _has_pixels:
+			return
 		var u: float = clampf(_t / 0.34, 0.0, 1.0)
 		var a: float = 1.0 - u
 		var r: float = lerpf(24.0, 145.0, u)

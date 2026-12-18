@@ -397,6 +397,8 @@ static func instantiate_enemy(code: String, hp_mult: float = 1.0, dual_beat_snip
 			e = SuicideDrone.new()
 	if e != null:
 		e.set_meta("hp_scale_mult", hp_mult)
+		e.set_meta("art_code", code)
+		NeonArtUpgrade.attach_enemy(e, code)
 	return e
 
 static func apply_post_ready_scaling(e: EnemyBase) -> void:
@@ -409,22 +411,26 @@ static func apply_post_ready_scaling(e: EnemyBase) -> void:
 		e.hp = e.max_hp
 
 static func instantiate_boss(boss_id: String) -> EnemyBase:
+	var boss: EnemyBase = null
 	match boss_id:
 		"B01":
-			return BossesTier1To3.BossAresBastion.new()
+			boss = BossesTier1To3.BossAresBastion.new()
 		"B02":
-			return BossTitanMech.new()
+			boss = BossTitanMech.new()
 		"B03":
-			return BossesTier1To3.BossTempestValkyrie.new()
+			boss = BossesTier1To3.BossTempestValkyrie.new()
 		"B04":
-			return BossesTier1To3.BossArcadiaCarrier.new()
+			boss = BossesTier1To3.BossArcadiaCarrier.new()
 		"B05":
-			return BossesTier4.BossKageroZero.new()
+			boss = BossesTier4.BossKageroZero.new()
 		"B06":
-			return BossesTier4.BossChronosArbiter.new()
+			boss = BossesTier4.BossChronosArbiter.new()
 		"B07":
-			return BossesTier5.BossSurtrColossus.new()
+			boss = BossesTier5.BossSurtrColossus.new()
 		"B08":
-			return BossesTier5.BossOuroborosPrime.new()
+			boss = BossesTier5.BossOuroborosPrime.new()
 		_:
-			return BossTitanMech.new()
+			boss = BossTitanMech.new()
+	boss.set_meta("art_code", boss_id)
+	NeonArtUpgrade.attach_boss(boss, boss_id)
+	return boss
