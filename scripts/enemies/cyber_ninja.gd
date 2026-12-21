@@ -105,6 +105,7 @@ func _ai_tick(delta: float) -> void:
 
 		State.IAIDO_DASH:
 			state_timer -= delta
+			velocity.x = _slash_dir * 860.0 # 每帧重申，防受击击退覆写后空转（同猎犬扑咬）
 			if fmod(state_timer, 0.04) < delta:
 				VfxManager.spawn_afterimage([_anim], Color(0.0, 0.94, 1.0, 0.6))
 			_check_iaido_hit()

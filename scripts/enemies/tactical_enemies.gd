@@ -491,11 +491,14 @@ class AegisRelayDrone extends EnemyBase:
 			TelegraphBus.play_warn_sfx(TelegraphBus.SEM_GRN, 1.0, -3.5)
 
 	func _refresh_shield_links(delta: float) -> void:
-		# 清理失效友军
+		# 清理失效/超距友军：建立 640px、断链 720px 迟滞防抖；断链须清 shield_link_source，
+		# 否则减伤（enemy_base.take_damage）与护盾气泡绘制仍按旧链生效。
 		var valid_prev: Array[EnemyBase] = []
 		for a in _linked_allies:
-			if is_instance_valid(a) and not a.is_dead_ragdoll and a.hp > 0:
+			if is_instance_valid(a) and not a.is_dead_ragdoll and a.hp > 0 and a.global_position.distance_to(global_position) <= 720.0:
 				valid_prev.append(a)
+			elif is_instance_valid(a) and a.shield_link_source == self:
+				a.shield_link_source = null
 		_linked_allies = valid_prev
 
 		# 搜寻 640px 内最多 2 名非信标友军建立 75% 减伤绿盾共生链

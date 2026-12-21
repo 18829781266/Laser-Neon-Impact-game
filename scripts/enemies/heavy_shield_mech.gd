@@ -113,6 +113,7 @@ func _ai_tick(delta: float) -> void:
 
 		MechState.BASH_CHARGE:
 			state_timer -= delta
+			velocity.x = facing * 520.0 # 每帧重申，防受击击退覆写后空转（同猎犬扑咬）
 			if fmod(state_timer, 0.05) < delta:
 				VfxManager.spawn_afterimage([_anim], Color(0.0, 0.9, 1.0, 0.45))
 			if not _bash_hit_done and absf(target_player.global_position.x - global_position.x) < 62.0 and absf(dy) < 85.0:

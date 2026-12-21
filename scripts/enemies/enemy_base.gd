@@ -301,6 +301,8 @@ func take_damage(
 
 	if hp <= 0:
 		if is_boss:
+			# queue_free 帧末才生效，先关物理更新防 0 血再跑一帧 AI（与小怪死亡路径一致）。
+			set_physics_process(false)
 			_on_boss_defeated()
 		else:
 			_enter_parabolic_ragdoll_death(knockback)
