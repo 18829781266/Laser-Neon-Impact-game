@@ -25,7 +25,7 @@ const HOSHINO_FRAMES_PATH := "res://assets/sprites/hoshino_forge/godot/hoshino_f
 const HOSHINO_MUZZLE_PATH := "res://assets/sprites/hoshino_forge/muzzle_offsets.json"
 # 新主角精灵（银白亮甲版）：512 画布、脚底 y=496，0.25 缩放约 96px 高。
 # 改 false 整体切回旧 forge 外观；新资源缺失时自动回退旧图集。
-const USE_NEW_HERO_SPRITES := true
+const USE_NEW_HERO_SPRITES := false
 const NEW_RYAN_FRAMES_PATH := "res://assets/sprites/heroes_new/ryan_frames.tres"
 const NEW_HOSHINO_FRAMES_PATH := "res://assets/sprites/heroes_new/hoshino_frames.tres"
 const NEW_HOSHINO_MUZZLE_PATH := "res://assets/sprites/heroes_new/hoshino_muzzle_offsets.json"
