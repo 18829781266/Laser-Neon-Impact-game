@@ -7,6 +7,7 @@ var _failures: Array[String] = []
 var _checks: int = 0
 
 func _ready() -> void:
+	SaveManager.save_path = SaveManager.TEST_SAVE_PATH # 隔离存档，不污染真实存档
 	# 自动回归期间忽略外部窗口关闭请求，避免误关窗口产生不完整的通过记录。
 	get_tree().auto_accept_quit = false
 	# 发行版只读 PCK，截图和验证音频写入用户数据目录而非安装目录。

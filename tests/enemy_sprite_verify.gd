@@ -25,6 +25,7 @@ var enemies: Array = []
 var failures: Array[String] = []
 
 func _ready() -> void:
+	SaveManager.save_path = SaveManager.TEST_SAVE_PATH # 隔离存档，不污染真实存档
 	var bg := ColorRect.new()
 	bg.color = Color(0.05, 0.06, 0.11)
 	bg.size = Vector2(1280, 720)

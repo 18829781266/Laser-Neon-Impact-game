@@ -9,6 +9,7 @@ var failures: Array[String] = []
 var _finished_count: int = 0
 
 func _ready() -> void:
+	SaveManager.save_path = SaveManager.TEST_SAVE_PATH # 隔离存档，不污染真实存档
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var bg := ColorRect.new()
 	bg.color = Color(0.05, 0.06, 0.11)
