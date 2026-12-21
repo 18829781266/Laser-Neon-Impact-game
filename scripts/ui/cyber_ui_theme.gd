@@ -3,12 +3,6 @@ extends RefCounted
 ## 《霓虹冲击：Neon Breaker》统一赛博霓虹视觉系统与复用控件库
 ## - 提供高清晰度粗体中英文字体、统一切角/斜切装甲绘图工具、3D立体霓虹键帽、扫描线与发光扫光按钮
 
-const COL_BG_DEEP := Color(0.028, 0.044, 0.105, 0.94)
-const COL_BG_PANEL := Color(0.042, 0.065, 0.145, 0.92)
-const COL_BG_GLASS := Color(0.032, 0.052, 0.122, 0.84)
-const COL_BG_CARD := Color(0.052, 0.078, 0.165, 0.95)
-const COL_BG_DIM := Color(0.018, 0.026, 0.068, 0.78)
-
 const COL_CYAN := Color(0.06, 0.95, 1.0, 1.0)
 const COL_CYAN_SOFT := Color(0.28, 0.96, 1.0, 0.85)
 const COL_PINK := Color(1.0, 0.20, 0.58, 1.0)

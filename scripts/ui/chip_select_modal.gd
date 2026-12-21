@@ -134,6 +134,11 @@ func open_three_choices() -> void:
 	tw.tween_property(_pod_frame, "modulate:a", 1.0, 0.16)
 	AudioSynth.play_sfx("powerup", 0.95, 1.05, -3.5)
 
+## 死亡/通关结算时关闭：面板 layer 高于 HUD，不关会冻在结算上层。
+func close() -> void:
+	_current_options.clear()
+	visible = false
+
 func _select_option(idx: int) -> void:
 	if idx < 0 or idx >= _current_options.size():
 		return
