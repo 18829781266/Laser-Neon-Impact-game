@@ -321,6 +321,9 @@ class BossArmor extends ArmorPainter:
 	func _draw() -> void:
 		if not is_instance_valid(host) or host.hp <= 0:
 			return
+		# 三帧像素精灵已承担 Boss 本体外观，矢量装甲层不再叠加（关 USE_BOSS_SPRITES 即恢复）。
+		if host.boss_sprite_active():
+			return
 		match code:
 			"B01": _ares()
 			"B02": _titan()
