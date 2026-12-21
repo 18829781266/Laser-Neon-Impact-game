@@ -34,7 +34,10 @@ const USE_BOSS_SPRITES := true
 var _boss_sprite: AnimatedSprite2D = null
 # Tier 3 绿✚ 纳米护盾信标机共生供能链接源 (连接生效期间承受伤害减免 75% 且每秒回复体势!)
 var shield_link_source: Node2D = null
-var _top_telegraph_node: EnemyTelegraphOverlay = null
+# Boss 竞技场边界（生成时由 demo_stage 经 set_arena_bounds 注入；未注入时各 Boss 在 _ready 按出生点兜底）
+var arena_min_x: float = 5180.0
+var arena_max_x: float = 6320.0
+var _bounds_init: bool = false
 
 func _ready() -> void:
 	collision_layer = 2
@@ -124,24 +127,15 @@ func apply_enemy_sprite(anim: AnimatedSprite2D, code: String, fallback_path: Str
 			anim.play(initial_anim)
 	return false
 
-## 供子类在 z_index = 58 置顶层绘制绝不被爆炸遮挡的 108x54px 三件套主徽标与多拍时序槽!
-func _draw_telegraph_overlay(_overlay: CanvasItem) -> void:
-	pass
+## Boss 竞技场边界注入（8 个 Boss 共用，原各复制一份）。
+func set_arena_bounds(min_x: float, max_x: float) -> void:
+	arena_min_x = min_x
+	arena_max_x = max_x
+	_bounds_init = true
 
 ## 供具备本体俯冲/近身黄●弹反窗口的 Boss 重写 (如 B03 天坠螺旋断罪枪)
 func try_parry_melee(_by_player: Node2D) -> bool:
 	return false
-
-class EnemyTelegraphOverlay extends Node2D:
-	var host_enemy: EnemyBase = null
-	func _ready() -> void:
-		z_index = 58
-		z_as_relative = false
-	func _process(_delta: float) -> void:
-		queue_redraw()
-	func _draw() -> void:
-		if is_instance_valid(host_enemy) and not host_enemy.is_dead_ragdoll and host_enemy.hp > 0:
-			host_enemy._draw_telegraph_overlay(self)
 
 func _physics_process(delta: float) -> void:
 	if boss_sprite_active():

@@ -82,10 +82,7 @@ class BossSurtrColossus extends EnemyBase:
 		SLAG_ROLLERS
 	}
 
-	var arena_min_x: float = 5180.0
-	var arena_max_x: float = 6320.0
 	var floor_y: float = 620.0
-	var _bounds_init: bool = false
 
 	var phase: Phase = Phase.IDLE_MARCH
 	var phase_timer: float = 1.25
@@ -108,11 +105,6 @@ class BossSurtrColossus extends EnemyBase:
 	var _wave_x: float = 0.0
 	var _wave_dir: float = -1.0
 	var _wave_hit_done: bool = false
-
-	func set_arena_bounds(min_x: float, max_x: float) -> void:
-		arena_min_x = min_x
-		arena_max_x = max_x
-		_bounds_init = true
 
 	func _ready() -> void:
 		super._ready()
@@ -572,40 +564,6 @@ class BossSurtrColossus extends EnemyBase:
 		elif phase == Phase.MAGMA_WAVE_WINDUP:
 			TelegraphBus.draw_corridor(self, Vector2(f * 48.0, -36.0), Vector2(f, 0.0), 680.0, 36.0, 1.0 - phase_timer / 0.80, TelegraphBus.SEM_RED)
 
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if hp <= 0 or stance_broken_timer > 0.0:
-			return
-		var host := overlay as Node2D
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(0.0, -264.0))
-		var pos: Vector2 = safe["pos"]
-		var d := float(safe["dir"])
-		match phase:
-			Phase.SIG_BEAT1_FOUNTAIN:
-				var p := 1.0 - phase_timer / 0.85
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -48), [TelegraphBus.SEM_BLU, TelegraphBus.SEM_RED], 0, p)
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, p, "1拍·熔泉", 1.02, d)
-			Phase.SIG_BEAT_GAP:
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -48), [TelegraphBus.SEM_BLU, TelegraphBus.SEM_RED], 1, 0.0)
-			Phase.SIG_BEAT2_CLEAVE:
-				var p := 1.0 - phase_timer / 0.78
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -48), [TelegraphBus.SEM_BLU, TelegraphBus.SEM_RED], 1, p)
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, p, "2拍·重剑斩", 1.08, d)
-			Phase.CLAW_BEAT1_PUR:
-				var p := 1.0 - phase_timer / 0.86
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -48), [TelegraphBus.SEM_PUR, TelegraphBus.SEM_YEL], 0, p)
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_PUR, p, "1拍·破霸钳", 1.04, d)
-			Phase.CLAW_BEAT_GAP:
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -48), [TelegraphBus.SEM_PUR, TelegraphBus.SEM_YEL], 1, 0.0)
-			Phase.CLAW_BEAT2_YEL:
-				var p := 1.0 - phase_timer / 0.72
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -48), [TelegraphBus.SEM_PUR, TelegraphBus.SEM_YEL], 1, p)
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, p, "2拍·弹反核", 1.06, d)
-			Phase.MAGMA_WAVE_WINDUP:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.80, "跳避熔浪", 1.02, d)
-			Phase.SLAG_ROLLERS:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, 1.0 - phase_timer / 0.76, "清熔渣球", 0.98, d)
-
-
 # ==============================================================================
 # B08 (S25): 「OUROBOROS-Ω 衔尾蛇神明核心」 —— 终章双机械巨蛇神明 × 终焉三拍异色交响!
 # ==============================================================================
@@ -631,10 +589,7 @@ class BossOuroborosPrime extends EnemyBase:
 		OUROBOROS_REGEN_GRN
 	}
 
-	var arena_min_x: float = 5180.0
-	var arena_max_x: float = 6320.0
 	var floor_y: float = 620.0
-	var _bounds_init: bool = false
 
 	var phase: Phase = Phase.IDLE_SOVEREIGN
 	var phase_timer: float = 1.35
@@ -663,11 +618,6 @@ class BossOuroborosPrime extends EnemyBase:
 	const CHECKER_SECOND_WAVE_DELAY: float = 0.62
 	const CHECKER_FALL_TIME: float = 0.90
 	const CHECKER_HIT_RADIUS: float = 74.0
-
-	func set_arena_bounds(min_x: float, max_x: float) -> void:
-		arena_min_x = min_x
-		arena_max_x = max_x
-		_bounds_init = true
 
 	func _ready() -> void:
 		super._ready()
@@ -1275,41 +1225,3 @@ class BossOuroborosPrime extends EnemyBase:
 				var caption := "一波·躲避" if i % 2 == 0 else "二波·换位"
 				var rect := Rect2(_get_checker_strike_x(i) - global_position.x - CHECKER_HIT_RADIUS, gy - 136.0, CHECKER_HIT_RADIUS * 2.0, 140.0)
 				TelegraphBus.draw_boss_lightning_zone(self, rect, 1.0 - remaining / total, caption, remaining)
-
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if hp <= 0 or stance_broken_timer > 0.0:
-			return
-		var host := overlay as Node2D
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(0.0, -238.0))
-		var pos: Vector2 = safe["pos"]
-		var d := float(safe["dir"])
-		var three_beats := [TelegraphBus.SEM_BLU, TelegraphBus.SEM_PUR, TelegraphBus.SEM_YEL]
-		match phase:
-			Phase.SIG_BEAT1_HALF_SEA:
-				var p := 1.0 - phase_timer / 0.90
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -50), three_beats, 0, p)
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, p, "1拍·半场火海", 1.04, d)
-			Phase.SIG_GAP_1_2:
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -50), three_beats, 1, 0.0)
-			Phase.SIG_BEAT2_VOID_CHAIN:
-				var p := 1.0 - phase_timer / 0.74
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -50), three_beats, 1, p)
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_PUR, p, "2拍·虚空抓", 1.06, d)
-			Phase.SIG_GAP_2_3:
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -50), three_beats, 2, 0.0)
-			Phase.SIG_BEAT3_SINGULARITY:
-				var p := 1.0 - phase_timer / 0.80
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -50), three_beats, 2, p)
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, p, "3拍·终焉弹反!", 1.12, d)
-			Phase.RING_INNER_RED:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.78, "内环退开", 1.02, d)
-			Phase.RING_OUTER_RED:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / RING_OUTER_WARNING, "外环贴近", 1.02, d)
-			Phase.PINCER_GRAB_PUR:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_PUR, 1.0 - phase_timer / 0.86, "双蛇破霸钳", 1.04, d)
-			Phase.MIRROR_BOUNCE_YEL:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, 1.0 - phase_timer / 0.75, "折跃弹反", 1.04, d)
-			Phase.CHECKER_LIGHTNING:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, 1.0 - phase_timer / CHECKER_LEAD_TIME, "交错轰炸·横向躲避", 0.98, d)
-			Phase.OUROBOROS_REGEN_GRN:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_GRN, 1.0 - phase_timer / 3.2, "极性塔打断", 1.06, d)

@@ -51,10 +51,7 @@ class BossKageroZero extends EnemyBase:
 		CRESCENT_WAVE
 	}
 
-	var arena_min_x: float = 5180.0
-	var arena_max_x: float = 6320.0
 	var floor_y: float = 620.0
-	var _bounds_init: bool = false
 
 	var phase: Phase = Phase.IDLE_STALK
 	var phase_timer: float = 1.05
@@ -73,11 +70,6 @@ class BossKageroZero extends EnemyBase:
 	var _slash_flash_t: float = 0.0
 	var _slash_line_a: Vector2 = Vector2.ZERO
 	var _slash_line_b: Vector2 = Vector2.ZERO
-
-	func set_arena_bounds(min_x: float, max_x: float) -> void:
-		arena_min_x = min_x
-		arena_max_x = max_x
-		_bounds_init = true
 
 	func _ready() -> void:
 		super._ready()
@@ -569,35 +561,6 @@ class BossKageroZero extends EnemyBase:
 		elif phase in [Phase.SIG_CLONE_1, Phase.SIG_CLONE_2]:
 			TelegraphBus.draw_corridor(self, Vector2(0, -76), Vector2(facing, 0.0), 440.0, 38.0, clampf(1.0 - phase_timer / 0.72, 0.0, 1.0), TelegraphBus.SEM_RED)
 
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if hp <= 0 or stance_broken_timer > 0.0:
-			return
-		var host := overlay as Node2D
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(0.0, -192.0))
-		var pos: Vector2 = safe["pos"]
-		var d := float(safe["dir"])
-		match phase:
-			Phase.ZANSHIN_PREPOSE:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_MIRROR, 1.0 - phase_timer / 0.55, "见切起手", 1.0, d)
-			Phase.ZANSHIN_GUARD:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_MIRROR, 1.0 - phase_timer / 1.10, "停火/绕背", 1.08, d)
-			Phase.PUR_THROAT_GRAB_AIM:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_PUR, clampf(1.0 - phase_timer / 0.84, 0.0, 1.0), "锁喉破霸", 1.04, d)
-			Phase.IAI_FLOOR_SWEEP:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, clampf(1.0 - phase_timer / 0.75, 0.0, 1.0), "起跳避斩", 1.02, d)
-			Phase.CRESCENT_WAVE:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, clampf(1.0 - phase_timer / 0.72, 0.0, 1.0), "弦月弹反", 1.02, d)
-			Phase.SIG_CLONE_1:
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -48), [TelegraphBus.SEM_RED, TelegraphBus.SEM_RED, TelegraphBus.SEM_YEL], 0, clampf(1.0 - phase_timer / 0.72, 0.0, 1.0))
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, clampf(1.0 - phase_timer / 0.72, 0.0, 1.0), "1闪·次元斩", 1.0, d)
-			Phase.SIG_CLONE_2:
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -48), [TelegraphBus.SEM_RED, TelegraphBus.SEM_RED, TelegraphBus.SEM_YEL], 1, clampf(1.0 - phase_timer / 0.68, 0.0, 1.0))
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, clampf(1.0 - phase_timer / 0.68, 0.0, 1.0), "2闪·次元斩", 1.0, d)
-			Phase.SIG_FINAL_CRESCENT:
-				TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -48), [TelegraphBus.SEM_RED, TelegraphBus.SEM_RED, TelegraphBus.SEM_YEL], 2, clampf(1.0 - phase_timer / 0.74, 0.0, 1.0))
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, clampf(1.0 - phase_timer / 0.74, 0.0, 1.0), "终拍弹反!", 1.08, d)
-
-
 # ==============================================================================
 # B06 (S20): 「CHRONOS-IV 时空裁决官」 —— 反角落站桩炮台 × 天顶重力反转 × 停滞钟摆黄轮
 # ==============================================================================
@@ -606,10 +569,7 @@ class BossChronosArbiter extends EnemyBase:
 
 	enum Phase { IDLE_ORBIT, SIG_GRAV_WARN, SIG_GRAV_ACTIVE, CLOCK_HOVER_ORB, TIME_DOME_SPEAR, CLOCK_HAND_CHARGE, CLOCK_HAND_SWEEP }
 
-	var arena_min_x: float = 5180.0
-	var arena_max_x: float = 6320.0
 	var floor_y: float = 620.0
-	var _bounds_init: bool = false
 
 	var phase: Phase = Phase.IDLE_ORBIT
 	var phase_timer: float = 1.25
@@ -632,11 +592,6 @@ class BossChronosArbiter extends EnemyBase:
 	var _ceil_hit_icd: float = 0.0
 	var _hand_angle: float = 0.0
 	var _hand_hit_icd: float = 0.0
-
-	func set_arena_bounds(min_x: float, max_x: float) -> void:
-		arena_min_x = min_x
-		arena_max_x = max_x
-		_bounds_init = true
 
 	func _ready() -> void:
 		super._ready()
@@ -1043,20 +998,3 @@ class BossChronosArbiter extends EnemyBase:
 			draw_line(c, end_p, Color(1.0, 0.78, 0.15, 0.46), 30.0)
 			draw_line(c, end_p, TelegraphBus.COL_RED, 13.0)
 			draw_line(c, end_p, Color.WHITE, 5.0)
-
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if hp <= 0 or stance_broken_timer > 0.0:
-			return
-		var host := overlay as Node2D
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(0.0, -218.0))
-		var pos: Vector2 = safe["pos"]
-		var d := float(safe["dir"])
-		match phase:
-			Phase.SIG_GRAV_WARN:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, 1.0 - phase_timer / 0.95, "进青色锚罩", 1.08, d)
-			Phase.CLOCK_HOVER_ORB:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, 1.0 - phase_timer / 0.74, "停滞钟摆", 1.04, d)
-			Phase.CLOCK_HAND_CHARGE:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.82, "刻针扫射", 1.02, d)
-			Phase.TIME_DOME_SPEAR:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, 1.0 - phase_timer / 0.80, "裁决落雷", 0.98, d)

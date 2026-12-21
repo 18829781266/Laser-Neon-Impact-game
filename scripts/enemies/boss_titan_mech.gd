@@ -13,10 +13,6 @@ const TEX_MISSILE := preload("res://assets/sprites/boss/titan_missile.png")
 
 enum BossPhase { IDLE_COOL, MISSILE_SALVO, LASER_CHARGE, LASER_SWEEP, HYDRAULIC_STOMP, P2_DOOM_CHARGE }
 
-var arena_min_x: float = 5180.0
-var arena_max_x: float = 6320.0
-var _bounds_initialized: bool = false
-
 var phase: BossPhase = BossPhase.IDLE_COOL
 var phase_timer: float = 1.15
 var is_phase2_berserk: bool = false
@@ -39,11 +35,6 @@ var _laser_hit_icd: float = 0.0
 var _doom_max_time: float = 4.5
 var _kneel_offset_y: float = 0.0
 
-func set_arena_bounds(min_x: float, max_x: float) -> void:
-	arena_min_x = min_x
-	arena_max_x = max_x
-	_bounds_initialized = true
-
 func _ready() -> void:
 	super._ready()
 	max_hp = 1750
@@ -56,7 +47,7 @@ func _ready() -> void:
 	stance = max_stance
 	facing = -1.0
 
-	if not _bounds_initialized:
+	if not _bounds_init:
 		arena_min_x = global_position.x - 860.0
 		arena_max_x = global_position.x + 260.0
 
@@ -102,10 +93,10 @@ func _ready() -> void:
 	_emit_boss_hud(true)
 
 func _physics_process(delta: float) -> void:
-	if not _bounds_initialized and global_position.x > 10.0:
+	if not _bounds_init and global_position.x > 10.0:
 		arena_min_x = global_position.x - 860.0
 		arena_max_x = global_position.x + 260.0
-		_bounds_initialized = true
+		_bounds_init = true
 
 	if _laser_hit_icd > 0.0:
 		_laser_hit_icd -= delta
@@ -459,28 +450,6 @@ func _draw() -> void:
 	elif phase == BossPhase.P2_DOOM_CHARGE:
 		var prog := clampf(1.0 - phase_timer / _doom_max_time, 0.0, 1.0)
 		draw_circle(core_pos, 22.0 + prog * 18.0, Color(1.0, 0.12, 0.52, 0.34))
-
-func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-	if hp <= 0 or stance_broken_timer > 0.0:
-		return
-	var host := overlay as Node2D
-	if phase == BossPhase.LASER_CHARGE:
-		var prog := clampf(1.0 - phase_timer / 0.78, 0.0, 1.0)
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(-140.0, -250.0))
-		TelegraphBus.draw_badge(overlay, safe["pos"], TelegraphBus.SEM_RED, prog, "跳台避光", 1.05, float(safe["dir"]))
-	elif phase == BossPhase.MISSILE_SALVO:
-		var prog := clampf(1.0 - phase_timer / 0.52, 0.0, 1.0)
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(24.0, -298.0))
-		TelegraphBus.draw_badge(overlay, safe["pos"], TelegraphBus.SEM_BLU, prog, "巡航导弹雨", 1.0, float(safe["dir"]))
-	elif phase == BossPhase.HYDRAULIC_STOMP:
-		var prog := clampf(1.0 - phase_timer / 0.68, 0.0, 1.0)
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(-60.0, -210.0))
-		TelegraphBus.draw_badge(overlay, safe["pos"], TelegraphBus.SEM_RED, prog, "重踏", 1.0, float(safe["dir"]))
-	elif phase == BossPhase.P2_DOOM_CHARGE:
-		var prog := clampf(1.0 - phase_timer / _doom_max_time, 0.0, 1.0)
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(-30.0, -280.0))
-		TelegraphBus.draw_badge(overlay, safe["pos"], TelegraphBus.SEM_RED, prog, "破韧/登台", 1.12, float(safe["dir"]))
-
 
 # =========================================================================
 # 通用高扩展性 Boss 独立可锁定破坏部件 (供 B01~B08 全员复用!)

@@ -294,13 +294,6 @@ class RailgunTrooper extends EnemyBase:
 			draw_circle(muzzle_local, 7.0 + 9.0 * prog, Color(1.0, 0.88, 0.18, 0.45 + 0.45 * prog))
 			draw_circle(muzzle_local, 4.5, Color.WHITE)
 
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if _windup > 0.0 and not is_dead_ragdoll:
-			var prog := clampf(1.0 - _windup / WINDUP_SEC, 0.0, 1.0)
-			var safe := TelegraphBus.clamp_world_to_safe_local(overlay as Node2D, global_position + Vector2(0.0, -124.0))
-			TelegraphBus.draw_badge(overlay, safe["pos"], TelegraphBus.SEM_YEL, prog, "弹反", 0.96, float(safe["dir"]))
-
-
 # ==============================================================================
 # E05: 等离子迫击炮兵 (PlasmaMortarTech) —— 蓝■[退] 场地延迟封锁教官
 # ==============================================================================
@@ -411,13 +404,6 @@ class PlasmaMortarTech extends EnemyBase:
 			draw_circle(tube_tip, 8.0 + 7.0 * prog, Color(0.2, 0.65, 1.0, 0.55))
 			var tgt_local := to_local(_locked_target_pos)
 			TelegraphBus.draw_aoe_box(self, Rect2(tgt_local.x - 100.0, tgt_local.y - 42.0, 200.0, 46.0), prog, TelegraphBus.SEM_BLU, _anim_t)
-
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if _windup > 0.0 and not is_dead_ragdoll:
-			var prog := clampf(1.0 - _windup / WINDUP_SEC, 0.0, 1.0)
-			var safe := TelegraphBus.clamp_world_to_safe_local(overlay as Node2D, global_position + Vector2(0.0, -126.0))
-			TelegraphBus.draw_badge(overlay, safe["pos"], TelegraphBus.SEM_BLU, prog, "轰炸", 0.94, float(safe["dir"]))
-
 
 # ==============================================================================
 # E06: 纳米护盾信标机 (AegisRelayDrone) —— 实体像素无人机外观 (无绿十字加血图标)
@@ -559,13 +545,6 @@ class AegisRelayDrone extends EnemyBase:
 				var target_local := to_local(a.global_position + Vector2(0.0, -56.0))
 				draw_line(center, target_local, Color(beam_col.r, beam_col.g, beam_col.b, 0.26), 6.0, true)
 				draw_line(center, target_local, Color(0.75, 0.98, 1.0, 0.85), 2.0, true)
-
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if not _linked_allies.is_empty() and not is_dead_ragdoll:
-			var pulse := 0.5 + 0.5 * sin(_hover_t * 1.4)
-			var safe := TelegraphBus.clamp_world_to_safe_local(overlay as Node2D, global_position + Vector2(0.0, -108.0))
-			TelegraphBus.draw_badge(overlay, safe["pos"], TelegraphBus.SEM_GRN, pulse, "先断", 0.92, float(safe["dir"]))
-
 
 # ==============================================================================
 # E07: 磁链猎犬精英 (MagChainHound) —— 紫◆[破] 破霸体抓投 & 扑空硬直教官
@@ -719,13 +698,6 @@ class MagChainHound extends EnemyBase:
 		if _windup > 0.0:
 			var prog := clampf(1.0 - _windup / WINDUP_SEC, 0.0, 1.0)
 			TelegraphBus.draw_corridor(self, Vector2(f * 24.0, -32.0), Vector2(f, 0.0), 340.0, 26.0, prog, TelegraphBus.SEM_PUR)
-
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if _windup > 0.0 and not is_dead_ragdoll:
-			var prog := clampf(1.0 - _windup / WINDUP_SEC, 0.0, 1.0)
-			var safe := TelegraphBus.clamp_world_to_safe_local(overlay as Node2D, global_position + Vector2(0.0, -108.0))
-			TelegraphBus.draw_badge(overlay, safe["pos"], TelegraphBus.SEM_PUR, prog, "破霸", 0.96, float(safe["dir"]))
-
 
 # ==============================================================================
 # E08: 相位折射狙击手 (PhaseRefractSniper) —— >420px 远距折射盾 & Tier 5 双拍异色时序教官
@@ -966,23 +938,3 @@ class PhaseRefractSniper extends EnemyBase:
 			draw_circle(muzzle, 15.0 * fade, Color(col.r, col.g, col.b, 0.30 * fade))
 			draw_circle(muzzle, 6.0, Color.WHITE)
 			draw_string(CyberUiTheme.get_num_font(), muzzle + side * 25.0 + dir * 90.0, text, HORIZONTAL_ALIGNMENT_LEFT, 140, 10, Color(col.r, col.g, col.b, fade))
-
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if _phase_state == 0 or is_dead_ragdoll:
-			return
-		var safe := TelegraphBus.clamp_world_to_safe_local(overlay as Node2D, global_position + Vector2(0.0, -134.0))
-		var pos: Vector2 = safe["pos"]
-		var dir_f := float(safe["dir"])
-		if _phase_state == 1:
-			var prog := clampf(1.0 - _state_t / SINGLE_WINDUP_SEC, 0.0, 1.0)
-			TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, prog, "狙击", 0.95, dir_f)
-		elif _phase_state == 2:
-			var prog := clampf(1.0 - _state_t / BEAT1_BLU_SEC, 0.0, 1.0)
-			TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -44.0), [TelegraphBus.SEM_BLU, TelegraphBus.SEM_YEL], 0, prog)
-			TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, prog, "1拍灼带", 0.94, dir_f)
-		elif _phase_state == 3:
-			TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -44.0), [TelegraphBus.SEM_BLU, TelegraphBus.SEM_YEL], 1, 0.0)
-		elif _phase_state == 4:
-			var prog := clampf(1.0 - _state_t / BEAT2_YEL_SEC, 0.0, 1.0)
-			TelegraphBus.draw_multi_beat_strip(overlay, pos + Vector2(0, -44.0), [TelegraphBus.SEM_BLU, TelegraphBus.SEM_YEL], 1, prog)
-			TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, prog, "2拍弹反", 0.94, dir_f)

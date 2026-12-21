@@ -86,12 +86,6 @@ func _draw() -> void:
 		var prog := clampf(1.0 - _arm_timer / ARM_DURATION, 0.0, 1.0)
 		TelegraphBus.draw_aoe_box(self, Rect2(-98.0, -132.0, 196.0, 196.0), prog, TelegraphBus.SEM_BLU, _hover_t * 0.25)
 
-func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-	if _arming and not is_dead_ragdoll:
-		var prog := clampf(1.0 - _arm_timer / ARM_DURATION, 0.0, 1.0)
-		var safe := TelegraphBus.clamp_world_to_safe_local(overlay as Node2D, global_position + Vector2(0.0, -108.0))
-		TelegraphBus.draw_badge(overlay, safe["pos"], TelegraphBus.SEM_BLU, prog, "自爆", 0.94, float(safe["dir"]))
-
 func _self_destruct(center_pos: Vector2) -> void:
 	if _detonated:
 		return

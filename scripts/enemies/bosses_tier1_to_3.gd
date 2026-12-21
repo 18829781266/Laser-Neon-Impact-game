@@ -16,10 +16,7 @@ class BossAresBastion extends EnemyBase:
 
 	enum Phase { IDLE, BULL_WINDUP, BULL_CHARGE, WALL_STUN, HAMMER_SLAM, SHIELD_BASH, MORTAR_VOLLEY, SHIELD_RECHARGE }
 
-	var arena_min_x: float = 5180.0
-	var arena_max_x: float = 6320.0
 	var floor_y: float = 620.0
-	var _bounds_init: bool = false
 
 	var phase: Phase = Phase.IDLE
 	var phase_timer: float = 1.2
@@ -33,11 +30,6 @@ class BossAresBastion extends EnemyBase:
 	var _tank_shader_rect: ColorRect = null
 	var _tank_mat: ShaderMaterial = null
 	var _charge_hit_done: bool = false
-
-	func set_arena_bounds(min_x: float, max_x: float) -> void:
-		arena_min_x = min_x
-		arena_max_x = max_x
-		_bounds_init = true
 
 	func _ready() -> void:
 		super._ready()
@@ -453,26 +445,6 @@ class BossAresBastion extends EnemyBase:
 			var rx := 0.0 if f > 0.0 else -165.0
 			TelegraphBus.draw_aoe_box(self, Rect2(rx, -135.0, 165.0, 138.0), prog, TelegraphBus.SEM_RED, _anim_t)
 
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if hp <= 0 or stance_broken_timer > 0.0:
-			return
-		var host := overlay as Node2D
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(0.0, -222.0))
-		var pos: Vector2 = safe["pos"]
-		var d := float(safe["dir"])
-		match phase:
-			Phase.BULL_WINDUP:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.95, "冲锋引撞墙", 1.04, d)
-			Phase.HAMMER_SLAM:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.82, "裂地锤", 1.0, d)
-			Phase.SHIELD_BASH:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.66, "盾击", 0.96, d)
-			Phase.MORTAR_VOLLEY:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, 1.0 - phase_timer / 0.80, "电浆雨", 0.98, d)
-			Phase.SHIELD_RECHARGE:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_GRN, 1.0 - phase_timer / 2.2, "背击打断", 1.02, d)
-
-
 # ==============================================================================
 # B03 (S10): 「VALKYRIE-07 苍穹裂风使」 —— 六翼女武神 × 天坠断罪枪黄●交锋坠机大考
 # ==============================================================================
@@ -481,10 +453,7 @@ class BossTempestValkyrie extends EnemyBase:
 
 	enum Phase { IDLE_GROUND, AIR_HOVER, SIG_DIVE_AIM, SIG_DIVING, TWIN_LANCES, RAZOR_SWEEP, FEATHER_STORM, UPDRAFT_SPIN }
 
-	var arena_min_x: float = 5180.0
-	var arena_max_x: float = 6320.0
 	var floor_y: float = 620.0
-	var _bounds_init: bool = false
 
 	var phase: Phase = Phase.IDLE_GROUND
 	var phase_timer: float = 1.1
@@ -499,11 +468,6 @@ class BossTempestValkyrie extends EnemyBase:
 	var _dive_target_world: Vector2 = Vector2.ZERO
 	var _lances_fired: int = 0
 	var _ribbon_trail: Array[Vector2] = []
-
-	func set_arena_bounds(min_x: float, max_x: float) -> void:
-		arena_min_x = min_x
-		arena_max_x = max_x
-		_bounds_init = true
 
 	func _ready() -> void:
 		super._ready()
@@ -909,29 +873,6 @@ class BossTempestValkyrie extends EnemyBase:
 			var prog := clampf(1.0 - phase_timer / 0.68, 0.0, 1.0)
 			TelegraphBus.draw_aoe_box(self, Rect2(-168.0, -160.0, 336.0, 164.0), prog, TelegraphBus.SEM_RED, _anim_t)
 
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if hp <= 0 or stance_broken_timer > 0.0:
-			return
-		var host := overlay as Node2D
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(0.0, -188.0))
-		var pos: Vector2 = safe["pos"]
-		var d := float(safe["dir"])
-		match phase:
-			Phase.SIG_DIVE_AIM, Phase.SIG_DIVING:
-				var prog := 1.0 if phase == Phase.SIG_DIVING else clampf(1.0 - phase_timer / 0.85, 0.0, 1.0)
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, prog, "天坠弹反!", 1.10, d)
-			Phase.TWIN_LANCES:
-				if phase_timer > 0.26:
-					TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, 1.0 - (phase_timer - 0.26) / 0.72, "光梭弹反", 1.0, d)
-			Phase.RAZOR_SWEEP:
-				if phase_timer > 0.42:
-					TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - (phase_timer - 0.42) / 0.76, "掠袭起跳", 1.0, d)
-			Phase.FEATHER_STORM:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, 1.0 - phase_timer / 0.75, "羽刃雨", 0.98, d)
-			Phase.UPDRAFT_SPIN:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.68, "旋风远离", 0.98, d)
-
-
 # ==============================================================================
 # B04 专属翡翠水晶卫队子机 (110 HP 独立可锁定，支持发射 MODE_DRONE_RETURN 黄球与矩阵连线!)
 # ==============================================================================
@@ -1002,10 +943,7 @@ class BossArcadiaCarrier extends EnemyBase:
 
 	enum Phase { IDLE_FLOAT, SIG_TRINITY_MATRIX, ION_PILLARS, DRONE_PARRY_ORB, SCISSOR_CHARGE, SCISSOR_SWEEP }
 
-	var arena_min_x: float = 5180.0
-	var arena_max_x: float = 6320.0
 	var floor_y: float = 620.0
-	var _bounds_init: bool = false
 
 	var phase: Phase = Phase.IDLE_FLOAT
 	var phase_timer: float = 1.3
@@ -1019,11 +957,6 @@ class BossArcadiaCarrier extends EnemyBase:
 	var _matrix_drones_lost: int = 0
 	var _scissor_u: float = 0.0
 	var _scissor_hit_icd: float = 0.0
-
-	func set_arena_bounds(min_x: float, max_x: float) -> void:
-		arena_min_x = min_x
-		arena_max_x = max_x
-		_bounds_init = true
 
 	func _ready() -> void:
 		super._ready()
@@ -1430,20 +1363,3 @@ class BossArcadiaCarrier extends EnemyBase:
 				draw_line(orig_l, end_l, Color(1.0, 0.18, 0.42, 0.48), 32.0)
 				draw_line(orig_l, end_l, Color(0.2, 0.98, 0.85, 0.95), 14.0)
 				draw_line(orig_l, end_l, Color.WHITE, 5.5)
-
-	func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-		if hp <= 0 or stance_broken_timer > 0.0:
-			return
-		var host := overlay as Node2D
-		var safe := TelegraphBus.clamp_world_to_safe_local(host, global_position + Vector2(0.0, -158.0))
-		var pos: Vector2 = safe["pos"]
-		var d := float(safe["dir"])
-		match phase:
-			Phase.SIG_TRINITY_MATRIX:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_GRN, 1.0 - phase_timer / 4.2, "断绿链/电桩", 1.08, d)
-			Phase.DRONE_PARRY_ORB:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_YEL, 1.0 - phase_timer / 0.74, "弹反炸子机", 1.02, d)
-			Phase.SCISSOR_CHARGE:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_RED, 1.0 - phase_timer / 0.80, "交叉激光", 1.04, d)
-			Phase.ION_PILLARS:
-				TelegraphBus.draw_badge(overlay, pos, TelegraphBus.SEM_BLU, 1.0 - phase_timer / 0.82, "光柱阵", 0.98, d)

@@ -200,9 +200,3 @@ func _draw() -> void:
 	if state == MechState.BASH_WINDUP:
 		var prog := clampf(1.0 - state_timer / 0.60, 0.0, 1.0)
 		TelegraphBus.draw_corridor(self, Vector2(0, -48), Vector2(facing, 0), 165.0, 44.0, prog, TelegraphBus.SEM_RED)
-
-func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-	if state == MechState.BASH_WINDUP:
-		var prog := clampf(1.0 - state_timer / 0.60, 0.0, 1.0)
-		var info := TelegraphBus.clamp_world_to_safe_local(self, global_position + Vector2(0, -158))
-		TelegraphBus.draw_badge(overlay, info["pos"] as Vector2, TelegraphBus.SEM_RED, prog, "盾冲", 0.92, float(info["dir"]))

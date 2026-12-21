@@ -187,9 +187,3 @@ func _check_iaido_hit() -> void:
 
 func _draw() -> void:
 	super._draw()
-
-func _draw_telegraph_overlay(overlay: CanvasItem) -> void:
-	if state == State.SLASH_TELEGRAPH:
-		var prog := clampf(1.0 - state_timer / 0.48, 0.0, 1.0)
-		var info := TelegraphBus.clamp_world_to_safe_local(self, global_position + Vector2(0, -162))
-		TelegraphBus.draw_badge(overlay, info["pos"] as Vector2, TelegraphBus.SEM_RED, prog, "居合", 0.94, float(info["dir"]))
