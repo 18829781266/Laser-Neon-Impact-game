@@ -23,6 +23,14 @@ const FORGE_SPRITE_OFFSET := Vector2(-288.0, -480.0)
 const RYAN_FRAMES_PATH := "res://assets/sprites/ryan_forge/godot/ryan_forge.tres"
 const HOSHINO_FRAMES_PATH := "res://assets/sprites/hoshino_forge/godot/hoshino_forge.tres"
 const HOSHINO_MUZZLE_PATH := "res://assets/sprites/hoshino_forge/muzzle_offsets.json"
+# 新主角精灵（银白亮甲版）：512 画布、脚底 y=496，0.25 缩放约 96px 高。
+# 改 false 整体切回旧 forge 外观；新资源缺失时自动回退旧图集。
+const USE_NEW_HERO_SPRITES := true
+const NEW_RYAN_FRAMES_PATH := "res://assets/sprites/heroes_new/ryan_frames.tres"
+const NEW_HOSHINO_FRAMES_PATH := "res://assets/sprites/heroes_new/hoshino_frames.tres"
+const NEW_HOSHINO_MUZZLE_PATH := "res://assets/sprites/heroes_new/hoshino_muzzle_offsets.json"
+const NEW_SPRITE_SCALE := Vector2(0.25, 0.25)
+const NEW_SPRITE_OFFSET := Vector2(-256.0, -496.0)
 const SHADER_ARC_OVERLOAD_BEAM := preload("res://assets/shaders/arc_overload_beam.gdshader")
 
 var char_id: String = "ryan"
@@ -120,6 +128,7 @@ var _active_arc_beam_fx: ArcOverloadPulseVfx = null # 当前激活中的星野 [
 var _active_muzzle_pulse: Node2D = null # 当前激活中的常规/散弹/火箭枪口焰，每帧随枪口位移同步
 
 var _sprite_frames_bank: Dictionary = {}
+var _sprite_is_new: Dictionary = {}
 var _hoshino_muzzle_frames: Dictionary = {}
 
 func _ready() -> void:
@@ -132,16 +141,24 @@ func _ready() -> void:
 	GameManager.enemy_killed.connect(_on_enemy_killed)
 
 func _load_forge_sprite_frames() -> void:
-	var ryan_sf := load(RYAN_FRAMES_PATH) as SpriteFrames
-	var hoshino_sf := load(HOSHINO_FRAMES_PATH) as SpriteFrames
-	if ryan_sf != null:
-		_sprite_frames_bank["ryan"] = ryan_sf
-	if hoshino_sf != null:
-		_sprite_frames_bank["hoshino"] = hoshino_sf
+	var paths := {"ryan": RYAN_FRAMES_PATH, "hoshino": HOSHINO_FRAMES_PATH}
+	var new_paths := {"ryan": NEW_RYAN_FRAMES_PATH, "hoshino": NEW_HOSHINO_FRAMES_PATH}
+	for cid in paths:
+		var use_new: bool = USE_NEW_HERO_SPRITES and ResourceLoader.exists(new_paths[cid])
+		var sf := load(new_paths[cid] if use_new else paths[cid]) as SpriteFrames
+		if sf == null and use_new:
+			use_new = false
+			sf = load(paths[cid]) as SpriteFrames
+		if sf != null:
+			_sprite_frames_bank[cid] = sf
+			_sprite_is_new[cid] = use_new
+	var ryan_sf: SpriteFrames = _sprite_frames_bank.get("ryan")
+	var hoshino_sf: SpriteFrames = _sprite_frames_bank.get("hoshino")
 	_hoshino_muzzle_frames.clear()
-	if FileAccess.file_exists(HOSHINO_MUZZLE_PATH):
+	var muzzle_path := NEW_HOSHINO_MUZZLE_PATH if bool(_sprite_is_new.get("hoshino", false)) else HOSHINO_MUZZLE_PATH
+	if FileAccess.file_exists(muzzle_path):
 		var parser := JSON.new()
-		if parser.parse(FileAccess.get_file_as_string(HOSHINO_MUZZLE_PATH)) == OK and parser.data is Dictionary:
+		if parser.parse(FileAccess.get_file_as_string(muzzle_path)) == OK and parser.data is Dictionary:
 			var clips: Dictionary = parser.data.get("clips", {})
 			for clip_name in clips:
 				var points: Variant = clips[clip_name]
@@ -231,6 +248,14 @@ func apply_character(new_char_id: String, reset_vitals: bool = false) -> void:
 
 	if _sprite_frames_bank.has(char_id):
 		anim_sprite.sprite_frames = _sprite_frames_bank[char_id] as SpriteFrames
+		if bool(_sprite_is_new.get(char_id, false)):
+			anim_sprite.offset = NEW_SPRITE_OFFSET
+			anim_sprite.scale = NEW_SPRITE_SCALE
+			anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		else:
+			anim_sprite.offset = FORGE_SPRITE_OFFSET
+			anim_sprite.scale = FORGE_SPRITE_SCALE
+			anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		anim_sprite.play(&"idle")
 
 	var bonus_hp := SaveManager.get_bonus_hp()
