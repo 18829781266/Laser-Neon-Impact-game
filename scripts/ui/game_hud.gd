@@ -187,7 +187,7 @@ func toggle_pause_menu() -> void:
 
 func _open_pause_menu() -> void:
 	_is_paused_by_hud = true
-	get_tree().paused = true
+	GameManager.set_pause_reason("hud_pause", true)
 	AudioSynth.play_sfx("ui_click", 0.92, 1.0, -3.0)
 	if _pause_stats_lbl:
 		var mins := int(GameManager.stage_time) / 60
@@ -215,7 +215,7 @@ func _close_pause_menu() -> void:
 		return
 	_is_paused_by_hud = false
 	_pause_panel.visible = false
-	get_tree().paused = false
+	GameManager.set_pause_reason("hud_pause", false)
 	AudioSynth.play_sfx("ui_click", 1.06, 1.14, -4.0)
 
 func show_defeat_panel() -> void:
@@ -444,7 +444,7 @@ func _build_pause_overlay() -> void:
 	btn_retry.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_is_paused_by_hud = false
-		get_tree().paused = false
+		GameManager.clear_pause_reasons()
 		retry_requested.emit()
 	)
 	frame.add_child(btn_retry)
@@ -466,7 +466,7 @@ func _build_pause_overlay() -> void:
 	btn_menu.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_is_paused_by_hud = false
-		get_tree().paused = false
+		GameManager.clear_pause_reasons()
 		menu_requested.emit()
 	)
 	frame.add_child(btn_menu)
@@ -572,7 +572,7 @@ func _build_settlement_dashboard() -> void:
 	_btn_next_stage.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("powerup", 1.0, 1.08, -2.0)
 		_is_settlement_open = false
-		get_tree().paused = false
+		GameManager.clear_pause_reasons()
 		next_stage_requested.emit()
 	)
 	_settlement_frame.add_child(_btn_next_stage)
@@ -583,7 +583,7 @@ func _build_settlement_dashboard() -> void:
 	btn_retry.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_is_settlement_open = false
-		get_tree().paused = false
+		GameManager.clear_pause_reasons()
 		retry_requested.emit()
 	)
 	_settlement_frame.add_child(btn_retry)
@@ -594,7 +594,7 @@ func _build_settlement_dashboard() -> void:
 	btn_menu.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_is_settlement_open = false
-		get_tree().paused = false
+		GameManager.clear_pause_reasons()
 		menu_requested.emit()
 	)
 	_settlement_frame.add_child(btn_menu)
@@ -674,7 +674,8 @@ func _show_dashboard(victory: bool, stats: Dictionary) -> void:
 	_is_paused_by_hud = false
 	_pause_panel.visible = false
 	_is_settlement_open = true
-	get_tree().paused = true
+	GameManager.set_pause_reason("settlement", true)
+	GameManager.set_pause_reason("hud_pause", false)
 	_settlement_panel.visible = true
 
 	var kills: int = int(stats.get("kills", 0))

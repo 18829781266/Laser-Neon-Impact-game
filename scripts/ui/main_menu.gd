@@ -26,7 +26,7 @@ var _boss_select_overlay: Control
 func _ready() -> void:
 	GameManager.in_combat_stage = false
 	Engine.time_scale = 1.0
-	get_tree().paused = false
+	GameManager.clear_pause_reasons()
 	AudioSynth.set_boss_bgm(false, 1.0)
 	_build_menu()
 	_refresh_selection_visuals(false)
