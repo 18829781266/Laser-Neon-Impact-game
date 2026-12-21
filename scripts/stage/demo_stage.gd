@@ -27,7 +27,6 @@ var camera: Camera2D
 var hud: GameHud
 var cutin_layer: UltimateCutIn
 var boss_warning_layer: BossWarningOverlay
-var boss_card_layer: BossEntranceCard
 var chip_modal: ChipSelectModal
 var vfx_layer: Node2D
 var props_root: Node2D
@@ -502,9 +501,6 @@ func _setup_ui_layers() -> void:
 	boss_warning_layer.warning_finished.connect(_on_boss_warning_finished)
 	add_child(boss_warning_layer)
 
-	boss_card_layer = BossEntranceCard.new()
-	boss_card_layer.card_finished.connect(_on_boss_card_finished)
-	add_child(boss_card_layer)
 
 func _on_next_stage_requested() -> void:
 	var next_id := CampaignData.get_next_stage_id(stage_id)
@@ -544,7 +540,7 @@ func _activate_zone(z_idx: int) -> void:
 		_boss_warning_active = true
 		_zone_combat_active = false
 		if is_instance_valid(player):
-			player.invuln_timer = maxf(player.invuln_timer, 5.4) # WARNING 横幅 + 登场卡演出全程
+			player.invuln_timer = maxf(player.invuln_timer, 2.6) # WARNING 横幅全程
 		hud.set_custom_zone_banner("⚠ WARNING", "%s · 领主高能反应接近" % str(binfo["name"]), 3)
 		AudioSynth.play_boss_entrance_bgm()
 		if is_instance_valid(boss_warning_layer):
@@ -565,16 +561,6 @@ func _activate_zone(z_idx: int) -> void:
 	_spawn_wave_array(first_wave, z_idx, false)
 
 func _on_boss_warning_finished() -> void:
-	if _stage_finished or _pending_boss_id == "":
-		return
-	# WARNING 横幅后接 Boss 登场立绘卡全屏演出；卡图缺失则直接生成 Boss
-	if is_instance_valid(boss_card_layer) and boss_card_layer.play_card(_pending_boss_id, 2.6):
-		GameManager.set_pause_reason("boss_card", true) # 演出期间冻结战场，卡层 PROCESS_MODE_ALWAYS 不受影响
-		return
-	_spawn_pending_boss()
-
-func _on_boss_card_finished() -> void:
-	GameManager.set_pause_reason("boss_card", false) # 只解自己的冻，暂停菜单/结算仍生效
 	if _stage_finished or _pending_boss_id == "":
 		return
 	_spawn_pending_boss()
