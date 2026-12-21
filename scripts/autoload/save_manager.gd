@@ -6,6 +6,7 @@ signal chips_changed(new_total: int)
 signal upgrades_changed
 
 const SAVE_PATH: String = "user://neon_breaker_save.json"
+const TEST_SAVE_PATH: String = "user://neon_breaker_test_save.json"
 var save_path: String = SAVE_PATH # 测试可指向隔离路径，避免污染真实存档
 
 var cyber_chips: int = 120 # 初始赠送120枚芯片方便玩家立即体验工坊强化!
@@ -257,6 +258,11 @@ func get_stage_rank(stage_id: String) -> String:
 	return str(cleared_stages.get(stage_id, ""))
 
 func _ready() -> void:
+	# tests/ 场景 (含未来新增入口) 或 --test-save 时默认走隔离存档，加载前切换不碰真实档
+	for arg in OS.get_cmdline_args() + OS.get_cmdline_user_args():
+		if arg.contains("res://tests/") or arg == "--test-save":
+			save_path = TEST_SAVE_PATH
+			break
 	load_game()
 
 func reset_run_chips() -> void:

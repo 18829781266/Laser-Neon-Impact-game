@@ -8,6 +8,7 @@ const BGM_MIX_RATE: int = 22050
 const BOSS_WARNING_USER: AudioStreamMP3 = preload("res://assets/audio/boss_warning_user.mp3")
 
 var _sfx_cache: Dictionary = {}
+var _warned_unknown_sfx: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _rr_idx: int = 0
 var _beam_loop_player: AudioStreamPlayer
@@ -64,6 +65,9 @@ func play_boss_entrance_bgm() -> void:
 
 func play_sfx(sfx_name: String, pitch_min: float = 0.95, pitch_max: float = 1.05, vol_db: float = -4.0) -> void:
 	if not _sfx_cache.has(sfx_name):
+		if not _warned_unknown_sfx.has(sfx_name):
+			_warned_unknown_sfx[sfx_name] = true
+			push_warning("AudioSynth: unknown sfx '%s'" % sfx_name)
 		return
 	for p in _players:
 		if not p.playing:
@@ -216,6 +220,25 @@ func _prebuild_sfx() -> void:
 		var env := sin(PI * t / dur)
 		var freq := lerpf(320.0, 1180.0, t / dur)
 		return sin(TAU * freq * t) * env * 0.6
+	)
+
+	# 敌方/Boss 突进：比玩家 dash 更低沉厚重的机甲破空声 (低频推进 + 气流噪声)
+	_sfx_cache["enemy_dash"] = _make_filtered_wav(0.28, 0.30, func(t: float, dur: float) -> float:
+		var u := t / dur
+		var env := sin(PI * pow(u, 0.70))
+		var thrust := sin(TAU * lerpf(150.0, 640.0, pow(u, 0.65)) * t) * 0.55
+		var rush := _hash_noise(t, 43791.3) * 0.42
+		return clampf((thrust + rush) * env, -1.0, 1.0)
+	)
+
+	# 敌方/Boss 重型激光：高频电离扫频下坠 + 低频能量轰鸣 (区别于预警音与玩家武器)
+	_sfx_cache["heavy_laser"] = _make_filtered_wav(0.38, 0.42, func(t: float, dur: float) -> float:
+		var u := t / dur
+		var env := pow(1.0 - u, 1.25)
+		var zap := tanh(sin(TAU * lerpf(1480.0, 210.0, pow(u, 0.60)) * t) * 1.6) * 0.52
+		var sub := sin(TAU * lerpf(170.0, 46.0, pow(u, 0.50)) * t) * 0.62
+		var crack := _hash_noise(t, 76123.9) * exp(-t * 22.0) * 0.30
+		return clampf((zap + sub + crack) * env, -1.0, 1.0)
 	)
 
 	_sfx_cache["ult_trigger"] = _make_wav(0.55, func(t: float, dur: float) -> float:
