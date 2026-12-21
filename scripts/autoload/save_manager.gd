@@ -6,6 +6,7 @@ signal chips_changed(new_total: int)
 signal upgrades_changed
 
 const SAVE_PATH: String = "user://neon_breaker_save.json"
+var save_path: String = SAVE_PATH # 测试可指向隔离路径，避免污染真实存档
 
 var cyber_chips: int = 120 # 初始赠送120枚芯片方便玩家立即体验工坊强化!
 
@@ -343,29 +344,48 @@ func get_bonus_shield() -> float:
 
 func save_game() -> void:
 	var data := {
+		"version": 1,
 		"cyber_chips": cyber_chips,
 		"upgrades": upgrades,
 		"cleared_stages": cleared_stages,
 	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data, "\t"))
-
-func load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
-		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	# 原子写：先写临时文件，旧档备份为 .bak，再改名替换；写一半崩溃不伤原档
+	var tmp_path := save_path + ".tmp"
+	var f := FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
 		return
+	f.store_string(JSON.stringify(data, "\t"))
+	f.close()
+	if FileAccess.file_exists(save_path):
+		DirAccess.copy_absolute(save_path, save_path + ".bak")
+	if DirAccess.rename_absolute(tmp_path, save_path) != OK:
+		DirAccess.remove_absolute(save_path)
+		DirAccess.rename_absolute(tmp_path, save_path)
+
+func load_game() -> void:
+	if _try_load(save_path):
+		return
+	_try_load(save_path + ".bak") # 主档损坏/缺失时回退备份
+
+func _try_load(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return false
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
-	if parsed is Dictionary:
-		var d: Dictionary = parsed
-		cyber_chips = int(d.get("cyber_chips", 120))
-		var cs: Variant = d.get("cleared_stages", {})
-		if cs is Dictionary:
-			cleared_stages = (cs as Dictionary).duplicate()
-		var upg: Variant = d.get("upgrades", {})
-		if upg is Dictionary:
-			for k in upgrades.keys():
-				if (upg as Dictionary).has(k):
-					upgrades[k] = clampi(int((upg as Dictionary)[k]), 0, 5)
+	if not (parsed is Dictionary):
+		return false
+	var d: Dictionary = parsed
+	var chips_v: Variant = d.get("cyber_chips", 120)
+	cyber_chips = maxi(0, int(chips_v)) if chips_v is int or chips_v is float else 120
+	var cs: Variant = d.get("cleared_stages", {})
+	if cs is Dictionary:
+		cleared_stages = (cs as Dictionary).duplicate()
+	var upg: Variant = d.get("upgrades", {})
+	if upg is Dictionary:
+		for k in upgrades.keys():
+			var lv: Variant = (upg as Dictionary).get(k, 0)
+			if lv is int or lv is float:
+				upgrades[k] = clampi(int(lv), 0, 5)
+	return true

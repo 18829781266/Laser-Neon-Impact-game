@@ -30,6 +30,7 @@ var is_ult_active: bool = false
 
 var _hitstop_end_usec: int = 0
 var _in_hitstop: bool = false
+var _pause_reasons: Dictionary = {} # 暂停原因集合：任一原因存在即暂停，各主人只开关自己的原因
 
 func _enter_tree() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -38,8 +39,7 @@ func _enter_tree() -> void:
 func _process(delta: float) -> void:
 	if _in_hitstop and Time.get_ticks_usec() >= _hitstop_end_usec:
 		_in_hitstop = false
-		if not get_tree().paused:
-			Engine.time_scale = 1.0
+		Engine.time_scale = 1.0 # 暂停中到期也必须恢复，否则恢复暂停后永久慢动作
 
 	if get_tree().paused:
 		return
@@ -52,6 +52,18 @@ func _process(delta: float) -> void:
 				current_combo = 0
 				combo_updated.emit(0)
 
+## 暂停所有权收口：暂停菜单/结算/Boss登场卡各自登记原因，互不解冻。
+func set_pause_reason(reason: String, on: bool) -> void:
+	if on:
+		_pause_reasons[reason] = true
+	else:
+		_pause_reasons.erase(reason)
+	get_tree().paused = not _pause_reasons.is_empty()
+
+func clear_pause_reasons() -> void:
+	_pause_reasons.clear()
+	get_tree().paused = false
+
 func reset_stage_stats() -> void:
 	current_combo = 0
 	max_combo = 0
@@ -63,6 +75,7 @@ func reset_stage_stats() -> void:
 	is_ult_active = false
 	_in_hitstop = false
 	Engine.time_scale = 1.0
+	clear_pause_reasons()
 	SaveManager.reset_run_chips()
 
 func award_run_chips(amount: int) -> void:
