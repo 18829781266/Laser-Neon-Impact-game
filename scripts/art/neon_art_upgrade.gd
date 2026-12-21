@@ -15,7 +15,9 @@ static func attach_enemy(host: EnemyBase, code: String) -> void:
 		"E08": "res://assets/sprites/enemies_forge/sniper_forge/godot/sniper_forge.tres",
 	}
 	var layer: Node2D
-	if ResourceLoader.exists(frame_paths.get(code, "")):
+	# 新图集（enemies_new/，路径表复用 EnemyBase 的）或旧 forge 任一存在即挂精修层，
+	# 防清理旧 forge 后新精灵完好却被矢量装甲隐藏。
+	if (EnemyBase.USE_NEW_ENEMY_SPRITES and ResourceLoader.exists(str(EnemyBase.NEW_ENEMY_FRAMES.get(code, "")))) or ResourceLoader.exists(frame_paths.get(code, "")):
 		layer = preload("res://scripts/art/enemy_sprite_refinement.gd").new()
 	else:
 		layer = EnemyArmor.new()

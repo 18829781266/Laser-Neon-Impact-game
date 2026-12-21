@@ -7,6 +7,8 @@ var stage_id: String = "S01"
 var accent := Color(0.2, 1.0, 1.0)
 var t: float = 0.0
 var variant: int = 0
+var _vis_l: float = -100000.0 # 本帧可见横坐标区间 (含余量)，区间外建筑跳过绘制
+var _vis_r: float = 100000.0
 const INK := Color(0.045, 0.065, 0.12, 0.80)
 const MID := Color(0.09, 0.13, 0.21, 0.88)
 
@@ -43,10 +45,19 @@ func _windows(x: float, y: float, w: float, h: float, col: Color, spacing: float
 			if (xx + yy + variant * 13) % 5 != 0:
 				draw_rect(Rect2(xx, yy, 8, 3), Color(col.r, col.g, col.b, 0.22 + 0.08 * sin(t + xx)))
 
+func _offscreen(x0: float, x1: float) -> bool:
+	return x1 < _vis_l or x0 > _vis_r
+
 func _draw() -> void:
+	# 只画相机可见横坐标区间 (128px 余量覆盖镜头平滑/震屏的帧间移动)，画面效果不变
+	var inv := get_canvas_transform().affine_inverse()
+	var vp_size := get_viewport().get_visible_rect().size
+	_vis_l = to_local(inv * Vector2.ZERO).x - 128.0
+	_vis_r = to_local(inv * vp_size).x + 128.0
 	var tint := Color(accent.r, accent.g, accent.b, 0.45)
 	# 天际线消光，使人物、敌人与读招始终优先。
-	draw_rect(Rect2(-200, 0, 6800, 620), Color(0.015, 0.025, 0.07, 0.12))
+	var dim_l := maxf(-200.0, _vis_l)
+	draw_rect(Rect2(dim_l, 0, minf(6600.0, _vis_r) - dim_l, 620), Color(0.015, 0.025, 0.07, 0.12))
 	match arena_id:
 		"A01": _city(tint)
 		"A02": _factory(tint)
@@ -57,12 +68,16 @@ func _draw() -> void:
 	# 各关施工编号与分区标记，让同地区关卡也有明确路线变化。
 	for zone in range(4):
 		var x := zone * 1650.0 + 1150.0
+		if _offscreen(x - 150.0, x + 310.0):
+			continue
 		draw_line(Vector2(x - 150, 600), Vector2(x + 150, 600), Color(accent.r, accent.g, accent.b, 0.23), 2)
 		draw_string(CyberUiTheme.get_num_font(), Vector2(x, 594), "%s // SECTOR %02d" % [stage_id, zone + 1], HORIZONTAL_ALIGNMENT_LEFT, 310, 15, Color(accent.r, accent.g, accent.b, 0.40))
 
 func _city(col: Color) -> void:
 	for i in range(20):
 		var x := i * 340.0 - 100.0
+		if _offscreen(x, x + 205.0):
+			continue
 		var h := 170.0 + float((i * 73 + variant * 31) % 170)
 		_box(x, 485 - h, 205, h + 135, INK, Color(0.16, 0.24, 0.38))
 		_windows(x, 485 - h, 205, h, col)
@@ -75,6 +90,8 @@ func _city(col: Color) -> void:
 func _factory(col: Color) -> void:
 	for i in range(14):
 		var x := i * 470.0
+		if _offscreen(x - 20.0, x + 410.0):
+			continue
 		_box(x, 390, 410, 230, INK, Color(0.25, 0.19, 0.18))
 		for j in range(3):
 			var cx := x + 65 + j * 127
@@ -91,6 +108,8 @@ func _factory(col: Color) -> void:
 func _maglev(col: Color) -> void:
 	for i in range(10):
 		var x := i * 690.0
+		if _offscreen(x, x + 845.0):
+			continue
 		# 车顶流线型舱体、受电弓、轨道消隐线和远处风力机。
 		var hull := PackedVector2Array([Vector2(x, 566), Vector2(x + 70, 520), Vector2(x + 560, 520), Vector2(x + 670, 572), Vector2(x + 640, 616), Vector2(x + 18, 616)])
 		draw_colored_polygon(hull, Color(0.07, 0.14, 0.20, 0.94))
@@ -114,6 +133,8 @@ func _maglev(col: Color) -> void:
 func _hive(col: Color) -> void:
 	for i in range(16):
 		var x := i * 420.0
+		if _offscreen(x, x + 355.0):
+			continue
 		_box(x, 140, 355, 480, INK, Color(0.15, 0.31, 0.28))
 		for s in [-1.0, 1.0]:
 			_box(x + 175 + s * 113, 70, 24, 550, MID, col)
@@ -132,6 +153,8 @@ func _hive(col: Color) -> void:
 func _storm(col: Color) -> void:
 	for i in range(13):
 		var x := i * 530.0
+		if _offscreen(x, x + 420.0):
+			continue
 		_box(x, 342, 420, 278, INK, Color(0.22, 0.19, 0.35))
 		var cx := x + 210
 		_box(cx - 60, 204, 120, 416, Color(0.055, 0.06, 0.13), Color(0.37, 0.30, 0.51))
@@ -158,6 +181,8 @@ func core_clock(c: Vector2, r: float, col: Color, offset: int) -> void:
 func _reactor(col: Color) -> void:
 	for i in range(8):
 		var x := i * 850.0 + 280
+		if _offscreen(x - 219.0, x + 219.0):
+			continue
 		var c := Vector2(x, 318)
 		draw_circle(c, 165, Color(0.035, 0.035, 0.07, 0.95))
 		_ring(c, 160, col, 8)
