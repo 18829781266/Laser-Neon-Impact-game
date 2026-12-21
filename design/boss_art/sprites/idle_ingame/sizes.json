@@ -1,0 +1,178 @@
+[
+  {
+    "stage": "S03",
+    "code": "ARES-01",
+    "name": "重盾破城者",
+    "collision": [
+      104,
+      184
+    ],
+    "src_bbox": [
+      40,
+      130,
+      472,
+      496
+    ],
+    "out": [
+      217,
+      184
+    ],
+    "scale_vs_512": 0.5027,
+    "file": "S03_ARES-01_重盾破城者_ingame_217x184.png",
+    "offset_y": -92.0
+  },
+  {
+    "stage": "S06",
+    "code": "TITAN-09",
+    "name": "霓虹粉碎者",
+    "collision": [
+      138,
+      256
+    ],
+    "src_bbox": [
+      40,
+      79,
+      472,
+      496
+    ],
+    "out": [
+      265,
+      256
+    ],
+    "scale_vs_512": 0.6139,
+    "file": "S06_TITAN-09_霓虹粉碎者_ingame_265x256.png",
+    "offset_y": -128.0
+  },
+  {
+    "stage": "S10",
+    "code": "VALKYRIE-07",
+    "name": "苍穹裂风使",
+    "collision": [
+      82,
+      154
+    ],
+    "src_bbox": [
+      49,
+      64,
+      463,
+      496
+    ],
+    "out": [
+      148,
+      154
+    ],
+    "scale_vs_512": 0.3565,
+    "file": "S10_VALKYRIE-07_苍穹裂风使_ingame_148x154.png",
+    "offset_y": -77.0
+  },
+  {
+    "stage": "S15",
+    "code": "ARCADIA-X",
+    "name": "神圣蜂巢母舰",
+    "collision": [
+      186,
+      128
+    ],
+    "src_bbox": [
+      43,
+      64,
+      469,
+      496
+    ],
+    "out": [
+      186,
+      189
+    ],
+    "scale_vs_512": 0.4366,
+    "file": "S15_ARCADIA-X_神圣蜂巢母舰_ingame_186x189.png",
+    "offset_y": -94.5
+  },
+  {
+    "stage": "S18",
+    "code": "KAGERO-ZERO",
+    "name": "影流剑圣零式",
+    "collision": [
+      72,
+      158
+    ],
+    "src_bbox": [
+      40,
+      220,
+      472,
+      496
+    ],
+    "out": [
+      247,
+      158
+    ],
+    "scale_vs_512": 0.5725,
+    "file": "S18_KAGERO-ZERO_影流剑圣零式_ingame_247x158.png",
+    "offset_y": -79.0
+  },
+  {
+    "stage": "S20",
+    "code": "CHRONOS-IV",
+    "name": "时空裁决官",
+    "collision": [
+      96,
+      168
+    ],
+    "src_bbox": [
+      151,
+      106,
+      472,
+      496
+    ],
+    "out": [
+      138,
+      168
+    ],
+    "scale_vs_512": 0.4308,
+    "file": "S20_CHRONOS-IV_时空裁决官_ingame_138x168.png",
+    "offset_y": -84.0
+  },
+  {
+    "stage": "S23",
+    "code": "SURTR-08",
+    "name": "炼狱熔炉巨神",
+    "collision": [
+      126,
+      224
+    ],
+    "src_bbox": [
+      53,
+      64,
+      458,
+      496
+    ],
+    "out": [
+      210,
+      224
+    ],
+    "scale_vs_512": 0.5185,
+    "file": "S23_SURTR-08_炼狱熔炉巨神_ingame_210x224.png",
+    "offset_y": -112.0
+  },
+  {
+    "stage": "S25",
+    "code": "OUROBOROS-Ω",
+    "name": "衔尾蛇神明核心",
+    "collision": [
+      114,
+      186
+    ],
+    "src_bbox": [
+      58,
+      64,
+      454,
+      496
+    ],
+    "out": [
+      170,
+      186
+    ],
+    "scale_vs_512": 0.4306,
+    "file": "S25_OUROBOROS-Ω_衔尾蛇神明核心_ingame_170x186.png",
+    "offset_y": -93.0
+  }
+]
