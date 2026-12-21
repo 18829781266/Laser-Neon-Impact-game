@@ -46,7 +46,11 @@ func _apply_sprite_art() -> void:
 	polish = ShaderMaterial.new()
 	polish.shader = POLISH_SHADER
 	polish.set_shader_parameter("accent", accent)
-	polish.set_shader_parameter("accent_strength", 0.88 if code in ["E04", "E05", "E06"] else 0.76)
+	# 新精灵本身已带兵种色，降低染色强度保留原色层次；旧 forge 外观维持原强度。
+	var strength := 0.88 if code in ["E04", "E05", "E06"] else 0.76
+	if host.new_enemy_sprite_active:
+		strength = 0.32
+	polish.set_shader_parameter("accent_strength", strength)
 	sprite.material = polish
 
 func _process(delta: float) -> void:
@@ -140,6 +144,11 @@ func _draw_weapon_capacitors() -> void:
 		_core(start + Vector2(host.facing * 29, -4 if code == "E05" else 0), 2.5 + charge * 2.0)
 
 func _draw_hound_spine() -> void:
+	if host.new_enemy_sprite_active:
+		# 新猎犬精灵自带紫色磁链脊柱，仅保留沿背部的呼吸光点，避免旧三角/尾线悬浮错位。
+		for i in range(3):
+			_core(Vector2(host.facing * (-14 + i * 14), -54 + abs(i - 1) * 3), 1.6)
+		return
 	for i in range(3):
 		var p := Vector2(-19 + i * 14, -62 + abs(i - 1) * 3)
 		draw_colored_polygon(PackedVector2Array([p + Vector2(-4, 4), p + Vector2(0, -5), p + Vector2(4, 4)]), accent.darkened(0.12))
