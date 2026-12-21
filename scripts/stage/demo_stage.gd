@@ -557,12 +557,12 @@ func _on_boss_warning_finished() -> void:
 		return
 	# WARNING 横幅后接 Boss 登场立绘卡全屏演出；卡图缺失则直接生成 Boss
 	if is_instance_valid(boss_card_layer) and boss_card_layer.play_card(_pending_boss_id, 2.6):
-		get_tree().paused = true # 演出期间冻结战场，卡层 PROCESS_MODE_ALWAYS 不受影响
+		GameManager.set_pause_reason("boss_card", true) # 演出期间冻结战场，卡层 PROCESS_MODE_ALWAYS 不受影响
 		return
 	_spawn_pending_boss()
 
 func _on_boss_card_finished() -> void:
-	get_tree().paused = false
+	GameManager.set_pause_reason("boss_card", false) # 只解自己的冻，暂停菜单/结算仍生效
 	if _stage_finished or _pending_boss_id == "":
 		return
 	_spawn_pending_boss()
