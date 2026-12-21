@@ -144,6 +144,10 @@ func _physics_process(delta: float) -> void:
 		var p_center := target_player.global_position + Vector2(0.0, -45.0)
 		var hit_r := 44.0 if visual_style == "SINGULARITY" else 32.0
 		if global_position.distance_to(p_center) <= hit_r:
+			# 玩家无敌/大招演出/已死亡时不消费黄球，穿过去保留弹反机会
+			if GameManager.is_ult_active or float(target_player.get("invuln_timer")) > 0.0 or float(target_player.get("hp")) <= 0.0:
+				queue_redraw()
+				return
 			var push_x := signf(velocity_vec.x) if absf(velocity_vec.x) > 5.0 else 1.0
 			if target_player.has_method("take_damage"):
 				target_player.call("take_damage", player_damage, Vector2(push_x * 320.0, -190.0))
