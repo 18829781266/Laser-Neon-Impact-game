@@ -9,7 +9,6 @@ var _active: bool = false
 var _spawn_clock: float = 0.0
 var _flash: float = 0.0
 var _strike_count: int = 0
-var _last_target: Vector2 = Vector2.ZERO
 var _bolts: Array[Node2D] = []
 var _sparks: Array[Dictionary] = []
 
@@ -78,7 +77,6 @@ func _spawn_bolt() -> void:
 		player.set_meta("storm_branch_count", 5)
 		_bolts.append(player)
 	_strike_count += 1
-	_last_target = end
 	_flash = minf(1.0, _flash + 0.24)
 	for i in range(6):
 		var angle := randf_range(-PI * 0.94, -PI * 0.06)

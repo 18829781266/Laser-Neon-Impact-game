@@ -88,9 +88,6 @@ static func spawn_hoshino_cryo_shatter(parent: Node2D, center_pos: Vector2, dmg:
 
 
 class EmpGrenadeNode extends Node2D:
-	signal grenade_detonated(world_pos: Vector2)
-	signal explosion_finished
-
 	const ROLL_SPEED: float = 560.0 # 贴地水平高速滚行速度 (px/s)
 	const DROP_GRAVITY: float = 2600.0 # 空中投掷/滚落平台边缘时的纯向下贴地重力 (px/s^2)
 	const GROUND_CLEARANCE: float = 13.0 # 手雷旋转中心相对地面/平台顶面的贴地离地间隙 (px)
@@ -99,7 +96,6 @@ class EmpGrenadeNode extends Node2D:
 	const GRENADE_RADIUS: float = 9.0 # 实心竖直墙体扫掠判定半径 (px)
 	const ENEMY_HIT_RADIUS: float = 36.0 # 敌人/可破坏机关连续线段胶囊碰撞判定半径 (px)
 	const MAX_SUBSTEP_PX: float = 10.0 # 抗穿模时间子步的最大单步位移上限 (px)
-	const EXPLOSION_DURATION: float = 0.56 # 5 层赛博电磁爆炸演出总时长 (s)
 	const TEX_EMP_STRIP := preload("res://assets/sprites/vfx/emp_grenade_strip.png")
 
 	var vel: Vector2 = Vector2.ZERO
@@ -412,10 +408,7 @@ class EmpGrenadeNode extends Node2D:
 			if SaveManager.has_chip("hoshino_nano_barrier") and owner_player.has_method("apply_leech_heal"):
 				owner_player.call("apply_leech_heal", 5.0)
 
-		grenade_detonated.emit(global_position)
-
 	func _on_explosion_finished() -> void:
-		explosion_finished.emit()
 		queue_free()
 
 

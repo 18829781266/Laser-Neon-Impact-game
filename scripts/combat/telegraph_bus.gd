@@ -1,7 +1,6 @@
 extends RefCounted
 class_name TelegraphBus
-## 全局移动端小屏“三件套”高对比读招渲染总线 (z_index = 58 置顶防遮挡 + 离屏边缘钳制 + 多拍时序槽 + 1:1 真实危险框)
-## 严格执行四层防撞色规范：深墨装甲底衬 + 3px 纯白内隔离边 + 语义主色 + 几何形状 + 26px 粗体短标
+## 读招语义色与预警音效、重击前摇并发槽、Boss 雷电落点框（通用徽标已关闭；draw_aoe_box/draw_fan_cone/draw_corridor 为空桩，调用方仍在）
 
 const SEM_RED := "RED"       # 红+正三角 ▲[危]：重击/不可格挡 -> 闪避或跳台
 const SEM_YEL := "YEL"       # 黄+同心圆 ◎->●[反]：可弹反/交锋破招 -> 挥刀/E雷/点射黄核
@@ -59,40 +58,6 @@ static func try_acquire_heavy_slot(owner_id: int, duration_sec: float = 1.2) -> 
 static func release_heavy_slot(owner_id: int) -> void:
 	_active_heavy_owners.erase(owner_id)
 
-static func get_sem_color(sem: String) -> Color:
-	match sem:
-		SEM_RED:
-			return COL_RED
-		SEM_YEL:
-			return COL_YEL
-		SEM_BLU:
-			return COL_BLU
-		SEM_PUR:
-			return COL_PUR
-		SEM_GRN:
-			return COL_GRN
-		SEM_MIRROR:
-			return COL_MIRROR
-		_:
-			return COL_RED
-
-static func get_sem_short_text(sem: String) -> String:
-	match sem:
-		SEM_RED:
-			return "危"
-		SEM_YEL:
-			return "反"
-		SEM_BLU:
-			return "退"
-		SEM_PUR:
-			return "破"
-		SEM_GRN:
-			return "断"
-		SEM_MIRROR:
-			return "绕"
-		_:
-			return "危"
-
 static func play_warn_sfx(sem: String, pitch_scale: float = 1.0, vol_db: float = -1.5) -> void:
 	var sfx_id := "sfx_warn_red_heavy"
 	match sem:
@@ -109,108 +74,6 @@ static func play_warn_sfx(sem: String, pitch_scale: float = 1.0, vol_db: float =
 		SEM_MIRROR:
 			sfx_id = "shield_clang"
 	AudioSynth.play_sfx(sfx_id, pitch_scale * 0.97, pitch_scale * 1.03, vol_db)
-
-## 将世界坐标锚点钳制在当前相机安全视口内 (避开左右屏幕外与底部拇指盲区，返回 {local_pos, clamped_dir})
-static func clamp_world_to_safe_local(host: Node2D, world_target: Vector2) -> Dictionary:
-	var vp := host.get_viewport()
-	if vp == null:
-		return {"pos": host.to_local(world_target), "dir": 0.0}
-	var cam := vp.get_camera_2d()
-	if cam == null:
-		return {"pos": host.to_local(world_target), "dir": 0.0}
-	var screen_center := cam.get_screen_center_position()
-	var vw := vp.get_visible_rect().size.x
-	var vh := vp.get_visible_rect().size.y
-	var min_x := screen_center.x - vw * 0.5 + 84.0
-	var max_x := screen_center.x + vw * 0.5 - 84.0
-	var min_y := screen_center.y - vh * 0.5 + 76.0
-	var max_y := screen_center.y + vh * 0.5 - 190.0 # 避开底部左右虚拟摇杆/技能拇指盲区!
-	var clamped_dir := 0.0
-	var wx := world_target.x
-	if wx < min_x:
-		wx = min_x
-		clamped_dir = -1.0
-	elif wx > max_x:
-		wx = max_x
-		clamped_dir = 1.0
-	var wy := clampf(world_target.y, min_y, max_y)
-	return {"pos": host.to_local(Vector2(wx, wy)), "dir": clamped_dir}
-
-## 预警文字徽标与攻击范围框已按玩家要求全局关闭（仅保留动作前摇动画与音效提示，画面纯粹干净）
-static func draw_badge(
-	_ci: CanvasItem,
-	_center: Vector2,
-	_sem: String,
-	_progress: float = 0.5,
-	_subtitle: String = "",
-	_scale_mult: float = 1.0,
-	_offscreen_dir: float = 0.0
-) -> void:
-	return
-
-static func _draw_semantic_glyph(ci: CanvasItem, ic: Vector2, ir: float, sem: String, col: Color, u: float, pulse: float) -> void:
-	match sem:
-		SEM_RED:
-			# 正三角形 ▲ + 外扩脉动白框
-			var tri := PackedVector2Array([
-				ic + Vector2(0.0, -ir * 1.05),
-				ic + Vector2(ir * 1.02, ir * 0.85),
-				ic + Vector2(-ir * 1.02, ir * 0.85),
-			])
-			ci.draw_colored_polygon(tri, col)
-			ci.draw_polyline(CyberUiTheme.close_poly(tri), Color.WHITE, 2.2, true)
-			ci.draw_rect(Rect2(ic.x - 1.8, ic.y - ir * 0.38, 3.6, ir * 0.62), Color.WHITE, true)
-			ci.draw_circle(ic + Vector2(0.0, ir * 0.52), 2.1, Color.WHITE)
-		SEM_YEL:
-			# 实心圆 ● + 向心匀速收缩计时外环 ◎->● (重合瞬间即最佳弹反拍点!)
-			ci.draw_circle(ic, ir * 0.62, col)
-			ci.draw_arc(ic, ir * 0.62, 0.0, TAU, 20, Color.WHITE, 2.0, true)
-			var outer_r := lerpf(ir * 1.55, ir * 0.64, u)
-			var ring_col := Color.WHITE if u >= 0.72 else col.lightened(0.22)
-			ci.draw_arc(ic, outer_r, 0.0, TAU, 24, ring_col, 2.8 if u >= 0.72 else 2.2, true)
-		SEM_BLU:
-			# 直角方形 ■ + 内部斜线
-			var sr := Rect2(ic.x - ir * 0.82, ic.y - ir * 0.82, ir * 1.64, ir * 1.64)
-			ci.draw_rect(sr, col, true)
-			ci.draw_rect(sr, Color.WHITE, false, 2.2)
-			ci.draw_line(sr.position + Vector2(3, sr.size.y - 3), sr.end - Vector2(3, sr.size.y - 3), Color(1, 1, 1, 0.75), 1.8)
-		SEM_PUR:
-			# 双菱形旋转咬合 ◆
-			var rot_a := (1.0 - u) * 0.55
-			var dm := PackedVector2Array([
-				ic + Vector2(0.0, -ir * 1.08).rotated(rot_a),
-				ic + Vector2(ir * 0.88, 0.0).rotated(rot_a),
-				ic + Vector2(0.0, ir * 1.08).rotated(rot_a),
-				ic + Vector2(-ir * 0.88, 0.0).rotated(rot_a),
-			])
-			ci.draw_colored_polygon(dm, col)
-			ci.draw_polyline(CyberUiTheme.close_poly(dm), Color.WHITE, 2.2, true)
-			ci.draw_circle(ic, ir * 0.26, Color.WHITE)
-		SEM_GRN:
-			# 正十字徽记 ✚
-			var arm_w := ir * 0.54
-			var arm_l := ir * 1.76
-			ci.draw_rect(Rect2(ic.x - arm_w * 0.5, ic.y - arm_l * 0.5, arm_w, arm_l), col, true)
-			ci.draw_rect(Rect2(ic.x - arm_l * 0.5, ic.y - arm_w * 0.5, arm_l, arm_w), col, true)
-			ci.draw_rect(Rect2(ic.x - arm_w * 0.5, ic.y - arm_l * 0.5, arm_w, arm_l), Color.WHITE, false, 1.6)
-			ci.draw_rect(Rect2(ic.x - arm_l * 0.5, ic.y - arm_w * 0.5, arm_l, arm_w), Color.WHITE, false, 1.6)
-		SEM_MIRROR:
-			# 银白镜面六边形格挡盾纹 + 紫色斜杠 (防与黄●弹反冲突!)
-			var hex := PackedVector2Array()
-			for i in range(6):
-				hex.append(ic + Vector2.from_angle(float(i) * TAU / 6.0 - PI / 6.0) * (ir * 0.98))
-			ci.draw_colored_polygon(hex, Color(0.82, 0.92, 1.0, 0.92))
-			ci.draw_polyline(CyberUiTheme.close_poly(hex), COL_PUR.lightened(0.2 + 0.2 * pulse), 2.5, true)
-			ci.draw_line(ic + Vector2(-ir * 0.6, -ir * 0.6), ic + Vector2(ir * 0.6, ir * 0.6), COL_PUR, 3.0, true)
-
-static func draw_multi_beat_strip(
-	_ci: CanvasItem,
-	_center: Vector2,
-	_beats: Array,
-	_active_idx: int,
-	_beat_progress: float
-) -> void:
-	return
 
 static func draw_aoe_box(_ci: CanvasItem, _rect: Rect2, _progress: float, _sem: String = SEM_BLU, _scroll_t: float = 0.0) -> void:
 	return

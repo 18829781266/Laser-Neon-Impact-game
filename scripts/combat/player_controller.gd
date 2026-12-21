@@ -16,7 +16,7 @@ const EMP_WINDUP_SEC: float = 0.04 # 抬臂蓄力前摇时长 (s)
 const EMP_THROW_ANIM_SEC: float = 0.20 # 挥臂投掷动作显示总时长 (s)
 const EMP_GROUND_SPEED: float = 560.0 # EMP手雷贴地高速滚行水平速度 (px/s)
 
-enum EmpState { IDLE, WINDUP, FLYING, EXPLODING, COOLDOWN } # 手雷有限状态机：待机/前摇/滚行/引爆/冷却
+enum EmpState { IDLE, WINDUP, COOLDOWN } # 手雷有限状态机：待机/前摇/冷却
 # sprite-gen 3x 高清三渲二/赛璐璐画布 576x528, anchor_px = [288, 480] (按 1/3 缩放还原 ~92-94px 精密碰撞尺寸!)
 const FORGE_SPRITE_SCALE := Vector2(1.0 / 3.0, 1.0 / 3.0)
 const FORGE_SPRITE_OFFSET := Vector2(-288.0, -480.0)
@@ -99,9 +99,7 @@ var emp_chain_cd: float = 0.0
 var _ryan_skill_cd: float = 0.0
 var emp_windup_timer: float = 0.0
 var emp_throw_anim_timer: float = 0.0
-var emp_explode_timer: float = 0.0
 var emp_state_watchdog: float = 0.0
-var active_emp_grenade: TacticalProjectiles.EmpGrenadeNode = null
 var _pending_emp_dmg: int = 56
 var siege_cannon_timer: float = 0.0
 var siege_recoil_jitter: float = 0.0
@@ -684,17 +682,8 @@ func _release_pending_emp_grenade() -> void:
 		if is_instance_valid(g) and on_ground:
 			g.grounded = true
 			g._current_surface_y = ground_y
-		active_emp_grenade = g
 
 	emp_state = EmpState.COOLDOWN if emp_charges <= 0 else EmpState.IDLE
-
-
-func _on_emp_grenade_detonated(_world_pos: Vector2) -> void:
-	pass
-
-
-func _on_emp_explosion_finished() -> void:
-	pass
 
 func _start_dash() -> void:
 	var canvas := VfxManager.get_canvas()
@@ -810,12 +799,6 @@ func _process_movement(delta: float) -> void:
 		var mouse_dx := get_global_mouse_position().x - global_position.x
 		if absf(mouse_dx) > 12.0:
 			facing = signf(mouse_dx)
-
-func _process_combat(delta: float) -> void:
-	if char_id == "ryan":
-		_process_ryan_melee(delta)
-	else:
-		_process_hoshino_gun(delta)
 
 func _process_ryan_melee(delta: float) -> void:
 	var spd_factor: float = (0.70 if SaveManager.has_chip("ryan_whirlwind_slash") else 1.0) * (0.78 if ult_buff_timer > 0.0 else 1.0)
@@ -1144,20 +1127,6 @@ func _execute_hoshino_gun_shot(shot_cd: float) -> void:
 		VfxManager.spawn_shell_casing(eject_pos, -facing, global_position.y)
 	# 空枪射击绝不回复大招能量！仅在 PulseBullet 实际命中敌人时回复能量!
 
-
-## 兼容旧调用入口的星野单帧开火封装（用于非物理主循环直接触发场景）
-func _process_hoshino_gun(_delta: float) -> void:
-	if _can_hoshino_fire_gun_now():
-		var shot_cd: float = _compute_next_hoshino_fire_cooldown()
-		recoil_offset = 3.0 if (overdrive_charges > 0 and overdrive_mode == "R") else 2.0
-		_gun_anim_duration = maxf(0.11, shot_cd)
-		_gun_anim_timer = _gun_anim_duration
-		if emp_state != EmpState.WINDUP:
-			emp_throw_anim_timer = 0.0
-		_update_forge_sprite_animation(0.0)
-		_sync_hoshino_muzzle_anchor()
-		_execute_hoshino_gun_shot(shot_cd)
-		_sync_active_gun_vfx_to_muzzle()
 
 func _spawn_hoshino_bullet(canvas: Node2D, pos: Vector2, deg_off: float, mode: String, base_dmg: int, pierce: int, bypass: bool, s_dmg: float) -> void:
 	var bullet := PulseBullet.new()

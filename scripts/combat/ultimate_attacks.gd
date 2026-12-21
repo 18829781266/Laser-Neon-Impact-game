@@ -25,10 +25,6 @@ static func spawn_ryan_abyssal_leviathan(parent: Node2D, player: Node2D, start_p
 	parent.add_child(summon)
 	return summon
 
-## 兼容旧接口别名
-static func spawn_ryan_plasma_wave(parent: Node2D, start_pos: Vector2, facing: float) -> void:
-	spawn_ryan_abyssal_leviathan(parent, null, start_pos, facing)
-
 ## 释放星野 9.0 秒三阶段超重型架设式「远古粒子炮」(Ancient Trigger)：向脚下发射射线寻找实体地面/平台原地锚定部署，星野可自由走动、跳跃并协同射击
 static func spawn_hoshino_ancient_cannon(parent: Node2D, player: Node2D, facing: float = 1.0) -> AncientParticleCannon:
 	var cannon := AncientParticleCannon.new()

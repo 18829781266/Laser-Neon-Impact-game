@@ -9,8 +9,6 @@ class_name ParryOrbNode
 
 enum OrbMode { MODE_STRAIGHT, MODE_DRONE_RETURN, MODE_CLOCK_HOVER, MODE_MIRROR_BOUNCE }
 
-signal orb_parried(orb: ParryOrbNode)
-
 var mode: OrbMode = OrbMode.MODE_STRAIGHT
 var visual_style: String = "ORB" # "ORB" | "LANCE" | "CRESCENT" | "CLOCK" | "SINGULARITY"
 var velocity_vec: Vector2 = Vector2.LEFT * 640.0
@@ -95,30 +93,6 @@ func trigger_parry(by_player: Node2D = null) -> void:
 	speed = 1480.0
 	_age = 0.0
 	_max_life = 2.2
-	orb_parried.emit(self)
-
-func _spawn_parry_banner(wpos: Vector2) -> void:
-	var canvas := VfxManager.get_canvas()
-	if canvas == null:
-		return
-	var holder := Node2D.new()
-	holder.global_position = wpos
-	holder.z_index = 62
-	canvas.add_child(holder)
-	var lbl := Label.new()
-	lbl.text = "★ PARRY!! 弹反破招 ★"
-	CyberUiTheme.style_label(lbl, 22, TelegraphBus.COL_YEL, true, 5)
-	lbl.position = Vector2(-120.0, -16.0)
-	lbl.size = Vector2(240.0, 32.0)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	holder.add_child(lbl)
-	holder.scale = Vector2(1.45, 1.45)
-	var tw := holder.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(holder, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(holder, "position:y", wpos.y - 52.0, 0.55)
-	tw.tween_property(holder, "modulate:a", 0.0, 0.22).set_delay(0.34)
-	tw.chain().tween_callback(holder.queue_free)
 
 func _physics_process(delta: float) -> void:
 	_age += delta
