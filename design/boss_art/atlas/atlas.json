@@ -1,0 +1,314 @@
+[
+  {
+    "stage": "S03",
+    "code": "ARES-01",
+    "name": "重盾破城者",
+    "sheet_512": "S03_ARES-01_重盾破城者_sheet_1536x512.png",
+    "sheet_ingame": "S03_ARES-01_重盾破城者_sheet_ingame_771x257.png",
+    "tres": "S03_ARES-01_重盾破城者_frames.tres",
+    "frame_size_ingame": [
+      257,
+      257
+    ],
+    "frames": {
+      "idle": [
+        0,
+        0,
+        257,
+        257
+      ],
+      "attack": [
+        257,
+        0,
+        257,
+        257
+      ],
+      "break": [
+        514,
+        0,
+        257,
+        257
+      ]
+    },
+    "offset_y_ingame": -120.6,
+    "offset_y_512": -240,
+    "scale_vs_512": 0.5027,
+    "collision": [
+      104,
+      184
+    ]
+  },
+  {
+    "stage": "S06",
+    "code": "TITAN-09",
+    "name": "霓虹粉碎者",
+    "sheet_512": "S06_TITAN-09_霓虹粉碎者_sheet_1536x512.png",
+    "sheet_ingame": "S06_TITAN-09_霓虹粉碎者_sheet_ingame_942x314.png",
+    "tres": "S06_TITAN-09_霓虹粉碎者_frames.tres",
+    "frame_size_ingame": [
+      314,
+      314
+    ],
+    "frames": {
+      "idle": [
+        0,
+        0,
+        314,
+        314
+      ],
+      "attack": [
+        314,
+        0,
+        314,
+        314
+      ],
+      "break": [
+        628,
+        0,
+        314,
+        314
+      ]
+    },
+    "offset_y_ingame": -147.3,
+    "offset_y_512": -240,
+    "scale_vs_512": 0.6139,
+    "collision": [
+      138,
+      256
+    ]
+  },
+  {
+    "stage": "S10",
+    "code": "VALKYRIE-07",
+    "name": "苍穹裂风使",
+    "sheet_512": "S10_VALKYRIE-07_苍穹裂风使_sheet_1536x512.png",
+    "sheet_ingame": "S10_VALKYRIE-07_苍穹裂风使_sheet_ingame_549x183.png",
+    "tres": "S10_VALKYRIE-07_苍穹裂风使_frames.tres",
+    "frame_size_ingame": [
+      183,
+      183
+    ],
+    "frames": {
+      "idle": [
+        0,
+        0,
+        183,
+        183
+      ],
+      "attack": [
+        183,
+        0,
+        183,
+        183
+      ],
+      "break": [
+        366,
+        0,
+        183,
+        183
+      ]
+    },
+    "offset_y_ingame": -85.6,
+    "offset_y_512": -240,
+    "scale_vs_512": 0.3565,
+    "collision": [
+      82,
+      154
+    ]
+  },
+  {
+    "stage": "S15",
+    "code": "ARCADIA-X",
+    "name": "神圣蜂巢母舰",
+    "sheet_512": "S15_ARCADIA-X_神圣蜂巢母舰_sheet_1536x512.png",
+    "sheet_ingame": "S15_ARCADIA-X_神圣蜂巢母舰_sheet_ingame_672x224.png",
+    "tres": "S15_ARCADIA-X_神圣蜂巢母舰_frames.tres",
+    "frame_size_ingame": [
+      224,
+      224
+    ],
+    "frames": {
+      "idle": [
+        0,
+        0,
+        224,
+        224
+      ],
+      "attack": [
+        224,
+        0,
+        224,
+        224
+      ],
+      "break": [
+        448,
+        0,
+        224,
+        224
+      ]
+    },
+    "offset_y_ingame": -104.8,
+    "offset_y_512": -240,
+    "scale_vs_512": 0.4366,
+    "collision": [
+      186,
+      128
+    ]
+  },
+  {
+    "stage": "S18",
+    "code": "KAGERO-ZERO",
+    "name": "影流剑圣零式",
+    "sheet_512": "S18_KAGERO-ZERO_影流剑圣零式_sheet_1536x512.png",
+    "sheet_ingame": "S18_KAGERO-ZERO_影流剑圣零式_sheet_ingame_879x293.png",
+    "tres": "S18_KAGERO-ZERO_影流剑圣零式_frames.tres",
+    "frame_size_ingame": [
+      293,
+      293
+    ],
+    "frames": {
+      "idle": [
+        0,
+        0,
+        293,
+        293
+      ],
+      "attack": [
+        293,
+        0,
+        293,
+        293
+      ],
+      "break": [
+        586,
+        0,
+        293,
+        293
+      ]
+    },
+    "offset_y_ingame": -137.4,
+    "offset_y_512": -240,
+    "scale_vs_512": 0.5725,
+    "collision": [
+      72,
+      158
+    ]
+  },
+  {
+    "stage": "S20",
+    "code": "CHRONOS-IV",
+    "name": "时空裁决官",
+    "sheet_512": "S20_CHRONOS-IV_时空裁决官_sheet_1536x512.png",
+    "sheet_ingame": "S20_CHRONOS-IV_时空裁决官_sheet_ingame_663x221.png",
+    "tres": "S20_CHRONOS-IV_时空裁决官_frames.tres",
+    "frame_size_ingame": [
+      221,
+      221
+    ],
+    "frames": {
+      "idle": [
+        0,
+        0,
+        221,
+        221
+      ],
+      "attack": [
+        221,
+        0,
+        221,
+        221
+      ],
+      "break": [
+        442,
+        0,
+        221,
+        221
+      ]
+    },
+    "offset_y_ingame": -103.4,
+    "offset_y_512": -240,
+    "scale_vs_512": 0.4308,
+    "collision": [
+      96,
+      168
+    ]
+  },
+  {
+    "stage": "S23",
+    "code": "SURTR-08",
+    "name": "炼狱熔炉巨神",
+    "sheet_512": "S23_SURTR-08_炼狱熔炉巨神_sheet_1536x512.png",
+    "sheet_ingame": "S23_SURTR-08_炼狱熔炉巨神_sheet_ingame_795x265.png",
+    "tres": "S23_SURTR-08_炼狱熔炉巨神_frames.tres",
+    "frame_size_ingame": [
+      265,
+      265
+    ],
+    "frames": {
+      "idle": [
+        0,
+        0,
+        265,
+        265
+      ],
+      "attack": [
+        265,
+        0,
+        265,
+        265
+      ],
+      "break": [
+        530,
+        0,
+        265,
+        265
+      ]
+    },
+    "offset_y_ingame": -124.4,
+    "offset_y_512": -240,
+    "scale_vs_512": 0.5185,
+    "collision": [
+      126,
+      224
+    ]
+  },
+  {
+    "stage": "S25",
+    "code": "OUROBOROS-Ω",
+    "name": "衔尾蛇神明核心",
+    "sheet_512": "S25_OUROBOROS-Ω_衔尾蛇神明核心_sheet_1536x512.png",
+    "sheet_ingame": "S25_OUROBOROS-Ω_衔尾蛇神明核心_sheet_ingame_660x220.png",
+    "tres": "S25_OUROBOROS-Ω_衔尾蛇神明核心_frames.tres",
+    "frame_size_ingame": [
+      220,
+      220
+    ],
+    "frames": {
+      "idle": [
+        0,
+        0,
+        220,
+        220
+      ],
+      "attack": [
+        220,
+        0,
+        220,
+        220
+      ],
+      "break": [
+        440,
+        0,
+        220,
+        220
+      ]
+    },
+    "offset_y_ingame": -103.3,
+    "offset_y_512": -240,
+    "scale_vs_512": 0.4306,
+    "collision": [
+      114,
+      186
+    ]
+  }
+]

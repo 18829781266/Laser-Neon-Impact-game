@@ -1,0 +1,154 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="SpriteFrames" path="res://assets/sprites/boss/S03_ARES-01_重盾破城者_frames.tres" id="1_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/boss/S06_TITAN-09_霓虹粉碎者_frames.tres" id="2_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/boss/S10_VALKYRIE-07_苍穹裂风使_frames.tres" id="3_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/boss/S15_ARCADIA-X_神圣蜂巢母舰_frames.tres" id="4_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/boss/S18_KAGERO-ZERO_影流剑圣零式_frames.tres" id="5_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/boss/S20_CHRONOS-IV_时空裁决官_frames.tres" id="6_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/boss/S23_SURTR-08_炼狱熔炉巨神_frames.tres" id="7_frames"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/boss/S25_OUROBOROS-Ω_衔尾蛇神明核心_frames.tres" id="8_frames"]
+
+[node name="BossAtlasPreview" type="Node2D"]
+
+[node name="Background" type="Polygon2D" parent="."]
+color = Color(0.06, 0.04, 0.11, 1)
+polygon = PackedVector2Array(0, 0, 1280, 0, 1280, 720, 0, 720)
+
+[node name="Ground1" type="Line2D" parent="."]
+points = PackedVector2Array(20, 340, 1260, 340)
+width = 2.0
+default_color = Color(0.15, 0.96, 1, 0.6)
+
+[node name="Ground2" type="Line2D" parent="."]
+points = PackedVector2Array(20, 690, 1260, 690)
+width = 2.0
+default_color = Color(0.15, 0.96, 1, 0.6)
+
+[node name="S03_ARES-01" type="AnimatedSprite2D" parent="."]
+position = Vector2(160, 340)
+offset = Vector2(0, -120.6)
+sprite_frames = ExtResource("1_frames")
+animation = &"preview"
+autoplay = "preview"
+
+[node name="S03_ARES-01_Label" type="Label" parent="."]
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 310.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+text = "S03 ARES-01 重盾破城者"
+horizontal_alignment = 1
+
+[node name="S06_TITAN-09" type="AnimatedSprite2D" parent="."]
+position = Vector2(480, 340)
+offset = Vector2(0, -147.3)
+sprite_frames = ExtResource("2_frames")
+animation = &"preview"
+autoplay = "preview"
+
+[node name="S06_TITAN-09_Label" type="Label" parent="."]
+offset_left = 330.0
+offset_top = 10.0
+offset_right = 630.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+text = "S06 TITAN-09 霓虹粉碎者"
+horizontal_alignment = 1
+
+[node name="S10_VALKYRIE-07" type="AnimatedSprite2D" parent="."]
+position = Vector2(800, 340)
+offset = Vector2(0, -85.6)
+sprite_frames = ExtResource("3_frames")
+animation = &"preview"
+autoplay = "preview"
+
+[node name="S10_VALKYRIE-07_Label" type="Label" parent="."]
+offset_left = 650.0
+offset_top = 10.0
+offset_right = 950.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+text = "S10 VALKYRIE-07 苍穹裂风使"
+horizontal_alignment = 1
+
+[node name="S15_ARCADIA-X" type="AnimatedSprite2D" parent="."]
+position = Vector2(1120, 340)
+offset = Vector2(0, -104.8)
+sprite_frames = ExtResource("4_frames")
+animation = &"preview"
+autoplay = "preview"
+
+[node name="S15_ARCADIA-X_Label" type="Label" parent="."]
+offset_left = 970.0
+offset_top = 10.0
+offset_right = 1270.0
+offset_bottom = 34.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+text = "S15 ARCADIA-X 神圣蜂巢母舰"
+horizontal_alignment = 1
+
+[node name="S18_KAGERO-ZERO" type="AnimatedSprite2D" parent="."]
+position = Vector2(160, 690)
+offset = Vector2(0, -137.4)
+sprite_frames = ExtResource("5_frames")
+animation = &"preview"
+autoplay = "preview"
+
+[node name="S18_KAGERO-ZERO_Label" type="Label" parent="."]
+offset_left = 10.0
+offset_top = 362.0
+offset_right = 310.0
+offset_bottom = 386.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+text = "S18 KAGERO-ZERO 影流剑圣零式"
+horizontal_alignment = 1
+
+[node name="S20_CHRONOS-IV" type="AnimatedSprite2D" parent="."]
+position = Vector2(480, 690)
+offset = Vector2(0, -103.4)
+sprite_frames = ExtResource("6_frames")
+animation = &"preview"
+autoplay = "preview"
+
+[node name="S20_CHRONOS-IV_Label" type="Label" parent="."]
+offset_left = 330.0
+offset_top = 362.0
+offset_right = 630.0
+offset_bottom = 386.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+text = "S20 CHRONOS-IV 时空裁决官"
+horizontal_alignment = 1
+
+[node name="S23_SURTR-08" type="AnimatedSprite2D" parent="."]
+position = Vector2(800, 690)
+offset = Vector2(0, -124.4)
+sprite_frames = ExtResource("7_frames")
+animation = &"preview"
+autoplay = "preview"
+
+[node name="S23_SURTR-08_Label" type="Label" parent="."]
+offset_left = 650.0
+offset_top = 362.0
+offset_right = 950.0
+offset_bottom = 386.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+text = "S23 SURTR-08 炼狱熔炉巨神"
+horizontal_alignment = 1
+
+[node name="S25_OUROBOROS-Ω" type="AnimatedSprite2D" parent="."]
+position = Vector2(1120, 690)
+offset = Vector2(0, -103.3)
+sprite_frames = ExtResource("8_frames")
+animation = &"preview"
+autoplay = "preview"
+
+[node name="S25_OUROBOROS-Ω_Label" type="Label" parent="."]
+offset_left = 970.0
+offset_top = 362.0
+offset_right = 1270.0
+offset_bottom = 386.0
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+text = "S25 OUROBOROS-Ω 衔尾蛇神明核心"
+horizontal_alignment = 1
