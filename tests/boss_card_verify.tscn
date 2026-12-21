@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://boss_card_verify"]
+
+[ext_resource type="Script" path="res://tests/boss_card_verify.gd" id="1"]
+
+[node name="BossCardVerify" type="Node2D"]
+script = ExtResource("1")
