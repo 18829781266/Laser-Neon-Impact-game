@@ -35,12 +35,6 @@ func _apply_sprite_art() -> void:
 	sprite = host.sprite_node as AnimatedSprite2D
 	if sprite.sprite_frames == null:
 		return
-	if code == "E06" and not sprite.sprite_frames.has_animation(&"relay_hover"):
-		sprite.sprite_frames = sprite.sprite_frames.duplicate(true) as SpriteFrames
-		sprite.sprite_frames.add_animation(&"relay_hover")
-		for i in range(sprite.sprite_frames.get_frame_count(&"hover")):
-			sprite.sprite_frames.add_frame(&"relay_hover", sprite.sprite_frames.get_frame_texture(&"hover", i))
-		sprite.play(&"relay_hover")
 	sprite.visible = true
 	sprite.z_index = 1
 	polish = ShaderMaterial.new()

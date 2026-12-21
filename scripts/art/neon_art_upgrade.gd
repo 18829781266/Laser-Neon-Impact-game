@@ -50,11 +50,6 @@ class ArmorPainter extends Node2D:
 			return
 		var anim := host.sprite_node as AnimatedSprite2D
 		if anim.sprite_frames != null:
-			if code == "E06" and not anim.sprite_frames.has_animation(&"relay_hover"):
-				anim.sprite_frames.add_animation(&"relay_hover")
-				if anim.sprite_frames.has_animation(&"hover"):
-					anim.sprite_frames.add_frame(&"relay_hover", anim.sprite_frames.get_frame_texture(&"hover", 0))
-				anim.play(&"relay_hover")
 			return
 		# 远程动画不可用时保留可运行的透明帧驱动；下方精修机体完全承担可见外观。
 		var sf := SpriteFrames.new()
