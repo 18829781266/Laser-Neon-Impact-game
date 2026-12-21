@@ -2,7 +2,8 @@ extends RefCounted
 class_name CampaignData
 ## 《霓虹冲击：Neon Breaker》25 关完整战役矩阵 (S01~S25, Tier1~Tier5) & 8 大领主 (B01~B08) 注册表
 ## 严格对齐 design/level_matrix.csv 与 12 关机制保鲜窗口铁律：
-## - 单波同屏存活敌人数严格 <= 4 (超出部分以增援波次 wave2 递进刷出，绝不堆怪淹没小屏!)
+## - 同屏存活敌人数严格 <= 4 (demo_stage 刷怪封顶：子波可编 5 只，超出个体排队补位、
+##   下一子波场上 <= 1 时增援；总人数与编成不变，绝不堆怪淹没小屏!)
 ## - 完整覆盖 6 大主题战场 (A01 霓虹下城 ~ A06 衔尾蛇创世反应堆) 与全部教学敌人 E01~E08
 
 const ARENA_THEMES: Dictionary = {

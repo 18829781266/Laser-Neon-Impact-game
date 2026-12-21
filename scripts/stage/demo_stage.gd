@@ -1,7 +1,8 @@
 extends Node2D
 ## 《霓虹冲击：Neon Breaker》25 关战役矩阵 × 6 大主题战场 × 8 大领主动态长卷轴舞台 (6400px)
 ## - 支持完整 4 战区推进模式 (S01~S25) 与「领主直通试玩模式」(boss_direct_mode = true 一键直达 Zone 4 Boss 房并预装双芯片+重火箱!)
-## - 单波同屏存活敌人数严格 <= 4，剩余编队通过 _pending_subwaves 在场上 <= 1 敌时丝滑增援!
+## - 同屏存活敌人数严格 <= MAX_ALIVE_ENEMIES (4)：子波超出部分排队、有空位即补位，
+##   下一子波在场上 <= 1 敌时增援；波次总人数与编成不变，只延迟超出上限的个体!
 ## - 根据关卡 arena_id (A01~A06) 自动切换天幕色调、导轨光效、雨雪/磁浮流光氛围与可充能战术极性立柱 (EMP / CRYO / POLARITY)
 
 const TEX_BG := preload("res://assets/env/bg_cyber_city.png")
@@ -10,6 +11,7 @@ const TEX_PLATFORM := preload("res://assets/env/platform_slab.png")
 const TEX_PILLAR := preload("res://assets/env/prop_pillar.png")
 const TEX_GANTRY := preload("res://assets/env/fg_gantry.png")
 
+const MAX_ALIVE_ENEMIES: int = 4
 const STAGE_WIDTH: float = 6400.0
 const FLOOR_Y: float = 620.0
 const ZONE_RIGHTS: Array[float] = [1600.0, 3400.0, 5000.0, 6400.0]
@@ -40,7 +42,10 @@ var _waiting_chip_choice: bool = false
 var _boss_warning_active: bool = false
 var _pending_boss_id: String = ""
 var _stage_finished: bool = false
-var _pending_subwaves: Array = []
+var _pending_subwaves: Array = [] # 尚未开始的子波
+var _queued_codes: Array = [] # 已开始子波超出同屏上限、等待空位补位的个体
+var _queued_index_base: int = 0 # 排队个体在原子波中的起始序号 (补位时保留原编队位置)
+var _queued_total: int = 0
 
 var _target_cam_left: float = 0.0
 var _target_cam_right: float = 1600.0
@@ -112,10 +117,15 @@ func _process(delta: float) -> void:
 
 	if _zone_combat_active:
 		var alive_cnt := get_tree().get_nodes_in_group("enemies").size()
-		if not _pending_subwaves.is_empty() and alive_cnt <= 2:
+		if not _queued_codes.is_empty() and alive_cnt < MAX_ALIVE_ENEMIES:
+			# 已开始子波的排队个体有空位即补位，保持同屏压力但不超上限
+			var queued: Array = _queued_codes
+			_queued_codes = []
+			_spawn_wave_array(queued, _current_zone, true, _queued_index_base, _queued_total)
+		elif not _pending_subwaves.is_empty() and alive_cnt <= 1:
 			var next_wave: Array = _pending_subwaves.pop_front()
 			_spawn_wave_array(next_wave, _current_zone, true)
-		elif _pending_subwaves.is_empty() and alive_cnt == 0:
+		elif _pending_subwaves.is_empty() and _queued_codes.is_empty() and alive_cnt == 0:
 			_on_zone_cleared(_current_zone)
 	else:
 		if _current_zone + 1 < ZONE_TRIGGERS.size():
@@ -514,6 +524,9 @@ func _activate_zone(z_idx: int) -> void:
 	_current_zone = z_idx
 	_zone_combat_active = true
 	_pending_subwaves.clear()
+	_queued_codes.clear()
+	_queued_index_base = 0
+	_queued_total = 0
 
 	var left_bound: float = 0.0 if z_idx == 0 else (ZONE_RIGHTS[z_idx - 1] - 80.0)
 	if z_idx == 3:
@@ -587,7 +600,7 @@ func _spawn_pending_boss() -> void:
 	VfxManager.spawn_pixelfx("skill_ground_slam", Vector2(6040.0, FLOOR_Y), 2.7)
 	AudioSynth.play_sfx("ult_boom", 0.94, 1.04, -2.0)
 
-func _spawn_wave_array(codes: Array, z_idx: int, is_reinforcement: bool) -> void:
+func _spawn_wave_array(codes: Array, z_idx: int, is_reinforcement: bool, index_base: int = 0, index_total: int = 0) -> void:
 	var z_left := 420.0 if z_idx == 0 else (ZONE_RIGHTS[z_idx - 1] + 220.0)
 	var z_right := ZONE_RIGHTS[z_idx] - 140.0
 	if z_idx == 3:
@@ -595,11 +608,20 @@ func _spawn_wave_array(codes: Array, z_idx: int, is_reinforcement: bool) -> void
 		z_right = 6260.0
 	var hp_mult := float(stage_cfg.get("hp_mult", 1.0))
 	var dual_beat := bool(stage_cfg.get("dual_beat_snipers", false))
-	var cnt := maxi(1, codes.size())
+	var cnt := maxi(1, index_total if index_total > 0 else codes.size())
+	# 同屏封顶：只生成空位内的个体，超出部分排队补位（不删编成、不改波次数据）
+	var slots := MAX_ALIVE_ENEMIES - get_tree().get_nodes_in_group("enemies").size()
+	var spawn_cnt := clampi(slots, 0, codes.size())
+	if spawn_cnt < codes.size():
+		_queued_codes = codes.slice(spawn_cnt)
+		_queued_index_base = index_base + spawn_cnt
+		_queued_total = cnt
+	if spawn_cnt == 0:
+		return
 
-	for i in range(codes.size()):
+	for i in range(spawn_cnt):
 		var code := str(codes[i])
-		var u := (float(i) + 0.5) / float(cnt)
+		var u := (float(index_base + i) + 0.5) / float(cnt)
 		var sx := lerpf(z_left, z_right, u) + (60.0 if is_reinforcement else 0.0)
 		sx = clampf(sx, z_left - 60.0, z_right + 40.0)
 		var sy := FLOOR_Y
