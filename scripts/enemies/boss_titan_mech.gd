@@ -136,12 +136,16 @@ func _physics_process(delta: float) -> void:
 	if hp > 0:
 		_emit_boss_hud(true)
 
-	if phase == BossPhase.P2_DOOM_CHARGE and stance_broken_timer > 0.0:
-		phase = BossPhase.IDLE_COOL
-		phase_timer = 1.2
+
+## 破防取消当前攻击（与其它 Boss 一致），防鬼影激光；大招蓄力期破防保留 4.0s 奖励。
+func _on_stance_broken() -> void:
+	super._on_stance_broken()
+	if phase == BossPhase.P2_DOOM_CHARGE:
 		stance_broken_timer = 4.0
 		stun_timer = 4.0
 		VfxManager.spawn_sparks(global_position + Vector2(-35, -188), VfxManager.COLOR_TECH_CYAN, 36, 1.6, true)
+	phase = BossPhase.IDLE_COOL
+	phase_timer = 1.2
 
 func _ai_tick(delta: float) -> void:
 	update_boss_sprite(phase != BossPhase.IDLE_COOL)

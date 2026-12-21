@@ -188,6 +188,8 @@ class BossSurtrColossus extends EnemyBase:
 		_trigger_thermal_shock()
 
 	func _trigger_thermal_shock() -> void:
+		if stance_broken_timer > 0.0:
+			return # 破防中不重复触发，防轮转极性柱刷新破防锁死
 		_thorns_active_t = 0.0
 		_thorns_grace_t = 0.0
 		_heat_hits = 0
@@ -713,6 +715,8 @@ class BossOuroborosPrime extends EnemyBase:
 
 	## 响应 A06 场地「极性逆转塔」或黄球弹反：直接震碎自适应相位护盾并打断再生!
 	func on_polarity_pillar_triggered(_mode: String) -> void:
+		if stance_broken_timer > 0.0:
+			return
 		_shatter_adaptive_phase("⚡ 极性逆转塔轰击")
 		if phase == Phase.OUROBOROS_REGEN_GRN:
 			phase = Phase.SERPENT_BONK_STUN
@@ -722,6 +726,8 @@ class BossOuroborosPrime extends EnemyBase:
 		_shatter_adaptive_phase("★ 黄核弹反破相")
 
 	func _shatter_adaptive_phase(_reason: String) -> void:
+		if stance_broken_timer > 0.0:
+			return # 破防中不重复触发，防轮转极性柱刷新破防锁死
 		if adaptive_phase == 0 and phase != Phase.OUROBOROS_REGEN_GRN:
 			stance = maxf(0.0, stance - 95.0)
 			if stance <= 0.0:
