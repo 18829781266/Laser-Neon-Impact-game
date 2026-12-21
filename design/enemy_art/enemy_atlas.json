@@ -1,0 +1,298 @@
+{
+  "E01": {
+    "sheet": "e01_suicide_drone_sheet_288x72.png",
+    "tres": "e01_suicide_drone_frames.tres",
+    "frame": [
+      96,
+      72
+    ],
+    "content_sizes": [
+      [
+        56,
+        56
+      ],
+      [
+        77,
+        59
+      ],
+      [
+        72,
+        59
+      ]
+    ],
+    "airborne": true,
+    "animations": {
+      "idle": [
+        0,
+        1
+      ],
+      "hover": [
+        0,
+        1
+      ],
+      "arming": [
+        2,
+        1
+      ]
+    }
+  },
+  "E02": {
+    "sheet": "e02_heavy_shield_sheet_396x132.png",
+    "tres": "e02_heavy_shield_frames.tres",
+    "frame": [
+      132,
+      132
+    ],
+    "content_sizes": [
+      [
+        89,
+        124
+      ],
+      [
+        93,
+        124
+      ],
+      [
+        127,
+        112
+      ]
+    ],
+    "airborne": false,
+    "animations": {
+      "idle": [
+        0
+      ],
+      "walk": [
+        0,
+        1
+      ],
+      "bash_windup": [
+        2
+      ],
+      "bash_charge": [
+        2,
+        1
+      ]
+    }
+  },
+  "E03": {
+    "sheet": "e03_cyber_ninja_sheet_420x120.png",
+    "tres": "e03_cyber_ninja_frames.tres",
+    "frame": [
+      140,
+      120
+    ],
+    "content_sizes": [
+      [
+        132,
+        112
+      ],
+      [
+        129,
+        112
+      ],
+      [
+        135,
+        94
+      ]
+    ],
+    "airborne": false,
+    "animations": {
+      "idle": [
+        0
+      ],
+      "run": [
+        0,
+        1
+      ],
+      "telegraph": [
+        2
+      ],
+      "iaido_dash": [
+        2
+      ]
+    }
+  },
+  "E04": {
+    "sheet": "e04_railgun_sheet_444x112.png",
+    "tres": "e04_railgun_frames.tres",
+    "frame": [
+      148,
+      112
+    ],
+    "content_sizes": [
+      [
+        136,
+        104
+      ],
+      [
+        136,
+        104
+      ],
+      [
+        140,
+        102
+      ]
+    ],
+    "airborne": false,
+    "animations": {
+      "idle": [
+        0
+      ],
+      "walk": [
+        0,
+        1
+      ],
+      "aim_rail": [
+        2
+      ]
+    }
+  },
+  "E05": {
+    "sheet": "e05_mortar_sheet_360x112.png",
+    "tres": "e05_mortar_frames.tres",
+    "frame": [
+      120,
+      112
+    ],
+    "content_sizes": [
+      [
+        72,
+        104
+      ],
+      [
+        72,
+        104
+      ],
+      [
+        96,
+        104
+      ]
+    ],
+    "airborne": false,
+    "animations": {
+      "idle": [
+        0
+      ],
+      "walk": [
+        0,
+        1
+      ],
+      "fire_mortar": [
+        2,
+        1
+      ]
+    }
+  },
+  "E06": {
+    "sheet": "e06_aegis_relay_sheet_312x80.png",
+    "tres": "e06_aegis_relay_frames.tres",
+    "frame": [
+      104,
+      80
+    ],
+    "content_sizes": [
+      [
+        52,
+        64
+      ],
+      [
+        60,
+        64
+      ],
+      [
+        81,
+        72
+      ]
+    ],
+    "airborne": true,
+    "animations": {
+      "idle": [
+        0,
+        1
+      ],
+      "hover": [
+        0,
+        1
+      ],
+      "relay_hover": [
+        0,
+        1,
+        2,
+        1
+      ]
+    }
+  },
+  "E07": {
+    "sheet": "e07_mag_hound_sheet_396x72.png",
+    "tres": "e07_mag_hound_frames.tres",
+    "frame": [
+      132,
+      72
+    ],
+    "content_sizes": [
+      [
+        128,
+        61
+      ],
+      [
+        119,
+        61
+      ],
+      [
+        96,
+        61
+      ]
+    ],
+    "airborne": false,
+    "animations": {
+      "idle": [
+        0
+      ],
+      "prowl": [
+        0,
+        1
+      ],
+      "lunge": [
+        0,
+        2
+      ]
+    }
+  },
+  "E08": {
+    "sheet": "e08_refract_sniper_sheet_444x122.png",
+    "tres": "e08_refract_sniper_frames.tres",
+    "frame": [
+      148,
+      122
+    ],
+    "content_sizes": [
+      [
+        129,
+        114
+      ],
+      [
+        128,
+        114
+      ],
+      [
+        134,
+        74
+      ]
+    ],
+    "airborne": false,
+    "animations": {
+      "idle": [
+        0,
+        1
+      ],
+      "walk": [
+        0,
+        1
+      ],
+      "aim": [
+        2
+      ]
+    }
+  }
+}
