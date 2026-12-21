@@ -251,9 +251,6 @@ func mark_stage_cleared(stage_id: String, rank_str: String = "A") -> void:
 		cleared_stages[stage_id] = rank_str
 		save_game()
 
-func is_stage_cleared(stage_id: String) -> bool:
-	return cleared_stages.has(stage_id)
-
 func get_stage_rank(stage_id: String) -> String:
 	return str(cleared_stages.get(stage_id, ""))
 

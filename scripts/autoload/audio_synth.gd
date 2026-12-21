@@ -1,6 +1,6 @@
 extends Node
 ## 程序化赛博朋克高采样率合成器音效 (44.1kHz, 24路复音) + 双模式动态BGM
-## 包含：破甲受击反馈音(bullet_hit / bullet_crit)、导弹蜂巢点火呼啸(missile_launch / missile_whoosh)、
+## 包含：破甲受击反馈音(bullet_hit / bullet_crit)、导弹蜂巢点火呼啸(missile_launch)、
 ## 低通滤波厚重等离子爆破音(missile_hit / explode) 等高爽感街机音效
 
 const MIX_RATE: int = 44100
@@ -142,17 +142,6 @@ func _prebuild_sfx() -> void:
 		return clampf(pop + (whistle + jet_air) * env_jet, -1.0, 1.0)
 	)
 
-	# 5. 【核心升级】导弹中段急转俯冲多普勒掠过音 (高速破空尖啸掠耳感)
-	_sfx_cache["missile_whoosh"] = _make_filtered_wav(0.30, 0.20, func(t: float, dur: float) -> float:
-		var u := t / dur
-		var env := sin(PI * u)
-		# 多普勒高频向中低频急速掠过 (1850Hz -> 440Hz)
-		var doppler_f := lerpf(1850.0, 440.0, pow(u, 0.75))
-		var tone := sin(TAU * doppler_f * t) * 0.28
-		var rush := _hash_noise(t, 62917.9) * 0.52
-		return (tone + rush) * env * 0.85
-	)
-
 	# 6. 【核心升级】导弹精准命中敌人：浑厚低频冲击波 + 弹头破甲金属爆裂 + 霓虹烟花晶化碎音!
 	_sfx_cache["missile_hit"] = _make_filtered_wav(0.30, 0.28, func(t: float, dur: float) -> float:
 		var u := t / dur
@@ -166,14 +155,6 @@ func _prebuild_sfx() -> void:
 		# 尾段轻微霓虹星屑闪烁泛音
 		var sparkle := sin(TAU * (2450.0 + 380.0 * sin(t * 55.0)) * t) * exp(-t * 18.0) * 0.18
 		return clampf((sub_boom + armor_crack + fire_roar + sparkle) * env * 1.25, -1.0, 1.0)
-	)
-
-	# 7. 导弹未命中敌人、在空中绽放烟花时的轻盈礼花爆音 (与命中敌人的重击音形成鲜明层次!)
-	_sfx_cache["missile_pop"] = _make_filtered_wav(0.20, 0.25, func(t: float, dur: float) -> float:
-		var u := t / dur
-		var pop := sin(TAU * lerpf(135.0, 44.0, u) * t) * exp(-t * 18.0) * 0.58
-		var fizz := _hash_noise(t, 44819.2) * exp(-t * 16.0) * 0.42
-		return (pop + fizz) * (1.0 - u)
 	)
 
 	# 8~12. 【全新相位积分重制版】远古粒子激光炮全套高保真科幻音效 (彻底消除变频啸叫与脉冲断续感!)
@@ -285,48 +266,6 @@ func _setup_synthwave_bgm() -> void:
 	_bgm_player.volume_db = -11.2
 	add_child(_bgm_player)
 	_bgm_player.play()
-
-func _build_boss_intro_fanfare() -> AudioStreamWAV:
-	# 原创「目标锁定」提示：三次分离式确认蜂鸣 → 蓄能上扫 → 低频闸门冲击。
-	# 替换旧防空警笛；总长严格保持 2.15s，与三段锁定画面同步。
-	var dur: float = 2.15
-	var total_samples: int = int(BGM_MIX_RATE * dur)
-	var bytes := PackedByteArray()
-	bytes.resize(total_samples * 2)
-	var dt: float = 1.0 / float(BGM_MIX_RATE)
-	var phase: float = 0.0
-	var lp: float = 0.0
-	for i in range(total_samples):
-		var t: float = float(i) * dt
-		var sig: float = 0.0
-		var lock_times := [0.10, 0.60, 1.10]
-		for j in range(3):
-			var bt: float = t - float(lock_times[j])
-			if bt >= 0.0 and bt < 0.24:
-				var freq: float = [740.0, 880.0, 1174.66][j]
-				var env: float = sin(PI * bt / 0.24) * exp(-bt * 7.0)
-				sig += (sin(TAU * freq * bt) * 0.52 + sin(TAU * freq * 2.01 * bt) * 0.13) * env
-		if t >= 1.42:
-			var u: float = clampf((t - 1.42) / 0.48, 0.0, 1.0)
-			phase += TAU * lerpf(92.0, 820.0, pow(u, 1.6)) * dt
-			sig += tanh(sin(phase) * 1.6) * sin(PI * u) * 0.24
-			sig += _hash_noise(t, 81572.4) * sin(PI * u) * 0.075
-		var it: float = t - 1.88
-		if it >= 0.0:
-			phase += TAU * lerpf(118.0, 36.0, minf(it * 9.0, 1.0)) * dt
-			var impact: float = sin(phase) * exp(-it * 11.5) * 0.84
-			var metal: float = (sin(TAU * 1320.0 * it) + sin(TAU * 1977.0 * it) * 0.5) * exp(-it * 25.0) * 0.17
-			sig += impact + metal
-		sig *= clampf((dur - t) / 0.06, 0.0, 1.0)
-		lp += 0.78 * (sig - lp)
-		bytes.encode_s16(i * 2, int(clampf(lp * 0.90, -1.0, 1.0) * 32760.0))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = BGM_MIX_RATE
-	wav.stereo = false
-	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
-	wav.data = bytes
-	return wav
 
 func _build_loop_bgm(is_boss_metal: bool) -> AudioStreamWAV:
 	if not is_boss_metal:

@@ -1,19 +1,15 @@
 extends Node
-## 全局高帧率粒子、伤害跳字、弹壳物理抛射、AnimatedSprite2D残影、pixelfx 与 agent-sprite-forge 特效池
+## 全局高帧率粒子、伤害跳字、弹壳物理抛射、AnimatedSprite2D残影、pixelfx 特效池
 
 const COLOR_NEON_PINK := Color(1.0, 0.165, 0.52, 1.0)
 const COLOR_TECH_CYAN := Color(0.0, 0.94, 1.0, 1.0)
 const COLOR_CRIT_GOLD := Color(1.0, 0.92, 0.25, 1.0)
 const PIXELFX_MANIFEST_PATH := "res://assets/vfx/pixelfx/manifest.json"
-const FORGE_FX_FRAMES_PATH := "res://assets/vfx/forge_fx/godot_export/godot/godot_export.tres"
 
 var vfx_root: Node2D = null
 var _pxfx_bank: Dictionary = {}
-var _forge_fx_frames: SpriteFrames = null
 
 func _ready() -> void:
-	if ResourceLoader.exists(FORGE_FX_FRAMES_PATH):
-		_forge_fx_frames = load(FORGE_FX_FRAMES_PATH) as SpriteFrames
 	_load_pixelfx_bank()
 
 func _load_pixelfx_bank() -> void:
@@ -48,7 +44,7 @@ func _load_pixelfx_bank() -> void:
 			"content_scale": maxf(0.01, float(entry.get("content_scale", 1.0))),
 			"rest_length": maxf(1.0, float(entry.get("rest_length", float(frame_size[0]) - float(pivot_arr[0])))),
 		}
-	print("VfxManager: loaded %d pixelfx sprite sheets + forge_fx=%s." % [_pxfx_bank.size(), str(_forge_fx_frames != null)])
+	print("VfxManager: loaded %d pixelfx sprite sheets." % _pxfx_bank.size())
 
 func get_canvas() -> Node2D:
 	if is_instance_valid(vfx_root):
@@ -173,35 +169,6 @@ func spawn_beam_pixelfx(
 		# 一次性设置非均匀缩放，避免逐分量写入导致 X 被重新归一化。
 		beam.scale = Vector2(scale_x * content_scale, content_scale * thickness_scale)
 	return beam
-
-## 播放 agent-sprite-forge (codeart2d -> export_engine.py) 导出的 Godot SpriteFrames 像素特效
-func spawn_forge_fx(
-	clip_name: String,
-	world_pos: Vector2,
-	scale_vec: Vector2 = Vector2(2.4, 2.4),
-	rot_rad: float = 0.0,
-	hdr_boost: Color = Color(1.3, 1.2, 1.35, 1.0),
-	z_idx: int = 44
-) -> AnimatedSprite2D:
-	if _forge_fx_frames == null or not _forge_fx_frames.has_animation(clip_name):
-		return null
-	var parent := get_canvas()
-	if parent == null:
-		return null
-	var anim := AnimatedSprite2D.new()
-	anim.sprite_frames = _forge_fx_frames
-	anim.centered = false
-	anim.offset = Vector2(-48.0, -52.0) # neon_codeart.fx.json origin [48, 52]
-	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	anim.global_position = world_pos
-	anim.scale = scale_vec
-	anim.rotation = rot_rad
-	anim.modulate = hdr_boost
-	anim.z_index = z_idx
-	parent.add_child(anim)
-	anim.play(clip_name)
-	anim.animation_finished.connect(anim.queue_free)
-	return anim
 
 ## 弹出伤害数字 (纯数字街头霓虹描边 + 抛物线弹跳 + 暴击钻石脉冲角标)
 func spawn_damage_number(world_pos: Vector2, amount: int, is_crit: bool = false, custom_color: Color = Color.WHITE) -> void:
