@@ -38,7 +38,6 @@ var _left_lock_wall: StaticBody2D
 
 var _current_zone: int = 0
 var _zone_combat_active: bool = false
-var _waiting_chip_choice: bool = false
 var _boss_warning_active: bool = false
 var _pending_boss_id: String = ""
 var _stage_finished: bool = false
@@ -652,11 +651,11 @@ func _on_zone_cleared(z_idx: int) -> void:
 		GameManager.go_prompt_requested.emit(h_txt)
 		hud.set_wave_info("区域肃清！边推进边按 [1/2/3] 安装上方空投芯片，跟随 [GO >>] 前进！")
 
-		_waiting_chip_choice = true
 		var tw := create_tween()
 		tw.tween_interval(0.25)
 		tw.tween_callback(func() -> void:
-			chip_modal.open_three_choices()
+			if not _stage_finished:
+				chip_modal.open_three_choices()
 		)
 	else:
 		# 非 Boss 关清完第 4 战区精英防线即圆满通关!
@@ -664,7 +663,6 @@ func _on_zone_cleared(z_idx: int) -> void:
 		_complete_stage()
 
 func _on_chip_chosen(_chip_id: String) -> void:
-	_waiting_chip_choice = false
 	player.refresh_chip_bonuses()
 	if hud:
 		hud.refresh_active_chips()
@@ -688,6 +686,7 @@ func _on_player_died() -> void:
 	GameManager.boss_status_updated.emit(false, "", 0, 1, 0, 1, false)
 	GameManager.boss_mechanic_updated.emit("", Color.WHITE, -1.0)
 	AudioSynth.set_boss_bgm(false, 1.0)
+	chip_modal.close()
 	hud.show_defeat_panel()
 
 func _complete_stage() -> void:
@@ -698,6 +697,7 @@ func _complete_stage() -> void:
 	GameManager.boss_status_updated.emit(false, "", 0, 1, 0, 1, false)
 	GameManager.boss_mechanic_updated.emit("", Color.WHITE, -1.0)
 	AudioSynth.set_boss_bgm(false, 1.0)
+	chip_modal.close()
 	hud.set_custom_zone_banner("STAGE CLEAR", "%s · 战区目标已彻底肃清!" % stage_id, 3, true)
 	Engine.time_scale = 0.32
 	var tw := create_tween()
