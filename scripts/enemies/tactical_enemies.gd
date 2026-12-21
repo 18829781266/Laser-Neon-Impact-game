@@ -207,10 +207,7 @@ class RailgunTrooper extends EnemyBase:
 		_anim.offset = Vector2(-288.0, -480.0)
 		_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 		_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var sf := load(ARTILLERY_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(ARTILLERY_FRAMES_PATH) else null
-		if sf != null:
-			_anim.sprite_frames = sf
-			_anim.play(&"walk")
+		apply_enemy_sprite(_anim, "E04", ARTILLERY_FRAMES_PATH, &"walk")
 		add_child(_anim)
 		sprite_node = _anim
 
@@ -338,10 +335,7 @@ class PlasmaMortarTech extends EnemyBase:
 		_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 		_anim.modulate = Color(0.86, 0.96, 1.12, 1.0)
 		_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var sf := load(ARTILLERY_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(ARTILLERY_FRAMES_PATH) else null
-		if sf != null:
-			_anim.sprite_frames = sf
-			_anim.play(&"walk")
+		apply_enemy_sprite(_anim, "E05", ARTILLERY_FRAMES_PATH, &"walk")
 		add_child(_anim)
 		sprite_node = _anim
 
@@ -459,10 +453,7 @@ class AegisRelayDrone extends EnemyBase:
 		_anim.scale = Vector2(0.34, 0.34)
 		_anim.modulate = Color.WHITE
 		_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var sf := load(RELAY_FRAMES_PATH) as SpriteFrames
-		if sf != null:
-			_anim.sprite_frames = sf
-			_anim.play(&"relay_hover")
+		apply_enemy_sprite(_anim, "E06", RELAY_FRAMES_PATH, &"relay_hover")
 		add_child(_anim)
 		sprite_node = _anim
 
@@ -609,10 +600,7 @@ class MagChainHound extends EnemyBase:
 		_anim.offset = Vector2(-288.0, -384.0)
 		_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 		_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var sf := load(HOUND_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(HOUND_FRAMES_PATH) else null
-		if sf != null:
-			_anim.sprite_frames = sf
-			_anim.play(&"prowl")
+		apply_enemy_sprite(_anim, "E07", HOUND_FRAMES_PATH, &"prowl")
 		add_child(_anim)
 		sprite_node = _anim
 
@@ -777,10 +765,7 @@ class PhaseRefractSniper extends EnemyBase:
 		_anim.offset = Vector2(-288.0, -480.0)
 		_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 		_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		var sf := load(SNIPER_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(SNIPER_FRAMES_PATH) else null
-		if sf != null:
-			_anim.sprite_frames = sf
-			_anim.play(&"idle")
+		apply_enemy_sprite(_anim, "E08", SNIPER_FRAMES_PATH, &"idle")
 		add_child(_anim)
 		sprite_node = _anim
 

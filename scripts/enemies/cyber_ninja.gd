@@ -38,10 +38,7 @@ func _ready() -> void:
 	_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 	_anim.flip_h = facing < 0.0
 	_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var sf := load(NINJA_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(NINJA_FRAMES_PATH) else null
-	if sf != null:
-		_anim.sprite_frames = sf
-		_anim.play(&"run")
+	apply_enemy_sprite(_anim, "E03", NINJA_FRAMES_PATH, &"run")
 	add_child(_anim)
 	sprite_node = _anim
 

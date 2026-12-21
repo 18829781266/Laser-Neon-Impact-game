@@ -35,10 +35,7 @@ func _ready() -> void:
 	_anim.position = Vector2(0.0, -38.0)
 	_anim.scale = Vector2(0.32, 0.32)
 	_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var sf := load(DRONE_FRAMES_PATH) as SpriteFrames
-	if sf != null:
-		_anim.sprite_frames = sf
-		_anim.play(&"hover")
+	apply_enemy_sprite(_anim, "E01", DRONE_FRAMES_PATH, &"hover")
 	add_child(_anim)
 	sprite_node = _anim
 

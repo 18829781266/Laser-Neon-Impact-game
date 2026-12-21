@@ -42,10 +42,7 @@ func _ready() -> void:
 	_anim.scale = Vector2(1.0 / 3.0, 1.0 / 3.0)
 	_anim.flip_h = true # 默认朝左面对玩家
 	_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var sf := load(MECH_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(MECH_FRAMES_PATH) else null
-	if sf != null:
-		_anim.sprite_frames = sf
-		_anim.play(&"walk")
+	apply_enemy_sprite(_anim, "E02", MECH_FRAMES_PATH, &"walk")
 	add_child(_anim)
 	sprite_node = _anim
 

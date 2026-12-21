@@ -78,6 +78,52 @@ func update_boss_sprite(attacking: bool, broken: bool = false) -> void:
 		_boss_sprite.play(anim_name)
 	_boss_sprite.speed_scale = 1.0
 
+# 小怪新像素精灵（E01~E08 三帧：移动 A/B + 攻击）接入开关：关掉即恢复旧 forge 外观。
+const USE_NEW_ENEMY_SPRITES := true
+const NEW_ENEMY_FRAMES := {
+	"E01": "res://assets/sprites/enemies_new/e01_suicide_drone_frames.tres",
+	"E02": "res://assets/sprites/enemies_new/e02_heavy_shield_frames.tres",
+	"E03": "res://assets/sprites/enemies_new/e03_cyber_ninja_frames.tres",
+	"E04": "res://assets/sprites/enemies_new/e04_railgun_frames.tres",
+	"E05": "res://assets/sprites/enemies_new/e05_mortar_frames.tres",
+	"E06": "res://assets/sprites/enemies_new/e06_aegis_relay_frames.tres",
+	"E07": "res://assets/sprites/enemies_new/e07_mag_hound_frames.tres",
+	"E08": "res://assets/sprites/enemies_new/e08_refract_sniper_frames.tres",
+}
+# 飞行单位精灵内容居中对齐碰撞中心；地面单位脚底对齐原点。
+const NEW_ENEMY_AIRBORNE := ["E01", "E06"]
+var new_enemy_sprite_active: bool = false
+
+## 给小怪 AnimatedSprite2D 装配精灵：优先新三帧图集（nearest、按帧高对齐脚底/中心），
+## 开关关闭或资源缺失时回退旧 forge 图集并保留调用方原 offset/scale。返回是否用了新精灵。
+## 新精灵默认朝右，flip_h 逻辑与旧精灵一致（facing<0 时翻转），调用方无需改动。
+func apply_enemy_sprite(anim: AnimatedSprite2D, code: String, fallback_path: String, initial_anim: StringName) -> bool:
+	new_enemy_sprite_active = false
+	if USE_NEW_ENEMY_SPRITES and NEW_ENEMY_FRAMES.has(code):
+		var path := str(NEW_ENEMY_FRAMES[code])
+		var frames := load(path) as SpriteFrames if ResourceLoader.exists(path) else null
+		if frames != null and frames.has_animation(initial_anim):
+			anim.sprite_frames = frames
+			anim.centered = true
+			anim.scale = Vector2.ONE
+			anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			anim.modulate = Color.WHITE
+			var frame_h := 0.0
+			var tex := frames.get_frame_texture(initial_anim, 0)
+			if tex != null:
+				frame_h = float(tex.get_height())
+			anim.offset = Vector2.ZERO if code in NEW_ENEMY_AIRBORNE else Vector2(0.0, -frame_h * 0.5)
+			anim.play(initial_anim)
+			new_enemy_sprite_active = true
+			return true
+		push_warning("New enemy sprite missing, fallback to forge: " + path)
+	var old := load(fallback_path) as SpriteFrames if ResourceLoader.exists(fallback_path) else null
+	if old != null:
+		anim.sprite_frames = old
+		if old.has_animation(initial_anim):
+			anim.play(initial_anim)
+	return false
+
 ## 供子类在 z_index = 58 置顶层绘制绝不被爆炸遮挡的 108x54px 三件套主徽标与多拍时序槽!
 func _draw_telegraph_overlay(_overlay: CanvasItem) -> void:
 	pass
