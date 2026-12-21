@@ -138,9 +138,10 @@ class BossSurtrColossus extends EnemyBase:
 		col.position = Vector2(0.0, -112.0)
 		add_child(col)
 
-		var vis := Node2D.new()
-		add_child(vis)
-		sprite_node = vis
+		if not setup_boss_sprite("res://assets/sprites/boss/S23_SURTR-08_炼狱熔炉巨神_frames.tres", -124.4):
+			var vis := Node2D.new()
+			add_child(vis)
+			sprite_node = vis
 
 		# 胸腔沸腾岩浆熔炉 Shader 视窗
 		if SHADER_LIQUID != null:
@@ -152,6 +153,7 @@ class BossSurtrColossus extends EnemyBase:
 			_furnace_rect.size = Vector2(48.0, 56.0)
 			_furnace_rect.modulate = Color(2.4, 0.52, 0.12, 0.96)
 			_furnace_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_furnace_rect.visible = not boss_sprite_active()
 			add_child(_furnace_rect)
 
 		# 背部弹出式冰蓝液氮散热阀 (平时闭合装甲 0.2x，重招收招与熔甲期弹出 3.4s 承受 2.0x 暴击!)
@@ -284,6 +286,7 @@ class BossSurtrColossus extends EnemyBase:
 			_emit_hud(true)
 
 	func _ai_tick(delta: float) -> void:
+		update_boss_sprite(phase != Phase.IDLE_MARCH)
 		_anim_t += delta
 		if not is_on_floor():
 			velocity.y = minf(velocity.y + 1450.0 * delta, 900.0)
@@ -519,42 +522,43 @@ class BossSurtrColossus extends EnemyBase:
 			draw_colored_polygon(wave_poly, lava)
 			draw_polyline(CyberUiTheme.close_poly(wave_poly), TelegraphBus.COL_YEL, 3.0, true)
 
-		# 2. 巨神重型熔岩柱双腿
-		for s in [-1.0, 1.0]:
-			draw_rect(Rect2(s * 28.0 - 18.0, -76.0 + kneel * 0.5, 36.0, 76.0 - kneel * 0.5), obsidian, true)
-			draw_line(Vector2(s * 28.0, -70.0 + kneel * 0.5), Vector2(s * 28.0, -10.0), lava, 3.2)
+		if not boss_sprite_active():
+			# 2. 巨神重型熔岩柱双腿
+			for s in [-1.0, 1.0]:
+				draw_rect(Rect2(s * 28.0 - 18.0, -76.0 + kneel * 0.5, 36.0, 76.0 - kneel * 0.5), obsidian, true)
+				draw_line(Vector2(s * 28.0, -70.0 + kneel * 0.5), Vector2(s * 28.0, -10.0), lava, 3.2)
 
-		# 3. 四臂黑曜恶魔宽阔胸甲 + 三角熔火王冠!
-		var chest := PackedVector2Array([
-			Vector2(-64.0, -184.0 + kneel),
-			Vector2(64.0, -184.0 + kneel),
-			Vector2(44.0, -74.0 + kneel),
-			Vector2(-44.0, -74.0 + kneel),
-		])
-		draw_colored_polygon(chest, obsidian)
-		draw_polyline(CyberUiTheme.close_poly(chest), lava if _thorns_active_t <= 0.0 else TelegraphBus.COL_YEL, 3.2, true)
-		# 恶魔三角烈焰王冠头颅
-		var hc := Vector2(0.0, -206.0 + kneel)
-		draw_rect(Rect2(hc.x - 22.0, hc.y - 16.0, 44.0, 32.0), obsidian, true)
-		for horn_x in [-24.0, 0.0, 24.0]:
-			var h_h := 36.0 if horn_x == 0.0 else 26.0
-			draw_colored_polygon(PackedVector2Array([
-				hc + Vector2(horn_x - 8.0, -16.0),
-				hc + Vector2(horn_x, -16.0 - h_h),
-				hc + Vector2(horn_x + 8.0, -16.0),
-			]), lava)
-		draw_rect(Rect2(hc.x + f * 4.0 - 11.0, hc.y - 4.0, 22.0, 6.0), TelegraphBus.COL_YEL, true)
+			# 3. 四臂黑曜恶魔宽阔胸甲 + 三角熔火王冠!
+			var chest := PackedVector2Array([
+				Vector2(-64.0, -184.0 + kneel),
+				Vector2(64.0, -184.0 + kneel),
+				Vector2(44.0, -74.0 + kneel),
+				Vector2(-44.0, -74.0 + kneel),
+			])
+			draw_colored_polygon(chest, obsidian)
+			draw_polyline(CyberUiTheme.close_poly(chest), lava if _thorns_active_t <= 0.0 else TelegraphBus.COL_YEL, 3.2, true)
+			# 恶魔三角烈焰王冠头颅
+			var hc := Vector2(0.0, -206.0 + kneel)
+			draw_rect(Rect2(hc.x - 22.0, hc.y - 16.0, 44.0, 32.0), obsidian, true)
+			for horn_x in [-24.0, 0.0, 24.0]:
+				var h_h := 36.0 if horn_x == 0.0 else 26.0
+				draw_colored_polygon(PackedVector2Array([
+					hc + Vector2(horn_x - 8.0, -16.0),
+					hc + Vector2(horn_x, -16.0 - h_h),
+					hc + Vector2(horn_x + 8.0, -16.0),
+				]), lava)
+			draw_rect(Rect2(hc.x + f * 4.0 - 11.0, hc.y - 4.0, 22.0, 6.0), TelegraphBus.COL_YEL, true)
 
-		# 4. 下方副臂液压熔铁巨钳 + 上方主臂 165px 炽白符文大剑!
-		var lower_hand := Vector2(f * 74.0, -96.0 + kneel)
-		draw_line(Vector2(f * 36.0, -116.0 + kneel), lower_hand, Color(0.22, 0.16, 0.18), 11.0)
-		draw_circle(lower_hand, 13.0, TelegraphBus.COL_PUR if phase == Phase.CLAW_BEAT1_PUR else lava)
+			# 4. 下方副臂液压熔铁巨钳 + 上方主臂 165px 炽白符文大剑!
+			var lower_hand := Vector2(f * 74.0, -96.0 + kneel)
+			draw_line(Vector2(f * 36.0, -116.0 + kneel), lower_hand, Color(0.22, 0.16, 0.18), 11.0)
+			draw_circle(lower_hand, 13.0, TelegraphBus.COL_PUR if phase == Phase.CLAW_BEAT1_PUR else lava)
 
-		var sword_base := Vector2(f * 42.0, -166.0 + kneel)
-		var sword_ang := (-f * 1.15) if phase == Phase.SIG_BEAT2_CLEAVE else (f * 0.42)
-		var sword_tip := sword_base + Vector2(f * 155.0, -45.0).rotated(sword_ang * 0.45)
-		draw_line(sword_base, sword_tip, lava, 16.0, true)
-		draw_line(sword_base, sword_tip, Color(1.0, 0.94, 0.72), 6.5, true)
+			var sword_base := Vector2(f * 42.0, -166.0 + kneel)
+			var sword_ang := (-f * 1.15) if phase == Phase.SIG_BEAT2_CLEAVE else (f * 0.42)
+			var sword_tip := sword_base + Vector2(f * 155.0, -45.0).rotated(sword_ang * 0.45)
+			draw_line(sword_base, sword_tip, lava, 16.0, true)
+			draw_line(sword_base, sword_tip, Color(1.0, 0.94, 0.72), 6.5, true)
 
 		# 5. 1:1 真实危险区框
 		if phase == Phase.SIG_BEAT2_CLEAVE:
@@ -688,9 +692,10 @@ class BossOuroborosPrime extends EnemyBase:
 		col.position = Vector2(0.0, -93.0)
 		add_child(col)
 
-		var vis := Node2D.new()
-		add_child(vis)
-		sprite_node = vis
+		if not setup_boss_sprite("res://assets/sprites/boss/S25_OUROBOROS-Ω_衔尾蛇神明核心_frames.tres", -103.3):
+			var vis := Node2D.new()
+			add_child(vis)
+			sprite_node = vis
 
 		cyan_serpent_part = BossTitanMech.BossWeaponPart.new()
 		cyan_serpent_part.setup("苍雷蛇首", null, 350, Vector2(-138.0, -112.0), Vector2(90.0, 84.0))
@@ -824,6 +829,7 @@ class BossOuroborosPrime extends EnemyBase:
 		return Vector2(side * 142.0 + sway_x, -106.0 + sway_y)
 
 	func _ai_tick(delta: float) -> void:
+		update_boss_sprite(phase != Phase.IDLE_SOVEREIGN, phase == Phase.SERPENT_BONK_STUN)
 		_anim_t += delta
 		if not is_p2 and hp <= int(max_hp * 0.55):
 			is_p2 = true
@@ -1205,36 +1211,37 @@ class BossOuroborosPrime extends EnemyBase:
 		elif adaptive_phase == 2:
 			draw_arc(c, 148.0, 0.0, TAU, 40, Color(crim.r, crim.g, crim.b, 0.72), 4.0, true)
 
-		# 2. 左右 10 节实时游动机械巨龙双翼 (冰青「苍雷之蛇」 & 绯红「绯焰之蛇」)!
-		_draw_articulated_serpent(-1.0, cyan_serpent_alive, cyan)
-		_draw_articulated_serpent(1.0, crimson_serpent_alive, crim)
+		if not boss_sprite_active():
+			# 2. 左右 10 节实时游动机械巨龙双翼 (冰青「苍雷之蛇」 & 绯红「绯焰之蛇」)!
+			_draw_articulated_serpent(-1.0, cyan_serpent_alive, cyan)
+			_draw_articulated_serpent(1.0, crimson_serpent_alive, crim)
 
-		# 3. 黑瓷鎏金神明主躯干与虹彩创世核心
-		var body := PackedVector2Array([
-			c + Vector2(0.0, -64.0),
-			c + Vector2(40.0, -24.0),
-			c + Vector2(26.0, 74.0),
-			c + Vector2(0.0, 96.0),
-			c + Vector2(-26.0, 74.0),
-			c + Vector2(-40.0, -24.0),
-		])
-		draw_colored_polygon(body, Color(0.07, 0.07, 0.12))
-		draw_polyline(CyberUiTheme.close_poly(body), gold, 3.2, true)
-		# 5 刃悬浮黄金浮游神冠
-		for k in range(5):
-			var kx := float(k - 2) * 16.0
-			var ky := -82.0 - (12.0 if k == 2 else (6.0 if k % 2 == 1 else 0.0)) + sin(_anim_t * 4.0 + float(k)) * 3.5
-			draw_colored_polygon(PackedVector2Array([
-				c + Vector2(kx, ky - 16.0),
-				c + Vector2(kx + 5.0, ky),
-				c + Vector2(kx, ky + 7.0),
-				c + Vector2(kx - 5.0, ky),
-			]), gold)
-		# 胸口虹彩创世棱镜核心
-		var core_col := Color.from_hsv(fmod(_anim_t * 0.25, 1.0), 0.65, 1.0)
-		draw_circle(c, 22.0, Color(core_col.r, core_col.g, core_col.b, 0.38))
-		draw_circle(c, 13.0, core_col)
-		draw_circle(c, 6.0, Color.WHITE)
+			# 3. 黑瓷鎏金神明主躯干与虹彩创世核心
+			var body := PackedVector2Array([
+				c + Vector2(0.0, -64.0),
+				c + Vector2(40.0, -24.0),
+				c + Vector2(26.0, 74.0),
+				c + Vector2(0.0, 96.0),
+				c + Vector2(-26.0, 74.0),
+				c + Vector2(-40.0, -24.0),
+			])
+			draw_colored_polygon(body, Color(0.07, 0.07, 0.12))
+			draw_polyline(CyberUiTheme.close_poly(body), gold, 3.2, true)
+			# 5 刃悬浮黄金浮游神冠
+			for k in range(5):
+				var kx := float(k - 2) * 16.0
+				var ky := -82.0 - (12.0 if k == 2 else (6.0 if k % 2 == 1 else 0.0)) + sin(_anim_t * 4.0 + float(k)) * 3.5
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(kx, ky - 16.0),
+					c + Vector2(kx + 5.0, ky),
+					c + Vector2(kx, ky + 7.0),
+					c + Vector2(kx - 5.0, ky),
+				]), gold)
+			# 胸口虹彩创世棱镜核心
+			var core_col := Color.from_hsv(fmod(_anim_t * 0.25, 1.0), 0.65, 1.0)
+			draw_circle(c, 22.0, Color(core_col.r, core_col.g, core_col.b, 0.38))
+			draw_circle(c, 13.0, core_col)
+			draw_circle(c, 6.0, Color.WHITE)
 
 		# 4. 1:1 战场危险区精确预警框
 		var gy := floor_y - global_position.y

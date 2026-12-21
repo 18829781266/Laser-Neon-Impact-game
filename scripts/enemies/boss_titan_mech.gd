@@ -67,16 +67,17 @@ func _ready() -> void:
 	col.position = Vector2(0.0, -128.0)
 	add_child(col)
 
-	var body_anim := AnimatedSprite2D.new()
-	body_anim.centered = false
-	body_anim.offset = Vector2(-150.0, -286.0)
-	body_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	var tsf := load(TITAN_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(TITAN_FRAMES_PATH) else null
-	if tsf != null:
-		body_anim.sprite_frames = tsf
-		body_anim.play(&"idle")
-	add_child(body_anim)
-	sprite_node = body_anim
+	if not setup_boss_sprite("res://assets/sprites/boss/S06_TITAN-09_霓虹粉碎者_frames.tres", -147.3):
+		var body_anim := AnimatedSprite2D.new()
+		body_anim.centered = false
+		body_anim.offset = Vector2(-150.0, -286.0)
+		body_anim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		var tsf := load(TITAN_FRAMES_PATH) as SpriteFrames if ResourceLoader.exists(TITAN_FRAMES_PATH) else null
+		if tsf != null:
+			body_anim.sprite_frames = tsf
+			body_anim.play(&"idle")
+		add_child(body_anim)
+		sprite_node = body_anim
 
 	# 1. 背肩流线型微缩导弹巢 (置于机体后层 z_index = -1，完整保留正面圆润紫粉肩甲轮廓!)
 	pod_part = BossWeaponPart.new()
@@ -116,7 +117,8 @@ func _physics_process(delta: float) -> void:
 	var total_y := idle_bob + _kneel_offset_y
 
 	if is_instance_valid(sprite_node):
-		sprite_node.position.y = total_y
+		# 新精灵 break 帧本身是跪姿，不再叠加 55px 下沉；部件仍随 total_y 下沉对齐。
+		sprite_node.position.y = idle_bob if boss_sprite_active() else total_y
 	if is_instance_valid(pod_part):
 		pod_part.position = _pod_base_pos + Vector2(0.0, total_y)
 
@@ -142,6 +144,7 @@ func _physics_process(delta: float) -> void:
 		VfxManager.spawn_sparks(global_position + Vector2(-35, -188), VfxManager.COLOR_TECH_CYAN, 36, 1.6, true)
 
 func _ai_tick(delta: float) -> void:
+	update_boss_sprite(phase != BossPhase.IDLE_COOL)
 	_anim_t += delta
 	if not is_on_floor():
 		velocity.y = minf(velocity.y + 1400.0 * delta, 900.0)

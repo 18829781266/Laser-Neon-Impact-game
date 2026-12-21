@@ -63,9 +63,10 @@ class BossAresBastion extends EnemyBase:
 		col.position = Vector2(0.0, -92.0)
 		add_child(col)
 
-		var vis := Node2D.new()
-		add_child(vis)
-		sprite_node = vis
+		if not setup_boss_sprite("res://assets/sprites/boss/S03_ARES-01_重盾破城者_frames.tres", -120.6):
+			var vis := Node2D.new()
+			add_child(vis)
+			sprite_node = vis
 
 		# 背部高压玻璃电容液罐 (240 HP，内嵌真实沸腾等离子流体 Shader!)
 		tank_part = BossTitanMech.BossWeaponPart.new()
@@ -150,6 +151,7 @@ class BossAresBastion extends EnemyBase:
 			_emit_hud(true)
 
 	func _ai_tick(delta: float) -> void:
+		update_boss_sprite(phase in [Phase.BULL_WINDUP, Phase.BULL_CHARGE, Phase.HAMMER_SLAM, Phase.SHIELD_BASH, Phase.MORTAR_VOLLEY], phase == Phase.WALL_STUN)
 		_anim_t += delta
 		if not is_on_floor():
 			velocity.y = minf(velocity.y + 1400.0 * delta, 900.0)
@@ -376,66 +378,67 @@ class BossAresBastion extends EnemyBase:
 		var kneel := 24.0 if (stance_broken_timer > 0.0 or phase == Phase.WALL_STUN) else 0.0
 		var y_off := bob + kneel
 
-		# 1. 重装百夫长液压双腿与接地履带靴
-		var stride := sin(_anim_t * 14.0) * (14.0 if phase == Phase.BULL_CHARGE else 3.0)
-		for s in [-1.0, 1.0]:
-			var sf: float = float(s)
-			var lx: float = sf * 22.0 + (stride * sf if absf(velocity.x) > 35.0 else 0.0)
-			draw_rect(Rect2(lx - 14.0, -56.0 + y_off * 0.5, 28.0, 56.0 - y_off * 0.5), Color(0.16, 0.17, 0.25), true)
-			draw_rect(Rect2(lx - 18.0, -14.0, 36.0, 14.0), Color(0.32, 0.12, 0.16), true)
+		if not boss_sprite_active():
+			# 1. 重装百夫长液压双腿与接地履带靴
+			var stride := sin(_anim_t * 14.0) * (14.0 if phase == Phase.BULL_CHARGE else 3.0)
+			for s in [-1.0, 1.0]:
+				var sf: float = float(s)
+				var lx: float = sf * 22.0 + (stride * sf if absf(velocity.x) > 35.0 else 0.0)
+				draw_rect(Rect2(lx - 14.0, -56.0 + y_off * 0.5, 28.0, 56.0 - y_off * 0.5), Color(0.16, 0.17, 0.25), true)
+				draw_rect(Rect2(lx - 18.0, -14.0, 36.0, 14.0), Color(0.32, 0.12, 0.16), true)
 
-		# 2. 赤红黑铁重装胸甲 + 斯巴达激光冠冕
-		var torso := PackedVector2Array([
-			Vector2(-44.0, -148.0 + y_off),
-			Vector2(44.0, -148.0 + y_off),
-			Vector2(34.0, -54.0 + y_off),
-			Vector2(-34.0, -54.0 + y_off),
-		])
-		draw_colored_polygon(torso, Color(0.24, 0.09, 0.14) if not is_p2 else Color(0.38, 0.10, 0.16))
-		draw_polyline(CyberUiTheme.close_poly(torso), Color(0.95, 0.35, 0.25), 2.6, true)
-		# 胸口金边装甲V纹与核心
-		draw_line(Vector2(-26.0, -126.0 + y_off), Vector2(0.0, -96.0 + y_off), TelegraphBus.COL_YEL, 3.2)
-		draw_line(Vector2(26.0, -126.0 + y_off), Vector2(0.0, -96.0 + y_off), TelegraphBus.COL_YEL, 3.2)
-		draw_circle(Vector2(0.0, -108.0 + y_off), 10.0, Color(0.1, 0.92, 1.0) if tank_alive else TelegraphBus.COL_RED)
-
-		# 斯巴达角冠头盔
-		draw_rect(Rect2(-18.0, -176.0 + y_off, 36.0, 28.0), Color(0.15, 0.15, 0.22), true)
-		draw_colored_polygon(PackedVector2Array([
-			Vector2(-f * 14.0, -176.0 + y_off),
-			Vector2(f * 8.0, -198.0 + y_off),
-			Vector2(f * 22.0, -176.0 + y_off),
-		]), TelegraphBus.COL_RED)
-		draw_rect(Rect2(f * 5.0 - 9.0, -166.0 + y_off, 18.0, 6.0), Color(1.0, 0.9, 0.25), true)
-
-		# 3. 后手过载攻城重锤 (蓄力时高举迸发金红电弧)
-		var hammer_ang := -f * (1.15 if phase == Phase.HAMMER_SLAM else 0.35)
-		var shoulder_back := Vector2(-f * 26.0, -134.0 + y_off)
-		var hammer_head := shoulder_back + Vector2(-f * 16.0, -68.0).rotated(hammer_ang)
-		draw_line(shoulder_back, hammer_head, Color(0.45, 0.48, 0.58), 8.0)
-		draw_set_transform(hammer_head, hammer_ang, Vector2.ONE)
-		draw_rect(Rect2(-24.0, -18.0, 48.0, 36.0), Color(0.22, 0.24, 0.32), true)
-		draw_rect(Rect2(-24.0, -18.0, 48.0, 36.0), TelegraphBus.COL_RED if phase == Phase.HAMMER_SLAM else TelegraphBus.COL_YEL, false, 2.8)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-		# 4. 前臂 144px 半透明青蓝蜂巢能量塔盾 (液罐击毁后呈碎裂残框!)
-		var sx := f * 54.0
-		var shield_top := -158.0 + y_off
-		var shield_h := 144.0
-		draw_rect(Rect2(sx - 8.0, shield_top, 16.0, shield_h), Color(0.14, 0.20, 0.30, 0.9), true)
-		if tank_alive:
-			var sh_poly := PackedVector2Array([
-				Vector2(sx, shield_top - 8.0),
-				Vector2(sx + f * 22.0, shield_top + 16.0),
-				Vector2(sx + f * 22.0, shield_top + shield_h - 16.0),
-				Vector2(sx, shield_top + shield_h + 6.0),
+			# 2. 赤红黑铁重装胸甲 + 斯巴达激光冠冕
+			var torso := PackedVector2Array([
+				Vector2(-44.0, -148.0 + y_off),
+				Vector2(44.0, -148.0 + y_off),
+				Vector2(34.0, -54.0 + y_off),
+				Vector2(-34.0, -54.0 + y_off),
 			])
-			draw_colored_polygon(sh_poly, Color(0.04, 0.85, 1.0, 0.28 + 0.08 * sin(_anim_t * 7.0)))
-			draw_polyline(CyberUiTheme.close_poly(sh_poly), Color(0.35, 0.98, 1.0, 0.95), 3.0, true)
-			for row in range(4):
-				var hy := shield_top + 26.0 + float(row) * 28.0
-				draw_line(Vector2(sx + f * 4.0, hy), Vector2(sx + f * 18.0, hy + 8.0), Color(0.8, 1.0, 1.0, 0.65), 1.8)
-		else:
-			draw_rect(Rect2(sx - 5.0, shield_top + 24.0, 10.0, 88.0), Color(0.2, 0.75, 0.9, 0.25), false, 1.8)
+			draw_colored_polygon(torso, Color(0.24, 0.09, 0.14) if not is_p2 else Color(0.38, 0.10, 0.16))
+			draw_polyline(CyberUiTheme.close_poly(torso), Color(0.95, 0.35, 0.25), 2.6, true)
+			# 胸口金边装甲V纹与核心
+			draw_line(Vector2(-26.0, -126.0 + y_off), Vector2(0.0, -96.0 + y_off), TelegraphBus.COL_YEL, 3.2)
+			draw_line(Vector2(26.0, -126.0 + y_off), Vector2(0.0, -96.0 + y_off), TelegraphBus.COL_YEL, 3.2)
+			draw_circle(Vector2(0.0, -108.0 + y_off), 10.0, Color(0.1, 0.92, 1.0) if tank_alive else TelegraphBus.COL_RED)
+
+			# 斯巴达角冠头盔
+			draw_rect(Rect2(-18.0, -176.0 + y_off, 36.0, 28.0), Color(0.15, 0.15, 0.22), true)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(-f * 14.0, -176.0 + y_off),
+				Vector2(f * 8.0, -198.0 + y_off),
+				Vector2(f * 22.0, -176.0 + y_off),
+			]), TelegraphBus.COL_RED)
+			draw_rect(Rect2(f * 5.0 - 9.0, -166.0 + y_off, 18.0, 6.0), Color(1.0, 0.9, 0.25), true)
+
+			# 3. 后手过载攻城重锤 (蓄力时高举迸发金红电弧)
+			var hammer_ang := -f * (1.15 if phase == Phase.HAMMER_SLAM else 0.35)
+			var shoulder_back := Vector2(-f * 26.0, -134.0 + y_off)
+			var hammer_head := shoulder_back + Vector2(-f * 16.0, -68.0).rotated(hammer_ang)
+			draw_line(shoulder_back, hammer_head, Color(0.45, 0.48, 0.58), 8.0)
+			draw_set_transform(hammer_head, hammer_ang, Vector2.ONE)
+			draw_rect(Rect2(-24.0, -18.0, 48.0, 36.0), Color(0.22, 0.24, 0.32), true)
+			draw_rect(Rect2(-24.0, -18.0, 48.0, 36.0), TelegraphBus.COL_RED if phase == Phase.HAMMER_SLAM else TelegraphBus.COL_YEL, false, 2.8)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+			# 4. 前臂 144px 半透明青蓝蜂巢能量塔盾 (液罐击毁后呈碎裂残框!)
+			var sx := f * 54.0
+			var shield_top := -158.0 + y_off
+			var shield_h := 144.0
+			draw_rect(Rect2(sx - 8.0, shield_top, 16.0, shield_h), Color(0.14, 0.20, 0.30, 0.9), true)
+			if tank_alive:
+				var sh_poly := PackedVector2Array([
+					Vector2(sx, shield_top - 8.0),
+					Vector2(sx + f * 22.0, shield_top + 16.0),
+					Vector2(sx + f * 22.0, shield_top + shield_h - 16.0),
+					Vector2(sx, shield_top + shield_h + 6.0),
+				])
+				draw_colored_polygon(sh_poly, Color(0.04, 0.85, 1.0, 0.28 + 0.08 * sin(_anim_t * 7.0)))
+				draw_polyline(CyberUiTheme.close_poly(sh_poly), Color(0.35, 0.98, 1.0, 0.95), 3.0, true)
+				for row in range(4):
+					var hy := shield_top + 26.0 + float(row) * 28.0
+					draw_line(Vector2(sx + f * 4.0, hy), Vector2(sx + f * 18.0, hy + 8.0), Color(0.8, 1.0, 1.0, 0.65), 1.8)
+			else:
+				draw_rect(Rect2(sx - 5.0, shield_top + 24.0, 10.0, 88.0), Color(0.2, 0.75, 0.9, 0.25), false, 1.8)
 
 		# 5. 1:1 地面危险区与走廊预警
 		if phase == Phase.BULL_WINDUP:
@@ -527,9 +530,10 @@ class BossTempestValkyrie extends EnemyBase:
 		col.position = Vector2(0.0, -77.0)
 		add_child(col)
 
-		var vis := Node2D.new()
-		add_child(vis)
-		sprite_node = vis
+		if not setup_boss_sprite("res://assets/sprites/boss/S10_VALKYRIE-07_苍穹裂风使_frames.tres", -85.6):
+			var vis := Node2D.new()
+			add_child(vis)
+			sprite_node = vis
 
 		wing_part = BossTitanMech.BossWeaponPart.new()
 		wing_part.setup("六翼推进器", null, 320, Vector2(32.0, -118.0), Vector2(96.0, 88.0))
@@ -594,6 +598,7 @@ class BossTempestValkyrie extends EnemyBase:
 			_emit_hud(true)
 
 	func _ai_tick(delta: float) -> void:
+		update_boss_sprite(phase not in [Phase.IDLE_GROUND, Phase.AIR_HOVER])
 		_anim_t += delta
 		if not is_p2 and hp <= int(max_hp * 0.52):
 			is_p2 = true
@@ -848,48 +853,49 @@ class BossTempestValkyrie extends EnemyBase:
 				pts.append(to_local(_ribbon_trail[i]) + Vector2(0, float(i) * 2.2))
 			draw_polyline(pts, Color(1.0, 0.84, 0.22, 0.65), 4.5, true)
 
-		# 2. 六翼半透明青金等离子光羽 (折翼后剩残破三羽)
-		var wing_count := 3 if wings_intact else 2
-		var wing_root := Vector2(-f * 14.0, -112.0 + kneel)
-		for i in range(wing_count):
-			var base_ang := (-0.52 + float(i) * 0.42 + flap * (1.0 + float(i) * 0.3)) * (-f)
-			var w_len := (118.0 - float(i) * 18.0) * (1.0 if wings_intact else 0.58)
-			var dir_w := Vector2(-f, -0.35).normalized().rotated(base_ang * 0.45)
-			var tip := wing_root + dir_w * w_len
-			var side_n := Vector2(-dir_w.y, dir_w.x) * 14.0
-			var feather := PackedVector2Array([wing_root, wing_root + dir_w * (w_len * 0.45) + side_n, tip, wing_root + dir_w * (w_len * 0.55) - side_n * 0.6])
-			var f_col := Color(0.12, 0.94, 1.0, 0.55) if i % 2 == 0 else Color(1.0, 0.84, 0.22, 0.52)
-			draw_colored_polygon(feather, f_col)
-			draw_polyline(CyberUiTheme.close_poly(feather), Color.WHITE, 1.6, true)
+		if not boss_sprite_active():
+			# 2. 六翼半透明青金等离子光羽 (折翼后剩残破三羽)
+			var wing_count := 3 if wings_intact else 2
+			var wing_root := Vector2(-f * 14.0, -112.0 + kneel)
+			for i in range(wing_count):
+				var base_ang := (-0.52 + float(i) * 0.42 + flap * (1.0 + float(i) * 0.3)) * (-f)
+				var w_len := (118.0 - float(i) * 18.0) * (1.0 if wings_intact else 0.58)
+				var dir_w := Vector2(-f, -0.35).normalized().rotated(base_ang * 0.45)
+				var tip := wing_root + dir_w * w_len
+				var side_n := Vector2(-dir_w.y, dir_w.x) * 14.0
+				var feather := PackedVector2Array([wing_root, wing_root + dir_w * (w_len * 0.45) + side_n, tip, wing_root + dir_w * (w_len * 0.55) - side_n * 0.6])
+				var f_col := Color(0.12, 0.94, 1.0, 0.55) if i % 2 == 0 else Color(1.0, 0.84, 0.22, 0.52)
+				draw_colored_polygon(feather, f_col)
+				draw_polyline(CyberUiTheme.close_poly(feather), Color.WHITE, 1.6, true)
 
-		# 3. 银白流线女武神装甲修长机身与金环头冠
-		draw_line(Vector2(-8.0, -54.0 + kneel), Vector2(-14.0, 0.0), Color(0.78, 0.86, 0.96), 8.0)
-		draw_line(Vector2(8.0, -54.0 + kneel), Vector2(12.0, 0.0), Color(0.88, 0.94, 1.0), 8.0)
-		var armor := PackedVector2Array([
-			Vector2(-18.0, -124.0 + kneel),
-			Vector2(18.0, -124.0 + kneel),
-			Vector2(12.0, -54.0 + kneel),
-			Vector2(-12.0, -54.0 + kneel),
-		])
-		draw_colored_polygon(armor, Color(0.86, 0.92, 1.0))
-		draw_polyline(CyberUiTheme.close_poly(armor), Color(0.15, 0.85, 1.0), 2.2, true)
-		draw_circle(Vector2(0.0, -96.0 + kneel), 7.5, TelegraphBus.COL_YEL)
-		# 头盔与天使光环
-		draw_circle(Vector2(0.0, -138.0 + kneel), 13.0, Color(0.90, 0.95, 1.0))
-		draw_rect(Rect2(f * 3.0 - 7.0, -141.0 + kneel, 14.0, 5.0), Color(0.08, 0.95, 1.0), true)
-		draw_arc(Vector2(0.0, -158.0 + kneel), 18.0, 0.0, TAU, 24, TelegraphBus.COL_YEL, 2.4, true)
+			# 3. 银白流线女武神装甲修长机身与金环头冠
+			draw_line(Vector2(-8.0, -54.0 + kneel), Vector2(-14.0, 0.0), Color(0.78, 0.86, 0.96), 8.0)
+			draw_line(Vector2(8.0, -54.0 + kneel), Vector2(12.0, 0.0), Color(0.88, 0.94, 1.0), 8.0)
+			var armor := PackedVector2Array([
+				Vector2(-18.0, -124.0 + kneel),
+				Vector2(18.0, -124.0 + kneel),
+				Vector2(12.0, -54.0 + kneel),
+				Vector2(-12.0, -54.0 + kneel),
+			])
+			draw_colored_polygon(armor, Color(0.86, 0.92, 1.0))
+			draw_polyline(CyberUiTheme.close_poly(armor), Color(0.15, 0.85, 1.0), 2.2, true)
+			draw_circle(Vector2(0.0, -96.0 + kneel), 7.5, TelegraphBus.COL_YEL)
+			# 头盔与天使光环
+			draw_circle(Vector2(0.0, -138.0 + kneel), 13.0, Color(0.90, 0.95, 1.0))
+			draw_rect(Rect2(f * 3.0 - 7.0, -141.0 + kneel, 14.0, 5.0), Color(0.08, 0.95, 1.0), true)
+			draw_arc(Vector2(0.0, -158.0 + kneel), 18.0, 0.0, TAU, 24, TelegraphBus.COL_YEL, 2.4, true)
 
-		# 4. 螺旋苍穹骑枪 (天坠断罪时闪耀纯金黄●辉光!)
-		var lance_dir := _dive_dir if (phase in [Phase.SIG_DIVE_AIM, Phase.SIG_DIVING]) else Vector2(f, 0.06)
-		var lance_base := Vector2(f * 6.0, -88.0 + kneel)
-		var lance_tip := lance_base + lance_dir * 86.0
-		var lance_col := TelegraphBus.COL_YEL if (phase in [Phase.SIG_DIVE_AIM, Phase.SIG_DIVING]) else Color(0.35, 0.96, 1.0)
-		draw_colored_polygon(PackedVector2Array([
-			lance_base - lance_dir.orthogonal() * 9.0,
-			lance_tip,
-			lance_base + lance_dir.orthogonal() * 9.0,
-		]), lance_col)
-		draw_line(lance_base - lance_dir * 26.0, lance_tip, Color.WHITE, 2.6, true)
+			# 4. 螺旋苍穹骑枪 (天坠断罪时闪耀纯金黄●辉光!)
+			var lance_dir := _dive_dir if (phase in [Phase.SIG_DIVE_AIM, Phase.SIG_DIVING]) else Vector2(f, 0.06)
+			var lance_base := Vector2(f * 6.0, -88.0 + kneel)
+			var lance_tip := lance_base + lance_dir * 86.0
+			var lance_col := TelegraphBus.COL_YEL if (phase in [Phase.SIG_DIVE_AIM, Phase.SIG_DIVING]) else Color(0.35, 0.96, 1.0)
+			draw_colored_polygon(PackedVector2Array([
+				lance_base - lance_dir.orthogonal() * 9.0,
+				lance_tip,
+				lance_base + lance_dir.orthogonal() * 9.0,
+			]), lance_col)
+			draw_line(lance_base - lance_dir * 26.0, lance_tip, Color.WHITE, 2.6, true)
 
 		# 5. 1:1 真实危险走廊预警
 		if phase == Phase.SIG_DIVE_AIM:
@@ -1044,9 +1050,10 @@ class BossArcadiaCarrier extends EnemyBase:
 		col.position = Vector2(0.0, -64.0)
 		add_child(col)
 
-		var vis := Node2D.new()
-		add_child(vis)
-		sprite_node = vis
+		if not setup_boss_sprite("res://assets/sprites/boss/S15_ARCADIA-X_神圣蜂巢母舰_frames.tres", -104.8):
+			var vis := Node2D.new()
+			add_child(vis)
+			sprite_node = vis
 
 		hatch_part = BossTitanMech.BossWeaponPart.new()
 		hatch_part.setup("机腹陶瓷闸门", null, 380, Vector2(0.0, -34.0), Vector2(126.0, 68.0))
@@ -1155,6 +1162,7 @@ class BossArcadiaCarrier extends EnemyBase:
 			_emit_hud(true)
 
 	func _ai_tick(delta: float) -> void:
+		update_boss_sprite(phase != Phase.IDLE_FLOAT)
 		_anim_t += delta
 		_clean_drone_list()
 		if not is_p2 and hp <= int(max_hp * 0.52):
@@ -1382,30 +1390,31 @@ class BossArcadiaCarrier extends EnemyBase:
 		draw_arc(c, 118.0, _anim_t * 0.8, _anim_t * 0.8 + PI * 1.65, 36, Color(gold.r, gold.g, gold.b, 0.65), 3.0, true)
 		draw_arc(c, 106.0, -_anim_t * 1.2, -_anim_t * 1.2 + PI * 1.35, 32, Color(em.r, em.g, em.b, 0.55), 2.2, true)
 
-		# 3. 象牙白瓷镶金八角神圣几何母舰装甲外壳
-		var hull := PackedVector2Array([
-			c + Vector2(-128.0, -8.0),
-			c + Vector2(-78.0, -52.0),
-			c + Vector2(78.0, -52.0),
-			c + Vector2(128.0, -8.0),
-			c + Vector2(96.0, 38.0),
-			c + Vector2(-96.0, 38.0),
-		])
-		draw_colored_polygon(hull, ivory if flash_timer <= 0.0 else Color.WHITE)
-		draw_polyline(CyberUiTheme.close_poly(hull), gold, 3.6, true)
-		# 左右鎏金浮游炮翼尖
-		for s in [-1.0, 1.0]:
-			draw_rect(Rect2(c.x + s * 104.0 - 14.0, c.y + 8.0, 28.0, 24.0), Color(0.18, 0.22, 0.30), true)
-			draw_rect(Rect2(c.x + s * 104.0 - 14.0, c.y + 8.0, 28.0, 24.0), gold, false, 2.0)
+		if not boss_sprite_active():
+			# 3. 象牙白瓷镶金八角神圣几何母舰装甲外壳
+			var hull := PackedVector2Array([
+				c + Vector2(-128.0, -8.0),
+				c + Vector2(-78.0, -52.0),
+				c + Vector2(78.0, -52.0),
+				c + Vector2(128.0, -8.0),
+				c + Vector2(96.0, 38.0),
+				c + Vector2(-96.0, 38.0),
+			])
+			draw_colored_polygon(hull, ivory if flash_timer <= 0.0 else Color.WHITE)
+			draw_polyline(CyberUiTheme.close_poly(hull), gold, 3.6, true)
+			# 左右鎏金浮游炮翼尖
+			for s in [-1.0, 1.0]:
+				draw_rect(Rect2(c.x + s * 104.0 - 14.0, c.y + 8.0, 28.0, 24.0), Color(0.18, 0.22, 0.30), true)
+				draw_rect(Rect2(c.x + s * 104.0 - 14.0, c.y + 8.0, 28.0, 24.0), gold, false, 2.0)
 
-		# 4. 中央九透镜翡翠复眼与机腹暴露炉心
-		draw_circle(c, 28.0, Color(0.04, 0.16, 0.14))
-		draw_arc(c, 28.0, 0.0, TAU, 24, gold, 2.8, true)
-		draw_circle(c, 16.0, em if not hatch_broken else TelegraphBus.COL_RED)
-		draw_circle(c + Vector2(sin(_anim_t * 3.0) * 4.0, 0.0), 6.5, Color.WHITE)
-		if hatch_broken:
-			draw_circle(Vector2(0.0, -32.0), 18.0, Color(1.0, 0.25, 0.35, 0.7 + 0.25 * sin(_anim_t * 14.0)))
-			draw_circle(Vector2(0.0, -32.0), 8.5, Color.WHITE)
+			# 4. 中央九透镜翡翠复眼与机腹暴露炉心
+			draw_circle(c, 28.0, Color(0.04, 0.16, 0.14))
+			draw_arc(c, 28.0, 0.0, TAU, 24, gold, 2.8, true)
+			draw_circle(c, 16.0, em if not hatch_broken else TelegraphBus.COL_RED)
+			draw_circle(c + Vector2(sin(_anim_t * 3.0) * 4.0, 0.0), 6.5, Color.WHITE)
+			if hatch_broken:
+				draw_circle(Vector2(0.0, -32.0), 18.0, Color(1.0, 0.25, 0.35, 0.7 + 0.25 * sin(_anim_t * 14.0)))
+				draw_circle(Vector2(0.0, -32.0), 8.5, Color.WHITE)
 
 		# 5. 双轨 V 字剪刀交叉切割光束 1:1 扇形锥与等离子激光束
 		if phase == Phase.SCISSOR_CHARGE:

@@ -103,9 +103,10 @@ class BossKageroZero extends EnemyBase:
 		col.position = Vector2(0.0, -79.0)
 		add_child(col)
 
-		var vis := Node2D.new()
-		add_child(vis)
-		sprite_node = vis
+		if not setup_boss_sprite("res://assets/sprites/boss/S18_KAGERO-ZERO_影流剑圣零式_frames.tres", -137.4):
+			var vis := Node2D.new()
+			add_child(vis)
+			sprite_node = vis
 
 		scabbard_part = BossTitanMech.BossWeaponPart.new()
 		scabbard_part.setup("超导居合刀鞘", null, 280, Vector2(24.0, -72.0), Vector2(84.0, 74.0))
@@ -213,6 +214,7 @@ class BossKageroZero extends EnemyBase:
 			_emit_hud(true)
 
 	func _ai_tick(delta: float) -> void:
+		update_boss_sprite(phase in [Phase.COUNTER_SLASH, Phase.SIG_CLONE_1, Phase.SIG_CLONE_2, Phase.SIG_FINAL_CRESCENT, Phase.PUR_THROAT_GRAB_AIM, Phase.PUR_THROAT_LUNGE, Phase.IAI_FLOOR_SWEEP, Phase.CRESCENT_WAVE], phase == Phase.WHIFF_STAGGER)
 		_anim_t += delta
 		if not is_on_floor():
 			velocity.y = minf(velocity.y + 1450.0 * delta, 900.0)
@@ -533,7 +535,8 @@ class BossKageroZero extends EnemyBase:
 		for cp in _clone_positions:
 			_draw_ronin_silhouette(to_local(cp), 0.42)
 
-		_draw_ronin_silhouette(Vector2.ZERO, 1.0)
+		if not boss_sprite_active():
+			_draw_ronin_silhouette(Vector2.ZERO, 1.0)
 
 		# 银白镜面六边形见切护盾 (严禁使用琥珀黄，彻底杜绝与黄●弹反混淆!)
 		if phase == Phase.ZANSHIN_PREPOSE or phase == Phase.ZANSHIN_GUARD:
@@ -660,9 +663,10 @@ class BossChronosArbiter extends EnemyBase:
 		col.position = Vector2(0.0, -84.0)
 		add_child(col)
 
-		var vis := Node2D.new()
-		add_child(vis)
-		sprite_node = vis
+		if not setup_boss_sprite("res://assets/sprites/boss/S20_CHRONOS-IV_时空裁决官_frames.tres", -103.4):
+			var vis := Node2D.new()
+			add_child(vis)
+			sprite_node = vis
 
 		left_prism = BossTitanMech.BossWeaponPart.new()
 		left_prism.setup("左折射棱镜", null, 250, Vector2(-116.0, -96.0), Vector2(76.0, 82.0))
@@ -766,6 +770,7 @@ class BossChronosArbiter extends EnemyBase:
 			_corner_dwell_t = maxf(0.0, _corner_dwell_t - delta * 1.5)
 
 	func _ai_tick(delta: float) -> void:
+		update_boss_sprite(phase != Phase.IDLE_ORBIT)
 		_anim_t += delta
 		if not is_p2 and hp <= int(max_hp * 0.55):
 			is_p2 = true
@@ -992,42 +997,43 @@ class BossChronosArbiter extends EnemyBase:
 				draw_circle(Vector2(alx, gy - 44.0), 96.0, Color(0.08, 0.92, 1.0, 0.14))
 				draw_arc(Vector2(alx, gy - 44.0), 96.0, PI, TAU, 24, Color(0.25, 0.98, 1.0, 0.78), 2.8, true)
 
-		# 3. 背部 220px 十二刻度黄金旋转日晷星盘!
-		draw_circle(c, 108.0, Color(0.08, 0.06, 0.16, 0.42))
-		draw_arc(c, 108.0, 0.0, TAU, 48, gold, 3.4, true)
-		draw_arc(c, 88.0, 0.0, TAU, 36, Color(gold.r, gold.g, gold.b, 0.55), 1.8, true)
-		for i in range(12):
-			var a := _anim_t * 0.45 + float(i) * TAU / 12.0
-			draw_line(c + Vector2.from_angle(a) * 88.0, c + Vector2.from_angle(a) * 107.0, Color.WHITE if i % 3 == 0 else gold, 2.8 if i % 3 == 0 else 1.6)
-		# 星盘长短指针
-		draw_line(c, c + Vector2.from_angle(_anim_t * 1.4) * 78.0, gold, 3.2, true)
-		draw_line(c, c + Vector2.from_angle(-_anim_t * 0.5) * 52.0, Color.WHITE, 2.4, true)
+		if not boss_sprite_active():
+			# 3. 背部 220px 十二刻度黄金旋转日晷星盘!
+			draw_circle(c, 108.0, Color(0.08, 0.06, 0.16, 0.42))
+			draw_arc(c, 108.0, 0.0, TAU, 48, gold, 3.4, true)
+			draw_arc(c, 88.0, 0.0, TAU, 36, Color(gold.r, gold.g, gold.b, 0.55), 1.8, true)
+			for i in range(12):
+				var a := _anim_t * 0.45 + float(i) * TAU / 12.0
+				draw_line(c + Vector2.from_angle(a) * 88.0, c + Vector2.from_angle(a) * 107.0, Color.WHITE if i % 3 == 0 else gold, 2.8 if i % 3 == 0 else 1.6)
+			# 星盘长短指针
+			draw_line(c, c + Vector2.from_angle(_anim_t * 1.4) * 78.0, gold, 3.2, true)
+			draw_line(c, c + Vector2.from_angle(-_anim_t * 0.5) * 52.0, Color.WHITE, 2.4, true)
 
-		# 4. 黑金高阶裁决官悬浮法袍与皇冠面甲
-		var robe := PackedVector2Array([
-			c + Vector2(-28.0, -34.0),
-			c + Vector2(28.0, -34.0),
-			c + Vector2(40.0, 74.0),
-			c + Vector2(0.0, 92.0),
-			c + Vector2(-40.0, 74.0),
-		])
-		draw_colored_polygon(robe, Color(0.09, 0.08, 0.16))
-		draw_polyline(CyberUiTheme.close_poly(robe), gold, 2.6, true)
-		draw_line(c + Vector2(0, -30), c + Vector2(0, 78), pur.lightened(0.25), 4.5)
-		draw_circle(c + Vector2(0, -4.0), 11.0, gold)
-		# 皇冠审判头盔
-		var crown := PackedVector2Array([
-			c + Vector2(-18.0, -38.0),
-			c + Vector2(-22.0, -66.0),
-			c + Vector2(-8.0, -54.0),
-			c + Vector2(0.0, -74.0),
-			c + Vector2(8.0, -54.0),
-			c + Vector2(22.0, -66.0),
-			c + Vector2(18.0, -38.0),
-		])
-		draw_colored_polygon(crown, Color(0.14, 0.12, 0.24))
-		draw_polyline(CyberUiTheme.close_poly(crown), gold, 2.4, true)
-		draw_circle(c + Vector2(0.0, -48.0), 5.0, Color(0.4, 0.98, 1.0))
+			# 4. 黑金高阶裁决官悬浮法袍与皇冠面甲
+			var robe := PackedVector2Array([
+				c + Vector2(-28.0, -34.0),
+				c + Vector2(28.0, -34.0),
+				c + Vector2(40.0, 74.0),
+				c + Vector2(0.0, 92.0),
+				c + Vector2(-40.0, 74.0),
+			])
+			draw_colored_polygon(robe, Color(0.09, 0.08, 0.16))
+			draw_polyline(CyberUiTheme.close_poly(robe), gold, 2.6, true)
+			draw_line(c + Vector2(0, -30), c + Vector2(0, 78), pur.lightened(0.25), 4.5)
+			draw_circle(c + Vector2(0, -4.0), 11.0, gold)
+			# 皇冠审判头盔
+			var crown := PackedVector2Array([
+				c + Vector2(-18.0, -38.0),
+				c + Vector2(-22.0, -66.0),
+				c + Vector2(-8.0, -54.0),
+				c + Vector2(0.0, -74.0),
+				c + Vector2(8.0, -54.0),
+				c + Vector2(22.0, -66.0),
+				c + Vector2(18.0, -38.0),
+			])
+			draw_colored_polygon(crown, Color(0.14, 0.12, 0.24))
+			draw_polyline(CyberUiTheme.close_poly(crown), gold, 2.4, true)
+			draw_circle(c + Vector2(0.0, -48.0), 5.0, Color(0.4, 0.98, 1.0))
 
 		# 5. 因果回溯激光刻针 1:1 扇形锥与光束
 		if phase == Phase.CLOCK_HAND_CHARGE:

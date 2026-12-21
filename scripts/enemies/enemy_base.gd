@@ -28,6 +28,10 @@ var is_dead_ragdoll: bool = false
 var _shattered: bool = false
 var ragdoll_timer: float = 0.0
 var sprite_node: Node2D = null
+
+# Boss 三帧像素精灵（idle/attack/break）接入开关：关掉即恢复各 Boss 原代码 _draw() 本体绘制。
+const USE_BOSS_SPRITES := true
+var _boss_sprite: AnimatedSprite2D = null
 # Tier 3 绿✚ 纳米护盾信标机共生供能链接源 (连接生效期间承受伤害减免 75% 且每秒回复体势!)
 var shield_link_source: Node2D = null
 var _top_telegraph_node: EnemyTelegraphOverlay = null
@@ -36,6 +40,43 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 8
 	add_to_group("enemies")
+
+## Boss 精灵是否已成功接入（本体 _draw 据此跳过，预警/部件绘制不受影响）。
+func boss_sprite_active() -> bool:
+	return USE_BOSS_SPRITES and is_instance_valid(_boss_sprite)
+
+## 创建 Boss 三帧 AnimatedSprite2D。精灵默认朝左、脚底对齐原点（offset_y 来自 atlas.json）。
+## z_index=-1 使父节点 _draw 的预警框/光束与部件子节点绘制在精灵之上。
+func setup_boss_sprite(frames_path: String, offset_y: float) -> bool:
+	if not USE_BOSS_SPRITES:
+		return false
+	var frames := load(frames_path) as SpriteFrames if ResourceLoader.exists(frames_path) else null
+	if frames == null:
+		push_warning("Boss sprite frames missing: " + frames_path)
+		return false
+	var anim := AnimatedSprite2D.new()
+	anim.name = "BossSprite"
+	anim.sprite_frames = frames
+	anim.centered = true
+	anim.offset = Vector2(0.0, offset_y)
+	anim.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	anim.z_index = -1
+	add_child(anim)
+	_boss_sprite = anim
+	sprite_node = anim
+	update_boss_sprite(false)
+	return true
+
+## 按状态切帧：破防 > 攻击 > 待机。facing 向右时水平翻转（原图朝左）。
+func update_boss_sprite(attacking: bool, broken: bool = false) -> void:
+	if not boss_sprite_active():
+		return
+	_boss_sprite.visible = hp > 0
+	_boss_sprite.flip_h = facing > 0.0
+	var anim_name: StringName = &"break" if (broken or stance_broken_timer > 0.0) else (&"attack" if attacking else &"idle")
+	if _boss_sprite.animation != anim_name or not _boss_sprite.is_playing():
+		_boss_sprite.play(anim_name)
+	_boss_sprite.speed_scale = 1.0
 
 ## 供子类在 z_index = 58 置顶层绘制绝不被爆炸遮挡的 108x54px 三件套主徽标与多拍时序槽!
 func _draw_telegraph_overlay(_overlay: CanvasItem) -> void:
@@ -57,6 +98,8 @@ class EnemyTelegraphOverlay extends Node2D:
 			host_enemy._draw_telegraph_overlay(self)
 
 func _physics_process(delta: float) -> void:
+	if boss_sprite_active():
+		_boss_sprite.visible = hp > 0
 	if slow_timer > 0.0:
 		slow_timer -= delta
 		if slow_timer <= 0.0:
@@ -77,7 +120,7 @@ func _physics_process(delta: float) -> void:
 	if stance_broken_timer > 0.0:
 		stance_broken_timer -= delta
 		_hold_paralyzed_sprite(true)
-		if is_instance_valid(sprite_node) and flash_timer <= 0.0:
+		if is_instance_valid(sprite_node) and flash_timer <= 0.0 and not boss_sprite_active():
 			sprite_node.modulate = Color(1.4, 1.25, 0.45, 1.0)
 		if uses_gravity:
 			if not is_on_floor():
@@ -117,6 +160,13 @@ func _physics_process(delta: float) -> void:
 
 ## 敌人被破防瘫痪或受击硬直期间切换为低速待机或暂停冻结动画帧
 func _hold_paralyzed_sprite(slow_idle: bool) -> void:
+	if boss_sprite_active():
+		# 体势破防瘫痪期直接切 break 帧（专属坠机/卡墙等由各 Boss 在 _ai_tick 传入 broken）。
+		if slow_idle:
+			update_boss_sprite(false, true)
+		else:
+			_boss_sprite.pause()
+		return
 	if not (sprite_node is AnimatedSprite2D):
 		return
 	var anim_sp := sprite_node as AnimatedSprite2D
