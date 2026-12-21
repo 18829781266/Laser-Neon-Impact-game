@@ -718,7 +718,7 @@ func _start_dash() -> void:
 	elif char_id == "ryan" and SaveManager.has_chip("ryan_iaido_flash"):
 		base_cd *= 0.75
 	dash_cooldown = base_cd
-	invuln_timer = 0.25
+	invuln_timer = maxf(invuln_timer, 0.25) # 取较大值：冲刺不得砍短大招/登场等长无敌
 	melee_state = 0
 	is_super_armor = false
 	var input_x := Input.get_axis("move_left", "move_right")
@@ -761,7 +761,11 @@ func _process_movement(delta: float) -> void:
 		coyote_timer = 0.11
 		jumps_left = max_jumps
 	else:
+		var coyote_was_active := coyote_timer > 0.0
 		coyote_timer -= delta
+		if coyote_was_active and coyote_timer <= 0.0:
+			# 土狼过期未起跳（走下平台）：地面跳视为已用掉，只剩空中跳，与地面起跳扣减一致
+			jumps_left = mini(jumps_left, max_jumps - 1)
 		var eff_grav := GRAVITY
 		if absf(external_gravity_y) > 1.0 and not under_gravity_anchor:
 			eff_grav = external_gravity_y

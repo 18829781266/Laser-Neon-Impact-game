@@ -3,6 +3,8 @@ class_name PulseBullet
 ## 全像素精灵表化多形态脉冲弹 / 散射激光[S] / 连锁电弧弹[E] / 高真实感热熔火箭[R] 与 雷恩过载剑气波
 
 const SHADER_ROCKET_PLUME := preload("res://assets/shaders/rocket_plume.gdshader")
+# 步枪两发弹反计数有效期：VALKYRIE 弹反窗为瞄准末 0.38s + 俯冲 0.65s ≈ 1.03s，取 1.1s 覆盖全窗内两发
+const PARRY_RIFLE_HIT_WINDOW_SEC := 1.1
 
 var direction: Vector2 = Vector2.RIGHT
 var speed: float = 1180.0
@@ -291,13 +293,23 @@ func _on_target_hit(target: Node) -> void:
 	if target.has_method("try_parry_melee"):
 		if bypass_shield or is_crit:
 			if bool(target.call("try_parry_melee", owner_player)):
+				# 一击弹反成功也清掉普通计数，防止残留计数让下个窗口只需一发
+				target.set_meta("parry_rifle_hits", 0)
+				target.set_meta("parry_rifle_hit_time", -999.0)
 				queue_free()
 				return
 		else:
-			var cur_p := int(target.get_meta("parry_rifle_hits", 0)) + 1
+			# 计数带游戏时钟时间戳（stage_time 暂停不走）：超窗的旧命中不算数
+			var now_sec := GameManager.stage_time
+			var cur_p := int(target.get_meta("parry_rifle_hits", 0))
+			if now_sec - float(target.get_meta("parry_rifle_hit_time", -999.0)) > PARRY_RIFLE_HIT_WINDOW_SEC:
+				cur_p = 0
+			cur_p += 1
 			target.set_meta("parry_rifle_hits", cur_p)
+			target.set_meta("parry_rifle_hit_time", now_sec)
 			if cur_p >= 2 and bool(target.call("try_parry_melee", owner_player)):
 				target.set_meta("parry_rifle_hits", 0)
+				target.set_meta("parry_rifle_hit_time", -999.0)
 				queue_free()
 				return
 

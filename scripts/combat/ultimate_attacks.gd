@@ -931,7 +931,7 @@ class AncientParticleCannon extends Node2D:
 		var half_h: float = 68.0 if is_preheat else 108.0
 
 		var hit_any := false
-		var cannon_mult: float = 1.30 if SaveManager.has_chip("hoshino_cannon_overclock") else 1.0
+		var cannon_mult: float = (1.30 if SaveManager.has_chip("hoshino_cannon_overclock") else 1.0) * SaveManager.get_damage_multiplier()
 		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
 			if not is_instance_valid(node) or not (node is Node2D) or not node.has_method("take_damage"):
 				continue
@@ -993,7 +993,7 @@ class AncientParticleCannon extends Node2D:
 			if is_instance_valid(node) and node is Node2D and node.has_method("take_damage"):
 				var npos: Vector2 = (node as Node2D).global_position + Vector2(0.0, -48.0)
 				if npos.distance_to(boom_center) <= 255.0:
-					node.take_damage(145, Vector2(facing * 380.0, -220.0), true, 0.25, 75.0, true, boom_center.x)
+					node.take_damage(int(roundf(145.0 * SaveManager.get_damage_multiplier())), Vector2(facing * 380.0, -220.0), true, 0.25, 75.0, true, boom_center.x)
 
 		queue_free()
 

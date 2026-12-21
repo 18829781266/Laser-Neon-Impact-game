@@ -19,25 +19,41 @@ const COL_GRN := Color(0.14, 0.96, 0.52, 1.0)
 const COL_MIRROR := Color(0.88, 0.95, 1.00, 1.0)
 
 const MAX_CONCURRENT_HEAVY_TELEGRAPHS: int = 2
+# owner_id -> Vector2(到期时刻, 原始时长)，时刻为游戏时钟（见 try_acquire_heavy_slot）
 static var _active_heavy_owners: Dictionary = {}
 
 static func reset_concurrency() -> void:
 	_active_heavy_owners.clear()
 
 static func try_acquire_heavy_slot(owner_id: int, duration_sec: float = 1.2) -> bool:
-	var now_sec := float(Time.get_ticks_msec()) * 0.001
+	# 游戏时钟 stage_time：暂停/Boss 登场演出时不走、顿帧时按 time_scale 变慢，与前摇计时一致；
+	# 真实时间会在暂停期间把槽过期掉，恢复后突破并发上限 2。
+	var now_sec := GameManager.stage_time
 	var expired: Array = []
 	for k in _active_heavy_owners.keys():
-		if float(_active_heavy_owners[k]) <= now_sec:
+		var slot: Vector2 = _active_heavy_owners[k]
+		var owner := instance_from_id(k)
+		var hp_v: Variant = owner.get("hp") if owner != null else null
+		if owner == null or owner.get("is_dead_ragdoll") == true or (hp_v != null and int(hp_v) <= 0):
+			expired.append(k) # 读招中死亡/已释放：立即腾槽，不等过期
+			continue
+		var stance_v: Variant = owner.get("stance_broken_timer")
+		var stun_v: Variant = owner.get("stun_timer")
+		var frozen_sec := maxf(float(stance_v) if stance_v != null else 0.0, float(stun_v) if stun_v != null else 0.0)
+		if frozen_sec > 0.0:
+			# 破防/硬直冻结前摇（_ai_tick 不跑）：到期顺延到冻结结束 + 完整前摇时长；
+			# 正常出招仍走 release_heavy_slot 提前释放，顺延只作兜底。
+			_active_heavy_owners[k] = Vector2(maxf(slot.x, now_sec + frozen_sec + slot.y), slot.y)
+		elif slot.x <= now_sec:
 			expired.append(k)
 	for ek in expired:
 		_active_heavy_owners.erase(ek)
 	if _active_heavy_owners.has(owner_id):
-		_active_heavy_owners[owner_id] = now_sec + duration_sec
+		_active_heavy_owners[owner_id] = Vector2(now_sec + duration_sec, duration_sec)
 		return true
 	if _active_heavy_owners.size() >= MAX_CONCURRENT_HEAVY_TELEGRAPHS:
 		return false
-	_active_heavy_owners[owner_id] = now_sec + duration_sec
+	_active_heavy_owners[owner_id] = Vector2(now_sec + duration_sec, duration_sec)
 	return true
 
 static func release_heavy_slot(owner_id: int) -> void:
