@@ -11,7 +11,12 @@ const TEX_POD := preload("res://assets/sprites/boss/titan_pod.png")
 const TEX_CANNON := preload("res://assets/sprites/boss/titan_cannon.png")
 const TEX_MISSILE := preload("res://assets/sprites/boss/titan_missile.png")
 
-enum BossPhase { IDLE_COOL, MISSILE_SALVO, LASER_CHARGE, LASER_SWEEP, HYDRAULIC_STOMP, P2_DOOM_CHARGE }
+enum BossPhase { IDLE_COOL, MISSILE_SALVO, LASER_CHARGE, LASER_SWEEP, HYDRAULIC_STOMP, P2_DOOM_CHARGE, LASER_RECOVER }
+
+const SALVO_DURATION := 0.78
+const LASER_CHARGE_DURATION := 0.88
+const LASER_SWEEP_DURATION := 1.25
+const LASER_RECOVER_DURATION := 0.68
 
 var phase: BossPhase = BossPhase.IDLE_COOL
 var phase_timer: float = 1.15
@@ -28,17 +33,25 @@ var cannon_alive: bool = true
 var _pod_base_pos := Vector2(24.0, -238.0)
 var _elbow_pivot := Vector2(-74.0, -150.0)
 var _cannon_rest_offset := Vector2(-32.0, 34.0) # 相对右肘关节偏移 -> 默认中心 (-106, -116)，自然斜向下 38°!
-var _cannon_aim_lift: float = 0.0 # 0.0 = 自然斜持待机姿 (-38°), 1.0 = 抬臂平举横扫激光姿!
+var _cannon_aim_lift: float = 0.0 # 0.0 = 自然斜持待机姿, 1.0 = 抬臂平举横扫激光姿!
 
 var _laser_angle: float = 0.0
 var _laser_hit_icd: float = 0.0
 var _doom_max_time: float = 4.5
 var _kneel_offset_y: float = 0.0
 
+# S06 视频四段连招与行走踏步状态
+var _combo_into_laser: bool = false
+var _laser_recoil_px: float = 0.0
+var _salvo_shots_left: int = 0
+var _salvo_shot_timer: float = 0.0
+var _salvo_fired_carpet: bool = false
+var _last_walk_frame: int = -1
+
 func _ready() -> void:
 	super._ready()
 	max_hp = 1750
-	hp = max_hp
+	apply_boss_big_config("B02")
 	is_elite = true
 	is_boss = true
 	uses_gravity = true
@@ -75,8 +88,12 @@ func _ready() -> void:
 	pod_part.z_index = -1
 	pod_part.hide_bar_when_full = true
 	pod_part.bar_offset = Vector2(8.0, -44.0)
+	if boss_sprite_active():
+		_pod_base_pos = Vector2(12.0, -224.0)
 	pod_part.setup("背肩导弹巢", TEX_POD, 340, _pod_base_pos, Vector2(92.0, 78.0))
 	pod_part.set_linear_filter(true)
+	if boss_sprite_active() and pod_part._sp != null:
+		pod_part._sp.visible = false
 	pod_part.part_destroyed.connect(_on_pod_destroyed)
 	add_child(pod_part)
 
@@ -85,8 +102,11 @@ func _ready() -> void:
 	cannon_part.z_index = 1
 	cannon_part.hide_bar_when_full = true
 	cannon_part.bar_offset = Vector2(-12.0, -64.0)
-	cannon_part.setup("右臂等离子炮", TEX_CANNON, 360, _elbow_pivot + _cannon_rest_offset, Vector2(118.0, 106.0))
+	var cannon_init_pos := Vector2(-88.0, -114.0) if boss_sprite_active() else (_elbow_pivot + _cannon_rest_offset)
+	cannon_part.setup("右臂等离子炮", TEX_CANNON, 360, cannon_init_pos, Vector2(118.0, 106.0))
 	cannon_part.set_linear_filter(true)
+	if boss_sprite_active() and cannon_part._sp != null:
+		cannon_part._sp.visible = false
 	cannon_part.part_destroyed.connect(_on_cannon_destroyed)
 	add_child(cannon_part)
 
@@ -107,39 +127,69 @@ func _physics_process(delta: float) -> void:
 	var idle_bob := 0.0 if stance_broken_timer > 0.0 else sin(_anim_t * (5.6 if is_phase2_berserk else 3.0)) * 3.5
 	var total_y := idle_bob + _kneel_offset_y
 
+	var f_dir := _facing_dir()
 	if is_instance_valid(sprite_node):
-		# 新精灵 break 帧本身是跪姿，不再叠加 55px 下沉；部件仍随 total_y 下沉对齐。
-		sprite_node.position.y = idle_bob if boss_sprite_active() else total_y
+		# 新精灵保持脚底基准线完全锁定 (0.0px 跳位)，不再叠加 idle_bob 或跪姿下沉。
+		sprite_node.position.y = 0.0 if boss_sprite_active() else total_y
 	if is_instance_valid(pod_part):
-		pod_part.position = _pod_base_pos + Vector2(0.0, total_y)
+		pod_part.position = Vector2(_pod_base_pos.x * f_dir, _pod_base_pos.y + (0.0 if boss_sprite_active() else total_y))
 
-	# 右臂等离子巨炮动态肘部铰接：平时保持原画 -38° 斜持威慑姿，激光蓄力/扫射时平滑抬臂瞄准!
+	# 右臂等离子巨炮动态肘部铰接：平时保持斜持待机姿，激光蓄力/扫射时平滑抬臂瞄准，收势期平滑回落!
 	var want_lift := 1.0 if (phase == BossPhase.LASER_CHARGE or phase == BossPhase.LASER_SWEEP) else 0.0
-	_cannon_aim_lift = move_toward(_cannon_aim_lift, want_lift, 4.2 * delta)
+	var lift_spd := (2.6 if phase == BossPhase.LASER_RECOVER else (1.8 if phase == BossPhase.LASER_CHARGE else 4.2)) * get_boss_cadence_scale()
+	_cannon_aim_lift = move_toward(_cannon_aim_lift, want_lift, lift_spd * delta)
+
+	# 激光发射后坐力衰减与持续震颤
+	if phase == BossPhase.LASER_SWEEP:
+		_laser_recoil_px = move_toward(_laser_recoil_px, 2.8, 12.0 * delta)
+	else:
+		_laser_recoil_px = move_toward(_laser_recoil_px, 0.0, 26.0 * delta)
+
 	if is_instance_valid(cannon_part):
-		# 原图默认指向左下 -38° (-0.66 rad 相对正左)，抬臂时旋转 +0.66 rad 回到水平并叠加 _laser_angle
-		var lift_rot := _cannon_aim_lift * (0.64 + _laser_angle)
-		var pivot := _elbow_pivot + Vector2(0.0, total_y)
-		cannon_part.position = pivot + _cannon_rest_offset.rotated(lift_rot)
-		cannon_part.rotation = lift_rot
+		if boss_sprite_active():
+			var c_rest := Vector2(-88.0 * f_dir, -114.0)
+			var c_aim := Vector2(-88.0 * f_dir, -124.0)
+			cannon_part.position = c_rest.lerp(c_aim, _cannon_aim_lift) + Vector2(_laser_recoil_px * f_dir, 0.0)
+			cannon_part.rotation = 0.0
+		else:
+			var lift_rot := _cannon_aim_lift * (0.64 + _laser_angle)
+			var pivot := _elbow_pivot + Vector2(0.0, total_y)
+			cannon_part.position = pivot + _cannon_rest_offset.rotated(lift_rot)
+			cannon_part.rotation = lift_rot
 
 	super._physics_process(delta)
 	if hp > 0:
 		_emit_boss_hud(true)
 
+func _facing_dir() -> float:
+	# 原图默认朝左 (facing <= 0 -> +1.0)，朝右时水平镜像 (-1.0)
+	return 1.0 if facing <= 0.0 else -1.0
 
-## 破防取消当前攻击（与其它 Boss 一致），防鬼影激光；大招蓄力期破防保留 4.0s 奖励。
+func _get_x_core_local() -> Vector2:
+	if boss_sprite_active():
+		var f_dir := _facing_dir()
+		var rec_x := _laser_recoil_px * 0.45 * f_dir
+		return Vector2(1.2 * f_dir + rec_x, -158.9)
+	var idle_bob := 0.0 if stance_broken_timer > 0.0 else sin(_anim_t * (5.6 if is_phase2_berserk else 3.0)) * 3.5
+	return Vector2(-35.0, -188.0 + idle_bob + _kneel_offset_y)
+
+func _get_pod_muzzle_local(idx: int) -> Vector2:
+	var f_dir := _facing_dir()
+	if idx % 2 == 0:
+		return Vector2(-38.0 * f_dir, -220.0)
+	return Vector2(38.0 * f_dir, -226.0)
+
+## 霸体免僵直：常规阶段打空体势仅爆火星不中断攻击；仅大招蓄力期打断并迅速切回待机（无僵直）。
 func _on_stance_broken() -> void:
 	super._on_stance_broken()
 	if phase == BossPhase.P2_DOOM_CHARGE:
-		stance_broken_timer = 4.0
-		stun_timer = 4.0
-		VfxManager.spawn_sparks(global_position + Vector2(-35, -188), VfxManager.COLOR_TECH_CYAN, 36, 1.6, true)
-	phase = BossPhase.IDLE_COOL
-	phase_timer = 1.2
+		phase = BossPhase.IDLE_COOL
+		phase_timer = 0.22
+		_combo_into_laser = false
+		_laser_recoil_px = 0.0
+		VfxManager.spawn_sparks(to_global(_get_x_core_local()), VfxManager.COLOR_TECH_CYAN, 32, 1.5, true)
 
 func _ai_tick(delta: float) -> void:
-	update_boss_sprite(phase != BossPhase.IDLE_COOL)
 	_anim_t += delta
 	if not is_on_floor():
 		velocity.y = minf(velocity.y + 1400.0 * delta, 900.0)
@@ -153,6 +203,9 @@ func _ai_tick(delta: float) -> void:
 	match phase:
 		BossPhase.IDLE_COOL:
 			if is_instance_valid(target_player):
+				var dx_p := target_player.global_position.x - global_position.x
+				if absf(dx_p) > 48.0:
+					facing = -1.0 if dx_p < 0.0 else 1.0
 				var target_x := clampf(target_player.global_position.x + 420.0, arena_min_x + 260.0, arena_max_x - 80.0)
 				velocity.x = move_toward(velocity.x, signf(target_x - global_position.x) * (115.0 if is_phase2_berserk else 75.0), 600.0 * delta)
 			phase_timer -= delta
@@ -161,33 +214,73 @@ func _ai_tick(delta: float) -> void:
 
 		BossPhase.MISSILE_SALVO:
 			velocity.x = 0.0
+			if delta > 0.0 and is_instance_valid(target_player) and _salvo_shots_left > 0:
+				_salvo_shot_timer -= delta
+				if _salvo_shot_timer <= 0.0:
+					_salvo_shot_timer = 0.085
+					var pod_idx := _salvo_shots_left
+					_salvo_shots_left -= 1
+					_spawn_pod_launch_missile(pod_idx)
+			if delta > 0.0 and not _salvo_fired_carpet and phase_timer <= SALVO_DURATION * 0.56:
+				_salvo_fired_carpet = true
+				_fire_carpet_missiles()
 			phase_timer -= delta
 			if phase_timer <= 0.0:
-				_fire_carpet_missiles()
-				phase = BossPhase.IDLE_COOL
-				phase_timer = 1.20 if is_phase2_berserk else 1.55
+				if not _salvo_fired_carpet and delta > 0.0:
+					_salvo_fired_carpet = true
+					_fire_carpet_missiles()
+				if _combo_into_laser and cannon_alive:
+					# 招牌四段连招：肩上导弹巢齐射 → 无缝切入 X 核心蓄力!
+					_combo_into_laser = false
+					phase = BossPhase.LASER_CHARGE
+					phase_timer = LASER_CHARGE_DURATION
+					_laser_angle = -0.08
+					TelegraphBus.play_warn_sfx(TelegraphBus.SEM_RED, 1.0, -1.5)
+				else:
+					_combo_into_laser = false
+					phase = BossPhase.IDLE_COOL
+					phase_timer = 1.15 if is_phase2_berserk else 1.45
 
 		BossPhase.LASER_CHARGE:
 			velocity.x = 0.0
-			_laser_angle = -0.34
+			_laser_angle = -0.08
 			phase_timer -= delta
 			if phase_timer <= 0.0:
 				phase = BossPhase.LASER_SWEEP
-				phase_timer = 1.25
-				_laser_angle = -0.34
+				phase_timer = LASER_SWEEP_DURATION
+				_laser_angle = -0.08
+				_laser_recoil_px = 5.8
+				var muz_w := to_global(_get_cannon_muzzle_local())
+				var vfx_c := VfxManager.get_canvas()
+				EnemyBulletVfx.BossRadialWaveVfx.spawn(vfx_c, muz_w, "cyan", 190.0, 0.38)
+				var b_angs: Array = [-110.0, 0.0, 110.0] if is_phase2_berserk else [-80.0, 80.0]
+				for ay in b_angs:
+					EnemyBulletVfx.BossEnergyBoltNode.spawn(vfx_c, muz_w, Vector2(-_facing_dir() * 620.0, float(ay)), 34.0 * atk_mult, "pink", target_player, "PLASMA", 56.0)
 				AudioSynth.play_sfx("ult_boom", 0.92, 1.04, 0.5)
 				AudioSynth.play_sfx("heavy_laser", 0.85, 0.95, 0.5)
-				GameManager.request_shake(15.0, 0.35)
+				GameManager.request_shake(18.5, 0.38)
 
 		BossPhase.LASER_SWEEP:
+			velocity.x = 0.0
 			phase_timer -= delta
-			_laser_angle = lerpf(0.14, -0.34, clampf(phase_timer / 1.25, 0.0, 1.0))
-			if fmod(maxf(0.0, phase_timer), 0.12) < delta:
-				GameManager.request_shake(5.5, 0.09)
+			_laser_angle = lerpf(0.16, -0.08, clampf(phase_timer / LASER_SWEEP_DURATION, 0.0, 1.0))
+			if delta > 0.0 and fmod(maxf(0.0, phase_timer), 0.09) < delta:
+				GameManager.request_shake(7.0, 0.09)
+				var m_l := _get_cannon_muzzle_local()
+				var d_l := Vector2(-_facing_dir(), 0.0).rotated(_facing_dir() * _laser_angle)
+				VfxManager.spawn_sparks(to_global(m_l + d_l * _get_laser_beam_len(m_l, d_l)), Color(1.0, 0.28, 0.86), 8, 1.25)
 			_check_laser_beam_hit()
 			if phase_timer <= 0.0:
+				# 激光束收束 → 平滑进入收势待机（炮口冒烟垂臂）!
+				phase = BossPhase.LASER_RECOVER
+				phase_timer = LASER_RECOVER_DURATION
+
+		BossPhase.LASER_RECOVER:
+			velocity.x = 0.0
+			phase_timer -= delta
+			if phase_timer <= 0.0:
 				phase = BossPhase.IDLE_COOL
-				phase_timer = 1.2 if is_phase2_berserk else 1.65
+				phase_timer = 1.05 if is_phase2_berserk else 1.35
 
 		BossPhase.HYDRAULIC_STOMP:
 			velocity.x = 0.0
@@ -200,19 +293,89 @@ func _ai_tick(delta: float) -> void:
 		BossPhase.P2_DOOM_CHARGE:
 			velocity.x = 0.0
 			phase_timer -= delta
-			if fmod(maxf(0.0, phase_timer), 0.25) < delta:
+			if delta > 0.0 and fmod(maxf(0.0, phase_timer), 0.25) < delta:
 				GameManager.request_shake(4.5, 0.08)
 			if phase_timer <= 0.0:
 				_unleash_doom_shockwave()
 				phase = BossPhase.IDLE_COOL
 				phase_timer = 1.6
 
+	_sync_titan_sprite(delta)
+
+func _sync_titan_sprite(delta: float) -> void:
+	if not boss_sprite_active():
+		return
+	_boss_sprite.visible = hp > 0
+	_boss_sprite.flip_h = facing > 0.0
+
+	var want_anim: StringName = &"idle"
+	var speed_sc: float = 1.0
+	var reverse_walk: bool = false
+
+	if stance_broken_timer > 0.0:
+		want_anim = &"break"
+	else:
+		match phase:
+			BossPhase.IDLE_COOL:
+				if absf(velocity.x) > 10.0 and _boss_sprite.sprite_frames.has_animation(&"walk"):
+					want_anim = &"walk"
+					speed_sc = clampf(absf(velocity.x) / 80.0, 0.72, 1.55)
+					# facing=-1 朝左且 velocity.x<0 向左迈进 -> velocity.x*facing>0 为正向播放!
+					reverse_walk = (velocity.x * facing) < 0.0
+				else:
+					want_anim = &"idle"
+			BossPhase.MISSILE_SALVO:
+				want_anim = &"attack"
+			BossPhase.LASER_CHARGE:
+				want_anim = &"core_charge" if _boss_sprite.sprite_frames.has_animation(&"core_charge") else &"attack"
+			BossPhase.LASER_SWEEP:
+				want_anim = &"laser_fire" if _boss_sprite.sprite_frames.has_animation(&"laser_fire") else &"attack"
+			BossPhase.LASER_RECOVER:
+				want_anim = &"recover" if _boss_sprite.sprite_frames.has_animation(&"recover") else &"idle"
+			BossPhase.HYDRAULIC_STOMP:
+				want_anim = &"stomp" if _boss_sprite.sprite_frames.has_animation(&"stomp") else &"attack"
+			BossPhase.P2_DOOM_CHARGE:
+				want_anim = &"core_charge" if _boss_sprite.sprite_frames.has_animation(&"core_charge") else &"attack"
+
+	var is_loop := _boss_sprite.sprite_frames.get_animation_loop(want_anim)
+	if _boss_sprite.animation != want_anim:
+		if want_anim == &"walk" and reverse_walk:
+			_boss_sprite.play_backwards(want_anim)
+		else:
+			_boss_sprite.play(want_anim)
+		_last_walk_frame = -1
+	elif is_loop:
+		if want_anim == &"walk":
+			if reverse_walk and _boss_sprite.speed_scale >= 0.0:
+				_boss_sprite.play_backwards(want_anim)
+			elif not reverse_walk and not _boss_sprite.is_playing():
+				_boss_sprite.play(want_anim)
+		elif not _boss_sprite.is_playing():
+			_boss_sprite.play(want_anim)
+
+	_boss_sprite.speed_scale = -speed_sc if (want_anim == &"walk" and reverse_walk) else speed_sc
+
+	# 重步落地微尘与轻微液压踏地感 (第 1 帧与第 9 帧着地)
+	if want_anim == &"walk" and delta > 0.0:
+		var wf := _boss_sprite.frame
+		if wf != _last_walk_frame and (wf == 1 or wf == 9):
+			var foot_x := -38.0 * _facing_dir() if wf == 1 else 28.0 * _facing_dir()
+			VfxManager.spawn_sparks(global_position + Vector2(foot_x, -4.0), Color(0.72, 0.66, 0.78, 0.65), 4, 0.55)
+			GameManager.request_shake(1.6, 0.04)
+		_last_walk_frame = wf
+
 func _get_cannon_muzzle_local() -> Vector2:
+	var f_dir := _facing_dir()
+	if boss_sprite_active():
+		var pivot := Vector2(-32.0 * f_dir, -127.0)
+		var rest_muz := Vector2(-96.2 * f_dir, 20.5)
+		var aim_muz := Vector2(-98.0 * f_dir, 2.8).rotated(f_dir * _laser_angle)
+		var vib := (sin(_anim_t * 58.0) * 1.4) if phase == BossPhase.LASER_SWEEP else 0.0
+		return pivot + rest_muz.lerp(aim_muz, _cannon_aim_lift) + Vector2((_laser_recoil_px + vib) * f_dir, 0.0)
 	var idle_bob := 0.0 if stance_broken_timer > 0.0 else sin(_anim_t * (5.6 if is_phase2_berserk else 3.0)) * 3.5
 	var lift_rot := _cannon_aim_lift * (0.64 + _laser_angle)
-	var pivot := _elbow_pivot + Vector2(0.0, idle_bob + _kneel_offset_y)
-	# 炮口相对右肘轴承的偏移向量
-	return pivot + Vector2(-78.0, 66.0).rotated(lift_rot)
+	var pivot_old := _elbow_pivot + Vector2(0.0, idle_bob + _kneel_offset_y)
+	return pivot_old + Vector2(-78.0, 66.0).rotated(lift_rot)
 
 func _enter_phase2_berserk() -> void:
 	is_phase2_berserk = true
@@ -242,29 +405,52 @@ func _pick_next_attack() -> void:
 
 	if pod_alive and (_cycle_idx % 2 == 1 or not cannon_alive):
 		phase = BossPhase.MISSILE_SALVO
-		phase_timer = 0.52
+		phase_timer = SALVO_DURATION
+		_combo_into_laser = cannon_alive
+		_salvo_shots_left = 7 if is_phase2_berserk else 5
+		_salvo_shot_timer = 0.08
+		_salvo_fired_carpet = false
 		TelegraphBus.play_warn_sfx(TelegraphBus.SEM_BLU, 1.0, -2.0)
 	elif cannon_alive:
 		phase = BossPhase.LASER_CHARGE
-		phase_timer = 0.78
+		phase_timer = LASER_CHARGE_DURATION
+		_laser_angle = -0.08
 		TelegraphBus.play_warn_sfx(TelegraphBus.SEM_RED, 1.0, -1.5)
 	else:
 		_fire_core_emergency_burst()
 		phase = BossPhase.IDLE_COOL
 		phase_timer = 1.35
 
+func _spawn_pod_launch_missile(idx: int) -> void:
+	var canvas := VfxManager.get_canvas()
+	if canvas == null:
+		return
+	var f_dir := _facing_dir()
+	var launch_pos := to_global(_get_pod_muzzle_local(idx))
+	VfxManager.spawn_sparks(launch_pos, Color(1.0, 0.36, 0.78), 6, 0.75)
+	if idx % 2 == 0:
+		VfxManager.spawn_pixelfx("plasma_boom", launch_pos, 1.35)
+	TitanPodLaunchMissileVfx.spawn(canvas, launch_pos, Vector2((-260.0 - float(idx % 3) * 70.0) * f_dir, -590.0 - float(idx % 2) * 85.0))
+
+func is_boss_downtime_phase() -> bool:
+	return phase in [BossPhase.IDLE_COOL, BossPhase.LASER_RECOVER]
+
 func _execute_hydraulic_stomp() -> void:
 	AudioSynth.play_sfx("explode", 0.82, 0.92, -0.5)
 	GameManager.request_shake(14.0, 0.24)
 	var stomp_pos := global_position + Vector2(-58.0, 0.0)
-	TitanMissileExplosionVfx.spawn(VfxManager.get_canvas(), stomp_pos, 0.82)
+	var vfx_c := VfxManager.get_canvas()
+	TitanMissileExplosionVfx.spawn(vfx_c, stomp_pos, 0.82)
+	VfxManager.spawn_pixelfx("skill_ground_slam", stomp_pos, 2.7)
+	EnemyBulletVfx.BossRadialWaveVfx.spawn(vfx_c, stomp_pos, "pink", 250.0, 0.44)
+	EnemyBulletVfx.BossEnergyBoltNode.spawn(vfx_c, stomp_pos + Vector2(0.0, -28.0), Vector2(-_facing_dir() * 660.0, 0.0), 34.0 * atk_mult, "red", target_player, "CRESCENT", 62.0)
 	if is_instance_valid(target_player):
 		var p_pos := target_player.global_position
 		if absf(p_pos.x - stomp_pos.x) <= 190.0 and absf(p_pos.y - global_position.y) <= 68.0:
 			var push_x := signf(p_pos.x - global_position.x)
 			if push_x == 0.0:
 				push_x = -1.0
-			target_player.take_damage(46.0, Vector2(push_x * 380.0, -240.0))
+			target_player.take_damage(46.0 * atk_mult, Vector2(push_x * 380.0, -240.0))
 
 func _fire_carpet_missiles() -> void:
 	if not is_instance_valid(target_player):
@@ -273,7 +459,7 @@ func _fire_carpet_missiles() -> void:
 	if canvas == null:
 		return
 	# 背肩发射巢点火硝烟特效
-	var pod_world := global_position + _pod_base_pos + Vector2(-18.0, -8.0)
+	var pod_world := to_global(_get_pod_muzzle_local(0))
 	VfxManager.spawn_sparks(pod_world, Color(1.0, 0.62, 0.22), 16, 1.25, true)
 	var count := 6 if is_phase2_berserk else 4
 	var base_x := target_player.global_position.x
@@ -282,6 +468,7 @@ func _fire_carpet_missiles() -> void:
 		var tx := clampf(base_x + float(i - count / 2) * 155.0 + randf_range(-16, 16), arena_min_x + 45.0, arena_max_x - 45.0)
 		strike.global_position = Vector2(tx, global_position.y)
 		strike.player_ref = target_player
+		strike.damage = 38.0 * atk_mult
 		strike.setup_delay(float(i) * (0.16 if is_phase2_berserk else 0.11))
 		canvas.add_child(strike)
 	AudioSynth.play_sfx("missile_launch", 0.88, 1.02, -1.0)
@@ -295,6 +482,7 @@ func _fire_core_emergency_burst() -> void:
 		var strike := BossArtilleryStrike.new()
 		strike.global_position = Vector2(clampf(target_player.global_position.x + float(i - 1) * 165.0, arena_min_x + 45.0, arena_max_x - 45.0), global_position.y)
 		strike.player_ref = target_player
+		strike.damage = 38.0 * atk_mult
 		strike.setup_delay(float(i) * 0.14)
 		canvas.add_child(strike)
 
@@ -310,19 +498,21 @@ func _get_laser_beam_len(muz_local: Vector2, dir: Vector2) -> float:
 func _check_laser_beam_hit() -> void:
 	if _laser_hit_icd > 0.0 or not is_instance_valid(target_player):
 		return
+	var f_dir := _facing_dir()
 	var muz_local := _get_cannon_muzzle_local()
-	var origin := global_position + muz_local
-	var dir := Vector2(-1.0, 0.0).rotated(_laser_angle)
-	var beam_len := _get_laser_beam_len(muz_local, dir)
-	# 检测玩家脚部、胸口、头部三点，巨型光束半宽提升至 66px (总纵向判定厚度 132px!)
+	var origin := to_global(muz_local)
+	var dir := Vector2(-f_dir, 0.0).rotated(f_dir * _laser_angle)
+	var beam_len := _get_laser_beam_len(muz_local, dir) * absf(scale.x)
+	# 检测玩家脚部、胸口、头部三点，巨型光束半宽随体型等比对齐!
+	var beam_half_w := 66.0 * absf(scale.y)
 	for y_sample in [-18.0, -48.0, -78.0]:
 		var to_p := (target_player.global_position + Vector2(0.0, float(y_sample))) - origin
 		var proj := to_p.dot(dir)
 		if proj > -15.0 and proj < beam_len + 24.0:
 			var perp := absf(to_p.cross(dir))
-			if perp <= 66.0:
+			if perp <= beam_half_w:
 				_laser_hit_icd = 0.34
-				var beam_dmg := 72.0 if is_phase2_berserk else 58.0
+				var beam_dmg := (72.0 if is_phase2_berserk else 58.0) * atk_mult
 				target_player.take_damage(beam_dmg, Vector2(-440.0, -220.0))
 				VfxManager.spawn_sparks(target_player.global_position + Vector2(0, -46), VfxManager.COLOR_TECH_CYAN, 18, 1.35, true)
 				return
@@ -330,30 +520,35 @@ func _check_laser_beam_hit() -> void:
 func _unleash_doom_shockwave() -> void:
 	AudioSynth.play_sfx("ult_boom", 0.82, 0.90, 1.0)
 	GameManager.request_shake(24.0, 0.45)
-	TitanMissileExplosionVfx.spawn(VfxManager.get_canvas(), global_position + Vector2(-40.0, 0.0), 1.45)
+	var vfx_c := VfxManager.get_canvas()
+	TitanMissileExplosionVfx.spawn(vfx_c, global_position + Vector2(-40.0, 0.0), 1.45)
 	VfxManager.spawn_pixelfx("skill_emp_dome", global_position + Vector2(0, -90), 3.6)
+	VfxManager.spawn_pixelfx("fx_holy_judgment", global_position, 3.0)
+	EnemyBulletVfx.BossRadialWaveVfx.spawn(vfx_c, global_position, "pink", 360.0, 0.52, true)
 	for x_off in [-280.0, -520.0, -760.0]:
 		var blast_pt := Vector2(clampf(global_position.x + x_off, arena_min_x + 40.0, arena_max_x - 40.0), global_position.y)
 		TitanMissileExplosionVfx.spawn(VfxManager.get_canvas(), blast_pt, 0.95)
 	if is_instance_valid(target_player) and target_player.global_position.y > global_position.y - 125.0:
-		target_player.take_damage(78.0, Vector2(-520.0, -320.0))
+		target_player.take_damage(78.0 * atk_mult, Vector2(-520.0, -320.0))
 
 func _on_pod_destroyed() -> void:
 	pod_alive = false
-	TitanMissileExplosionVfx.spawn(VfxManager.get_canvas(), global_position + _pod_base_pos, 0.9)
+	TitanMissileExplosionVfx.spawn(VfxManager.get_canvas(), to_global(_pod_base_pos), 0.9)
 	AudioSynth.play_sfx("explode", 0.78, 0.88, 0.0)
 	GameManager.request_shake(16.0, 0.30)
-	take_damage(220, Vector2.ZERO, true, 0.2, 135.0, true, global_position.x)
+	take_damage(220, Vector2.ZERO, true, 0.0, 135.0, true, global_position.x)
 
 func _on_cannon_destroyed() -> void:
 	cannon_alive = false
-	if phase == BossPhase.LASER_CHARGE or phase == BossPhase.LASER_SWEEP:
+	_combo_into_laser = false
+	_laser_recoil_px = 0.0
+	if phase == BossPhase.LASER_CHARGE or phase == BossPhase.LASER_SWEEP or phase == BossPhase.LASER_RECOVER:
 		phase = BossPhase.IDLE_COOL
-		phase_timer = 1.0
-	TitanMissileExplosionVfx.spawn(VfxManager.get_canvas(), global_position + _elbow_pivot + _cannon_rest_offset, 0.95)
+		phase_timer = 0.22
+	TitanMissileExplosionVfx.spawn(VfxManager.get_canvas(), to_global(_elbow_pivot + _cannon_rest_offset), 0.95)
 	AudioSynth.play_sfx("explode", 0.78, 0.88, 0.0)
 	GameManager.request_shake(16.0, 0.30)
-	take_damage(240, Vector2.ZERO, true, 0.2, 135.0, true, global_position.x)
+	take_damage(240, Vector2.ZERO, true, 0.0, 135.0, true, global_position.x)
 
 func _on_boss_defeated() -> void:
 	remove_from_group("enemies")
@@ -375,6 +570,8 @@ func _on_boss_defeated() -> void:
 	queue_free()
 
 func _emit_boss_hud(vis: bool) -> void:
+	if vis:
+		sync_boss_hud_meta()
 	var bname := "TITAN-09 霓虹粉碎者 [P2 聚变狂暴]" if is_phase2_berserk else "TITAN-09 霓虹粉碎者 // 重装机甲统帅"
 	GameManager.boss_status_updated.emit(vis, bname, maxi(0, hp), max_hp, stance, max_stance, stance_broken_timer > 0.0)
 	if not vis:
@@ -392,64 +589,124 @@ func _emit_boss_hud(vis: bool) -> void:
 func _draw() -> void:
 	if hp <= 0:
 		return
+	var f_dir := _facing_dir()
 	var idle_bob := 0.0 if stance_broken_timer > 0.0 else sin(_anim_t * (5.6 if is_phase2_berserk else 3.0)) * 3.5
 	var ky := idle_bob + _kneel_offset_y
-	# 精确对齐胸甲反应炉像素中心 (-35, -188) 的柔和呼吸光晕 (绝不涂抹白叉遮挡原画青核粉环!)
-	var core_pos := Vector2(-35.0, -188.0 + ky)
-	var pulse := 0.5 + 0.5 * sin(_anim_t * (9.0 if is_phase2_berserk else 4.2))
-	draw_circle(core_pos, 18.0 + pulse * 4.0, Color(1.0, 0.16, 0.68, 0.16 + pulse * 0.10))
-	draw_circle(core_pos, 8.0 + pulse * 1.5, Color(0.20, 0.96, 1.0, 0.20 + pulse * 0.14))
+	var core_pos := _get_x_core_local()
+	if not boss_sprite_active():
+		var pulse := 0.5 + 0.5 * sin(_anim_t * (9.0 if is_phase2_berserk else 4.2))
+		draw_circle(core_pos, 18.0 + pulse * 4.0, Color(1.0, 0.16, 0.68, 0.16 + pulse * 0.10))
+		draw_circle(core_pos, 8.0 + pulse * 1.5, Color(0.20, 0.96, 1.0, 0.20 + pulse * 0.14))
 
-	# 损毁断口电火花细节
-	if not cannon_alive:
+	# 损毁断口电火花细节（仅旧矢量拆分机体使用；完整像素精灵手臂内置，不再叠加旋转圆弧）
+	if not cannon_alive and not boss_sprite_active():
 		var c_hole := _elbow_pivot + Vector2(-8.0, 8.0 + ky)
 		draw_arc(c_hole, 9.0, -_anim_t * 11.0, -_anim_t * 11.0 + 2.0, 8, VfxManager.COLOR_TECH_CYAN, 2.2)
 
-	# 1:1 真实危险区预警框与激光绘制
+	# 1:1 真实危险区预警框与视频同款霓虹洋红 X核心/聚能/炮臂激光绘制
 	var muz := _get_cannon_muzzle_local()
 	if phase == BossPhase.LASER_CHARGE:
-		var prog := clampf(1.0 - phase_timer / 0.78, 0.0, 1.0)
-		draw_circle(muz, 16.0 + prog * 26.0, Color(1.0, 0.16, 0.62, 0.24 + 0.24 * prog))
-		draw_circle(muz, 10.0 + prog * 18.0, Color(0.15, 0.96, 1.0, 0.50 + 0.38 * prog))
-		draw_circle(muz, 6.0 + prog * 7.0, Color.WHITE)
+		var prog := clampf(1.0 - phase_timer / LASER_CHARGE_DURATION, 0.0, 1.0)
+		var pulse := 0.5 + 0.5 * sin(_anim_t * 30.0)
+
+		# 1. 胸口 X 核心聚能十字耀斑 + 沿臂涌向炮口的导能光珠
+		var flare_len := (16.0 + prog * 34.0) * (0.9 + 0.2 * pulse)
+		draw_circle(core_pos, 14.0 + prog * 28.0, Color(1.0, 0.10, 0.56, 0.24 + 0.30 * prog))
+		draw_line(core_pos + Vector2(-flare_len, -flare_len * 0.85), core_pos + Vector2(flare_len, flare_len * 0.85), Color(1.0, 0.24, 0.72, 0.88 * prog), 5.0 + 4.0 * prog)
+		draw_line(core_pos + Vector2(-flare_len, flare_len * 0.85), core_pos + Vector2(flare_len, -flare_len * 0.85), Color(1.0, 0.24, 0.72, 0.88 * prog), 5.0 + 4.0 * prog)
+		draw_line(core_pos + Vector2(-flare_len * 0.65, -flare_len * 0.55), core_pos + Vector2(flare_len * 0.65, flare_len * 0.55), Color(1.0, 0.94, 1.0, 0.92 * prog), 2.2 + 2.0 * prog)
+		draw_line(core_pos + Vector2(-flare_len * 0.65, flare_len * 0.55), core_pos + Vector2(flare_len * 0.65, -flare_len * 0.55), Color(1.0, 0.94, 1.0, 0.92 * prog), 2.2 + 2.0 * prog)
+		draw_circle(core_pos, 5.0 + prog * 10.0, Color(1.0, 0.94, 1.0, 0.72 + 0.28 * prog))
+		for bi in range(3):
+			var bu := fmod(_anim_t * 2.8 + float(bi) * 0.33, 1.0)
+			var bead := core_pos.lerp(muz, bu)
+			draw_circle(bead, 4.5 + 3.5 * prog, Color(1.0, 0.28, 0.78, 0.72 * (1.0 - bu * 0.3)))
+			draw_circle(bead, 2.2 + 1.5 * prog, Color.WHITE)
+
+		# 2. 炮口坍缩双层粉紫聚能环 + 12 道向内汇聚的电浆针刺
+		var ring_r := lerpf(62.0, 18.0, fmod(_anim_t * 2.4, 1.0)) * (0.78 + 0.25 * prog)
+		draw_arc(muz, ring_r, 0.0, TAU, 32, Color(1.0, 0.16, 0.64, 0.48 + 0.40 * prog), 3.6 + 2.2 * prog, true)
+		draw_arc(muz, 38.0 + pulse * 6.0, 0.0, TAU, 28, Color(1.0, 0.44, 0.84, 0.28 + 0.34 * prog), 2.4, true)
+		for si in range(12):
+			var ang := float(si) * (TAU / 12.0) + _anim_t * 3.8
+			var s_out := lerpf(58.0, 26.0, fmod(_anim_t * 2.9 + float(si) * 0.19, 1.0))
+			var s_in := maxf(8.0, s_out - (16.0 + prog * 10.0))
+			var d_vec := Vector2.from_angle(ang)
+			draw_line(muz + d_vec * s_out, muz + d_vec * s_in, Color(1.0, 0.72, 0.96, 0.76 * prog + 0.18), 2.2)
+
+		EnemyBulletVfx.draw_charge_orb(self, muz, "cyan", 38.0, prog, _anim_t)
+
 	elif phase == BossPhase.LASER_SWEEP:
-		var dir := Vector2(-1.0, 0.0).rotated(_laser_angle)
+		var dir := Vector2(-f_dir, 0.0).rotated(f_dir * _laser_angle)
 		var b_len := _get_laser_beam_len(muz, dir)
 		var end_pt := muz + dir * b_len
 		var nrm := dir.orthogonal()
-		var surge := 1.0 + 0.08 * sin(_anim_t * 42.0)
+		var surge := 1.0 + 0.08 * sin(_anim_t * 46.0)
 
-		# 1. 巨型四层高能等离子洪流主束 (外电离晕 138px / 深蓝鞘层 102px / 电青主束 72px / 炽白过曝核 34px!)
-		draw_line(muz, end_pt, Color(1.0, 0.14, 0.58, 0.34), 138.0 * surge)
-		draw_line(muz, end_pt, Color(0.04, 0.58, 1.0, 0.54), 102.0 * surge)
-		draw_line(muz, end_pt, Color(0.08, 0.96, 1.0, 0.96), 72.0 * surge)
-		draw_line(muz, end_pt, Color(0.88, 1.0, 1.0, 0.99), 34.0 * surge)
+		# 1. 四层洋红护套 + 霓虹青电浆主束 (128 / 86 / 58 / 28px)
+		draw_line(muz, end_pt, Color(0.62, 0.08, 0.42, 0.42), 128.0 * surge)
+		draw_line(muz, end_pt, Color(0.12, 0.86, 1.0, 0.72), 86.0 * surge)
+		draw_line(muz, end_pt, Color(0.28, 0.98, 1.0, 0.95), 58.0 * surge)
+		draw_line(muz, end_pt, Color(1.0, 1.0, 1.0, 0.99), 28.0 * surge)
 
-		# 2. 沿束高速奔涌的螺旋电浆激波丝 (增强巨型激光体积压迫感，绝无离位反射残像!)
+		# 2. 沿束高速奔涌的双螺旋青白激波丝 + 外层品红电弧裂线
 		for strand in [-1.0, 1.0]:
 			var pts := PackedVector2Array()
 			var steps := 16
 			for s_i in range(steps + 1):
 				var su := float(s_i) / float(steps)
-				var wave := sin(su * 16.0 - _anim_t * 36.0 + float(strand) * 1.6) * (24.0 * float(strand))
+				var wave := sin(su * 16.0 - _anim_t * 40.0 + float(strand) * 1.6) * (22.0 * float(strand))
 				pts.append(muz.lerp(end_pt, su) + nrm * wave)
-			draw_polyline(pts, Color(0.75, 0.99, 1.0, 0.72), 3.6, true)
+			draw_polyline(pts, Color(0.84, 1.0, 1.0, 0.82), 3.6, true)
+		var arc_pts := PackedVector2Array()
+		for a_i in range(13):
+			var au := float(a_i) / 12.0
+			var jag := sin(au * 37.0 + _anim_t * 62.0) * (36.0 if (a_i > 0 and a_i < 12) else 0.0)
+			arc_pts.append(muz.lerp(end_pt, au) + nrm * jag)
+		draw_polyline(arc_pts, Color(1.0, 0.22, 0.80, 0.86), 4.2, true)
 
-		# 3. 炮口超高压球形电离爆闪与马赫环
-		draw_circle(muz, 54.0 * surge, Color(1.0, 0.18, 0.65, 0.32))
-		draw_circle(muz, 38.0 * surge, Color(0.12, 0.96, 1.0, 0.85))
-		draw_circle(muz, 21.0 * surge, Color.WHITE)
+		# 3. 胸口 X 核心同步过载锐利十字 X 耀斑
+		var xf_len := 28.0 * surge
+		draw_circle(core_pos, 32.0 * surge, Color(1.0, 0.12, 0.58, 0.30))
+		draw_line(core_pos + Vector2(-xf_len, -xf_len * 0.85), core_pos + Vector2(xf_len, xf_len * 0.85), Color(1.0, 0.24, 0.72, 0.92), 8.0 * surge)
+		draw_line(core_pos + Vector2(-xf_len, xf_len * 0.85), core_pos + Vector2(xf_len, -xf_len * 0.85), Color(1.0, 0.24, 0.72, 0.92), 8.0 * surge)
+		draw_line(core_pos + Vector2(-xf_len * 0.72, -xf_len * 0.62), core_pos + Vector2(xf_len * 0.72, xf_len * 0.62), Color.WHITE, 3.6 * surge)
+		draw_line(core_pos + Vector2(-xf_len * 0.72, xf_len * 0.62), core_pos + Vector2(xf_len * 0.72, -xf_len * 0.62), Color.WHITE, 3.6 * surge)
 
-		# 4. 光束触地/触墙终端灼烧熔球
-		draw_circle(end_pt, 50.0 * surge, Color(1.0, 0.22, 0.62, 0.38))
-		draw_circle(end_pt, 32.0 * surge, Color(0.15, 0.96, 1.0, 0.92))
-		draw_circle(end_pt, 16.0 * surge, Color.WHITE)
+		# 4. 炮口 & 终端青色能量球辉光爆点
+		EnemyBulletVfx.draw_orb(self, muz, "cyan", 44.0 * surge, -dir, _anim_t, 1.0, false)
+		EnemyBulletVfx.draw_orb(self, end_pt, "cyan", 42.0 * surge, dir, _anim_t + 0.3, 1.0, false)
+
+	elif phase == BossPhase.LASER_RECOVER:
+		var ru := clampf(1.0 - phase_timer / LASER_RECOVER_DURATION, 0.0, 1.0)
+		var ember := maxf(0.0, 1.0 - ru * 1.45)
+		if ember > 0.02:
+			draw_circle(muz, 20.0 * ember, Color(1.0, 0.38, 0.22, 0.34 * ember))
+			draw_circle(muz, 9.0 * ember, Color(1.0, 0.78, 0.48, 0.62 * ember))
+		# 6 团向上袅袅飘散膨胀的灰白散热硝烟
+		for si in range(6):
+			var su := fmod(ru * 1.35 + float(si) * 0.17, 1.0)
+			var sx := muz.x + sin(_anim_t * 3.0 + float(si) * 1.9) * (6.0 + su * 10.0) + su * 8.0 * f_dir
+			var sy := muz.y - 8.0 - su * 64.0
+			var sr := lerpf(5.0, 14.5, su)
+			var sa := (1.0 - su) * (1.0 - ru * 0.65) * 0.44
+			draw_circle(Vector2(sx, sy), sr, Color(0.76, 0.74, 0.82, sa))
+
 	elif phase == BossPhase.HYDRAULIC_STOMP:
 		var prog := clampf(1.0 - phase_timer / 0.68, 0.0, 1.0)
 		TelegraphBus.draw_aoe_box(self, Rect2(-248.0, -56.0, 380.0, 60.0), prog, TelegraphBus.SEM_RED, _anim_t)
 	elif phase == BossPhase.P2_DOOM_CHARGE:
 		var prog := clampf(1.0 - phase_timer / _doom_max_time, 0.0, 1.0)
 		draw_circle(core_pos, 22.0 + prog * 18.0, Color(1.0, 0.12, 0.52, 0.34))
+		var r1 := lerpf(118.0, 26.0, fposmod(_anim_t * 1.6, 1.0))
+		var r2 := lerpf(118.0, 26.0, fposmod(_anim_t * 1.6 + 0.5, 1.0))
+		draw_arc(core_pos, r1, 0.0, TAU, 32, Color(1.0, 0.14, 0.42, 0.72), 4.0, true)
+		draw_arc(core_pos, r2, 0.0, TAU, 32, Color(1.0, 0.36, 0.82, 0.68), 3.0, true)
+		for li in range(8):
+			var la := float(li) * (TAU / 8.0) + _anim_t * 2.4
+			var l_out := core_pos + Vector2.from_angle(la) * lerpf(126.0, 48.0, prog)
+			var l_mid := core_pos.lerp(l_out, 0.5) + Vector2.from_angle(la + PI * 0.5) * sin(_anim_t * 28.0 + float(li)) * 12.0
+			draw_polyline(PackedVector2Array([l_out, l_mid, core_pos]), Color(1.0, 0.48, 0.88, 0.82), 2.4, true)
 
 # =========================================================================
 # 通用高扩展性 Boss 独立可锁定破坏部件 (供 B01~B08 全员复用!)
@@ -528,16 +785,15 @@ class BossWeaponPart extends Area2D:
 			custom_draw_cb.call(self, _flash > 0.0)
 		if hide_bar_when_full and hp >= max_hp and _bar_show_timer <= 0.0 and vuln_mult <= 1.2:
 			return
-		# 保持部件血条始终水平不随手臂旋转倾斜
-		if absf(rotation) > 0.01:
-			draw_set_transform(Vector2.ZERO, -rotation, Vector2.ONE)
+		# 反缩放保持部件血条始终水平且维持 crisp 屏幕像素尺寸 (88x7)
+		var inv_s := 1.0 / maxf(0.01, absf(global_scale.x))
+		draw_set_transform(bar_offset, -rotation, Vector2(inv_s, inv_s))
 		var ratio := clampf(float(hp) / float(maxf(1, max_hp)), 0.0, 1.0)
-		var r := Rect2(bar_offset.x - 44.0, bar_offset.y, 88.0, 7.0)
+		var r := Rect2(-44.0, 0.0, 88.0, 7.0)
 		draw_rect(r, Color(0.03, 0.03, 0.09, 0.92), true)
 		draw_rect(Rect2(r.position.x + 1.0, r.position.y + 1.0, 86.0 * ratio, 5.0), bar_color, true)
 		draw_rect(r, Color(1.0, 1.0, 1.0, 0.78), false, 1.1)
-		if absf(rotation) > 0.01:
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 # =========================================================================
@@ -572,6 +828,7 @@ class BossArtilleryStrike extends Node2D:
 
 	func _ready() -> void:
 		z_index = 26
+		add_to_group("enemy_projectiles")
 		_seed = randf_range(0.0, 100.0)
 		for i in range(22):
 			_smoke_puffs.append({
@@ -586,10 +843,12 @@ class BossArtilleryStrike extends Node2D:
 	func _begin_fall() -> void:
 		_started = true
 		_missile_sp = Sprite2D.new()
-		_missile_sp.texture = TEX_MISSILE
+		_missile_sp.texture = EnemyBulletVfx.TEX_MISSILE
 		_missile_sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		# 弹体尺寸 30x134：将底部银白尖锥鼻头锚定在导弹局部原点 (0, 0)，尾翼位于 (0, -130)
-		_missile_sp.offset = Vector2(0.0, -67.0)
+		# enemy_missile.png (360x88) 朝右，旋转 +90° 后朝下，offset (-180, 0) 将红弹头锚定在 (0, 0)
+		_missile_sp.rotation = PI * 0.5
+		_missile_sp.scale = Vector2(0.38, 0.38)
+		_missile_sp.offset = Vector2(-180.0, 0.0)
 		_missile_sp.position = Vector2(0.0, -640.0)
 		add_child(_missile_sp)
 
@@ -633,12 +892,20 @@ class BossArtilleryStrike extends Node2D:
 			var total := _lead_time + _wave_delay + _max_t
 			var caption := "一波·躲避" if _wave_index == 0 else "二波·换位"
 			TelegraphBus.draw_boss_lightning_zone(self, Rect2(-74.0, -136.0, 148.0, 140.0), 1.0 - remaining / total, caption, remaining)
+		elif not _detonated:
+			var r_prog := clampf(1.0 - (_timer / _max_t), 0.0, 1.0)
+			EnemyBulletVfx.draw_ground_target_ring(self, Vector2.ZERO, 68.0, Color(1.0, 0.52, 0.18), r_prog, _seed + _timer * -8.0)
 		if not _started or _missile_sp == null:
 			return
 		var p := clampf(1.0 - (_timer / _max_t), 0.0, 1.0)
 		var t_now := _seed + p * 14.0
 		var nose_y := _missile_sp.position.y
 		var tail_y := nose_y - 128.0
+		# 弹头过热激波弧与两侧破风速线
+		draw_arc(Vector2(0.0, nose_y - 10.0), 18.0, 0.15, PI - 0.15, 16, Color(1.0, 0.72, 0.24, 0.80), 3.4, true)
+		draw_circle(Vector2(0.0, nose_y - 6.0), 12.0, Color(1.0, 0.48, 0.12, 0.28))
+		for sx_l in [-22.0, 22.0]:
+			draw_line(Vector2(sx_l, nose_y - 16.0), Vector2(sx_l, nose_y - 106.0), Color(0.95, 0.90, 0.92, 0.26), 1.8)
 
 		# 贯通天顶的体积滚滚浓烟尾迹柱 (下部受尾焰映照呈暖橙琥珀光，上部渐变深灰紫工业浓烟!)
 		var smoke_start_y := tail_y - 46.0
@@ -871,4 +1138,52 @@ class TitanMissileExplosionVfx extends Node2D:
 			# 朝向爆心侧的暖金火光受光面高光边
 			draw_line(poly[0], poly[1], Color(1.0, 0.76, 0.34, rock_a), 2.2)
 			draw_polyline(CyberUiTheme.close_poly(poly), Color(0.08, 0.06, 0.12, rock_a), 1.6, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# =========================================================================
+# S06 肩上导弹巢齐射抛物升空引导导弹 VFX (浓白尾烟 + 粉紫弹头)
+# =========================================================================
+class TitanPodLaunchMissileVfx extends Node2D:
+	var vel: Vector2 = Vector2(-280.0, -600.0)
+	var _age: float = 0.0
+	var _life: float = 0.62
+	var _trail: Array[Vector2] = []
+
+	static func spawn(parent_node: Node, world_pos: Vector2, init_vel: Vector2) -> void:
+		if parent_node == null:
+			return
+		var fx := TitanPodLaunchMissileVfx.new()
+		fx.global_position = world_pos
+		fx.vel = init_vel
+		fx.z_index = 28
+		parent_node.add_child(fx)
+
+	func _ready() -> void:
+		add_to_group("enemy_projectiles")
+
+	func _process(delta: float) -> void:
+		_age += delta
+		if _age >= _life:
+			queue_free()
+			return
+		_trail.append(global_position)
+		if _trail.size() > 12:
+			_trail.pop_front()
+		vel.y -= 280.0 * delta
+		global_position += vel * delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var u := clampf(_age / _life, 0.0, 1.0)
+		var alpha := 1.0 - maxf(0.0, u - 0.55) / 0.45
+		for i in range(_trail.size()):
+			var tu := float(i + 1) / float(maxi(1, _trail.size()))
+			var lp := to_local(_trail[i])
+			draw_circle(lp, lerpf(11.0, 4.5, tu), Color(0.92, 0.90, 0.94, alpha * tu * 0.58))
+		var dir := vel.normalized()
+		draw_set_transform(Vector2.ZERO, dir.angle(), Vector2.ONE)
+		draw_polyline(PackedVector2Array([Vector2(-72.0, 0.0), Vector2(-56.0, -4.0), Vector2(-42.0, 0.0), Vector2(-56.0, 4.0)]), Color(1.0, 0.42, 0.82, 0.86 * alpha), 4.5, true)
+		draw_line(Vector2(-70.0, 0.0), Vector2(-44.0, 0.0), Color(1.0, 0.86, 0.48, 0.92 * alpha), 2.6, true)
+		draw_texture_rect(EnemyBulletVfx.TEX_MISSILE, Rect2(-52.0, -9.5, 76.0, 19.0), false, Color(1.0, 1.0, 1.0, alpha))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

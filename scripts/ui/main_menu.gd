@@ -15,6 +15,9 @@ var _card_ryan: CharacterSelectCard
 var _btn_workshop: CyberUiTheme.CyberActionButton
 var _btn_bgm: CyberUiTheme.CyberActionButton
 var _start_btn: CyberUiTheme.CyberActionButton
+var _logo_sub_lbl: Label
+var _title_header_box: Control
+var _util_bar: HBoxContainer
 
 var _workshop_overlay: Control
 var _workshop_chip_lbl: Label
@@ -22,11 +25,19 @@ var _workshop_rows_box: VBoxContainer
 var _help_overlay: Control
 var _stage_select_overlay: Control
 var _boss_select_overlay: Control
+var _card_codex_overlay: Control
+var _codex_grid: GridContainer
+var _codex_char: String = "hoshino"
+var _codex_arch: String = ""
+var _codex_syn_lbl: Label
+var _codex_arch_bar: HBoxContainer
+var _codex_tab_hoshino: CyberUiTheme.CyberActionButton
+var _codex_tab_ryan: CyberUiTheme.CyberActionButton
 
 func _ready() -> void:
 	GameManager.in_combat_stage = false
 	Engine.time_scale = 1.0
-	GameManager.clear_pause_reasons()
+	get_tree().paused = false
 	AudioSynth.set_boss_bgm(false, 1.0)
 	_build_menu()
 	_refresh_selection_visuals(false)
@@ -38,7 +49,8 @@ func _is_any_modal_open() -> bool:
 	return (_workshop_overlay != null and _workshop_overlay.visible) \
 		or (_help_overlay != null and _help_overlay.visible) \
 		or (_stage_select_overlay != null and _stage_select_overlay.visible) \
-		or (_boss_select_overlay != null and _boss_select_overlay.visible)
+		or (_boss_select_overlay != null and _boss_select_overlay.visible) \
+		or (_card_codex_overlay != null and _card_codex_overlay.visible)
 
 func _close_all_modals() -> void:
 	if _workshop_overlay:
@@ -49,6 +61,8 @@ func _close_all_modals() -> void:
 		_stage_select_overlay.visible = false
 	if _boss_select_overlay:
 		_boss_select_overlay.visible = false
+	if _card_codex_overlay:
+		_card_codex_overlay.visible = false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_any_modal_open():
@@ -95,12 +109,14 @@ func _on_card_activated(cid: String) -> void:
 
 func _launch_mission() -> void:
 	GameManager.boss_direct_mode = false
+	GameManager.carry_ult_energy = -1.0
 	AudioSynth.play_sfx("powerup", 1.0, 1.08, -2.0)
 	get_tree().change_scene_to_file("res://scenes/demo_stage.tscn")
 
 func _launch_stage_by_id(sid: String, direct_boss: bool = false) -> void:
 	GameManager.current_stage_id = sid
 	GameManager.boss_direct_mode = direct_boss
+	GameManager.carry_ult_energy = -1.0
 	AudioSynth.play_sfx("powerup", 1.05, 1.15, -1.5)
 	get_tree().change_scene_to_file("res://scenes/demo_stage.tscn")
 
@@ -124,9 +140,9 @@ func _build_menu() -> void:
 	var dust := MenuNeonParticles.new()
 	add_child(dust)
 
-	# 4. 左上双色斜体霓虹标志 NEON BREAKER + 顶部中央机甲翼「选择角色」+ 正中「点击立即出击」浮空按钮
+	# 4. 左上双色斜体霓虹标志 NEON BREAKER + 独立标题舱「选择角色」+ 右上快捷栏（三区严格互不重叠）
 	var logo_holder := Node2D.new()
-	logo_holder.position = Vector2(24.0, 10.0)
+	logo_holder.position = Vector2(22.0, 8.0)
 	logo_holder.skew = -0.20
 	add_child(logo_holder)
 
@@ -139,125 +155,137 @@ func _build_menu() -> void:
 	logo_neon.text = "NEON"
 	logo_neon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	logo_neon.add_theme_font_override("font", CyberUiTheme.get_display_font())
-	logo_neon.add_theme_font_size_override("font_size", 28)
+	logo_neon.add_theme_font_size_override("font_size", 26)
 	logo_neon.add_theme_color_override("font_color", Color(0.95, 1.0, 1.0))
 	logo_neon.add_theme_color_override("font_outline_color", Color(0.04, 0.88, 1.0))
-	logo_neon.add_theme_constant_override("outline_size", 6)
+	logo_neon.add_theme_constant_override("outline_size", 5)
 	logo_hbox.add_child(logo_neon)
 
 	var logo_brk := Label.new()
 	logo_brk.text = "BREAKER"
 	logo_brk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	logo_brk.add_theme_font_override("font", CyberUiTheme.get_display_font())
-	logo_brk.add_theme_font_size_override("font_size", 28)
+	logo_brk.add_theme_font_size_override("font_size", 26)
 	logo_brk.add_theme_color_override("font_color", Color(1.0, 0.94, 0.99))
 	logo_brk.add_theme_color_override("font_outline_color", Color(0.98, 0.16, 0.56))
-	logo_brk.add_theme_constant_override("outline_size", 6)
+	logo_brk.add_theme_constant_override("outline_size", 5)
 	logo_hbox.add_child(logo_brk)
 
-	var logo_sub := Label.new()
-	logo_sub.text = "霓虹冲击 · CYBER ACTION"
-	logo_sub.position = Vector2(18.0, 50.0)
-	logo_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CyberUiTheme.style_num_label(logo_sub, 10, CyberUiTheme.COL_CYAN_SOFT, 2)
-	add_child(logo_sub)
+	_logo_sub_lbl = Label.new()
+	_logo_sub_lbl.text = "霓虹冲击 · CYBER ACTION"
+	_logo_sub_lbl.position = Vector2(16.0, 47.0)
+	_logo_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	CyberUiTheme.style_num_label(_logo_sub_lbl, 10, CyberUiTheme.COL_CYAN_SOFT, 2)
+	add_child(_logo_sub_lbl)
+
+	_title_header_box = Control.new()
+	_title_header_box.anchor_left = 0.0
+	_title_header_box.anchor_right = 1.0
+	_title_header_box.offset_left = 256.0
+	_title_header_box.offset_right = -586.0
+	_title_header_box.offset_top = 0.0
+	_title_header_box.offset_bottom = 68.0
+	_title_header_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_title_header_box)
 
 	var center_title := Label.new()
 	center_title.text = "选择角色"
-	center_title.anchor_left = 0.5
-	center_title.anchor_right = 0.5
-	center_title.offset_left = -160.0
-	center_title.offset_right = 160.0
-	center_title.offset_top = 8.0
-	center_title.offset_bottom = 50.0
+	center_title.anchor_left = 0.0
+	center_title.anchor_right = 1.0
+	center_title.offset_left = 0.0
+	center_title.offset_right = 0.0
+	center_title.offset_top = 6.0
+	center_title.offset_bottom = 43.0
 	center_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	center_title.add_theme_font_override("font", CyberUiTheme.get_display_font())
-	center_title.add_theme_font_size_override("font_size", 33)
+	center_title.add_theme_font_size_override("font_size", 29)
 	center_title.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
 	center_title.add_theme_color_override("font_outline_color", Color(0.02, 0.06, 0.14))
-	center_title.add_theme_constant_override("outline_size", 6)
-	add_child(center_title)
+	center_title.add_theme_constant_override("outline_size", 5)
+	_title_header_box.add_child(center_title)
 
 	var center_sub := Label.new()
 	center_sub.text = "AGENT DEPLOYMENT // 战斗中按 [TAB] 随时双人热切换"
-	center_sub.anchor_left = 0.5
-	center_sub.anchor_right = 0.5
-	center_sub.offset_left = -220.0
-	center_sub.offset_right = 220.0
-	center_sub.offset_top = 50.0
-	center_sub.offset_bottom = 68.0
+	center_sub.anchor_left = 0.0
+	center_sub.anchor_right = 1.0
+	center_sub.offset_left = 0.0
+	center_sub.offset_right = 0.0
+	center_sub.offset_top = 45.0
+	center_sub.offset_bottom = 64.0
 	center_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	center_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	CyberUiTheme.style_label(center_sub, 11, CyberUiTheme.COL_TEXT_MUTED, false, 2)
-	add_child(center_sub)
-
-	# 中央只展示特工，不设置重复出击按钮；唯一主行动按钮置于底部。
-	var deployment_tag := Label.new()
-	deployment_tag.text = "01  /  选择首发特工     02  /  确认战术部署"
-	deployment_tag.anchor_left = 0.5
-	deployment_tag.anchor_right = 0.5
-	deployment_tag.offset_left = -210.0
-	deployment_tag.offset_right = 210.0
-	deployment_tag.offset_top = 79.0
-	deployment_tag.offset_bottom = 99.0
-	deployment_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	deployment_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	CyberUiTheme.style_num_label(deployment_tag, 10, CyberUiTheme.COL_CYAN_SOFT, 2)
-	add_child(deployment_tag)
+	_title_header_box.add_child(center_sub)
 
 	# 5. 右上角精致斜切功能按钮栏
-	var util_bar := HBoxContainer.new()
-	util_bar.anchor_left = 1.0
-	util_bar.anchor_right = 1.0
-	util_bar.offset_left = -462.0
-	util_bar.offset_right = -18.0
-	util_bar.offset_top = 14.0
-	util_bar.offset_bottom = 48.0
-	util_bar.alignment = BoxContainer.ALIGNMENT_END
-	util_bar.add_theme_constant_override("separation", 8)
-	add_child(util_bar)
+	_util_bar = HBoxContainer.new()
+	_util_bar.anchor_left = 1.0
+	_util_bar.anchor_right = 1.0
+	_util_bar.offset_left = -572.0
+	_util_bar.offset_right = -16.0
+	_util_bar.offset_top = 12.0
+	_util_bar.offset_bottom = 44.0
+	_util_bar.alignment = BoxContainer.ALIGNMENT_END
+	_util_bar.add_theme_constant_override("separation", 7)
+	add_child(_util_bar)
 
-	_btn_workshop = _create_top_pill("⚡ 义体工坊 ◆120", 162.0, CyberUiTheme.COL_GOLD)
+	var btn_codex := _create_top_pill("◈ 武装图鉴 (40)", 128.0, CyberUiTheme.COL_PINK)
+	btn_codex.pressed.connect(func() -> void:
+		AudioSynth.play_sfx("ui_click")
+		var will_open := not _card_codex_overlay.visible
+		_close_all_modals()
+		if will_open:
+			_codex_char = GameManager.selected_char
+			_codex_arch = ""
+			_card_codex_overlay.visible = true
+			_refresh_card_codex()
+	)
+	_util_bar.add_child(btn_codex)
+
+	_btn_workshop = _create_top_pill("⚡ 义体工坊 ◆120", 158.0, CyberUiTheme.COL_GOLD)
 	_btn_workshop.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
-		_help_overlay.visible = false
-		_workshop_overlay.visible = not _workshop_overlay.visible
-		_refresh_workshop_rows()
+		var will_open := not _workshop_overlay.visible
+		_close_all_modals()
+		_workshop_overlay.visible = will_open
+		if will_open:
+			_refresh_workshop_rows()
 	)
-	util_bar.add_child(_btn_workshop)
+	_util_bar.add_child(_btn_workshop)
 
-	var btn_help := _create_top_pill("? 操作指南", 104.0, CyberUiTheme.COL_CYAN)
+	var btn_help := _create_top_pill("? 操作指南", 98.0, CyberUiTheme.COL_CYAN)
 	btn_help.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
-		_workshop_overlay.visible = false
-		_help_overlay.visible = not _help_overlay.visible
+		var will_open := not _help_overlay.visible
+		_close_all_modals()
+		_help_overlay.visible = will_open
 	)
-	util_bar.add_child(btn_help)
+	_util_bar.add_child(btn_help)
 
-	_btn_bgm = _create_top_pill("♪ 音乐:开", 98.0, CyberUiTheme.COL_PURPLE)
+	_btn_bgm = _create_top_pill("♪ 音乐:开", 94.0, CyberUiTheme.COL_PURPLE)
 	_btn_bgm.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		AudioSynth.toggle_bgm()
 		_btn_bgm.text = "♪ 音乐:" + ("开" if AudioSynth.bgm_enabled else "关")
 	)
-	util_bar.add_child(_btn_bgm)
+	_util_bar.add_child(_btn_bgm)
 
-	var btn_quit := _create_top_pill("✕", 46.0, CyberUiTheme.COL_PINK)
+	var btn_quit := _create_top_pill("✕", 42.0, CyberUiTheme.COL_PINK)
 	btn_quit.tooltip_text = "退出游戏"
 	btn_quit.pressed.connect(func() -> void: get_tree().quit())
-	util_bar.add_child(btn_quit)
+	_util_bar.add_child(btn_quit)
 
-	# 6. 左右并列开放式全息投影角色展示台 (参考图1:1无闭环框遮挡 + 底部三维激光底座!)
+	# 6. 左右并列开放式全息投影角色展示台 (顶空无框阻挡 + 底部三维激光底座 + 下方深色信息台!)
 	var cards_holder := Control.new()
 	cards_holder.anchor_left = 0.5
 	cards_holder.anchor_right = 0.5
 	cards_holder.anchor_top = 0.5
 	cards_holder.anchor_bottom = 0.5
-	cards_holder.offset_left = -548.0
-	cards_holder.offset_right = 548.0
-	cards_holder.offset_top = -268.0
-	cards_holder.offset_bottom = 278.0
+	cards_holder.offset_left = -572.0
+	cards_holder.offset_right = 572.0
+	cards_holder.offset_top = -282.0
+	cards_holder.offset_bottom = 266.0
 	cards_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cards_holder)
 
@@ -281,7 +309,7 @@ func _build_menu() -> void:
 	cards_holder.add_child(_card_hoshino)
 
 	_card_ryan = CharacterSelectCard.new()
-	_card_ryan.position = Vector2(580.0, 0.0)
+	_card_ryan.position = Vector2(624.0, 0.0)
 	_card_ryan.setup_character(
 		"ryan",
 		1,
@@ -305,10 +333,10 @@ func _build_menu() -> void:
 	btn_campaign.anchor_right = 0.5
 	btn_campaign.anchor_top = 1.0
 	btn_campaign.anchor_bottom = 1.0
-	btn_campaign.offset_left = -480.0
-	btn_campaign.offset_right = -254.0
-	btn_campaign.offset_top = -86.0
-	btn_campaign.offset_bottom = -30.0
+	btn_campaign.offset_left = -500.0
+	btn_campaign.offset_right = -242.0
+	btn_campaign.offset_top = -80.0
+	btn_campaign.offset_bottom = -34.0
 	btn_campaign.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_close_all_modals()
@@ -322,10 +350,10 @@ func _build_menu() -> void:
 	_start_btn.anchor_right = 0.5
 	_start_btn.anchor_top = 1.0
 	_start_btn.anchor_bottom = 1.0
-	_start_btn.offset_left = -242.0
-	_start_btn.offset_right = 242.0
-	_start_btn.offset_top = -90.0
-	_start_btn.offset_bottom = -30.0
+	_start_btn.offset_left = -226.0
+	_start_btn.offset_right = 226.0
+	_start_btn.offset_top = -80.0
+	_start_btn.offset_bottom = -34.0
 	_start_btn.pressed.connect(_launch_mission)
 	add_child(_start_btn)
 
@@ -334,10 +362,10 @@ func _build_menu() -> void:
 	btn_boss_rush.anchor_right = 0.5
 	btn_boss_rush.anchor_top = 1.0
 	btn_boss_rush.anchor_bottom = 1.0
-	btn_boss_rush.offset_left = 254.0
-	btn_boss_rush.offset_right = 480.0
-	btn_boss_rush.offset_top = -86.0
-	btn_boss_rush.offset_bottom = -30.0
+	btn_boss_rush.offset_left = 242.0
+	btn_boss_rush.offset_right = 500.0
+	btn_boss_rush.offset_top = -80.0
+	btn_boss_rush.offset_bottom = -34.0
 	btn_boss_rush.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_close_all_modals()
@@ -353,8 +381,8 @@ func _build_menu() -> void:
 	footer_hint.anchor_bottom = 1.0
 	footer_hint.offset_left = -360.0
 	footer_hint.offset_right = 360.0
-	footer_hint.offset_top = -22.0
-	footer_hint.offset_bottom = -4.0
+	footer_hint.offset_top = -25.0
+	footer_hint.offset_bottom = -6.0
 	footer_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	CyberUiTheme.style_label(footer_hint, 11, CyberUiTheme.COL_TEXT_MUTED, false, 2)
@@ -364,10 +392,11 @@ func _build_menu() -> void:
 	_build_help_modal()
 	_build_stage_select_modal()
 	_build_boss_select_modal()
+	_build_card_codex_modal()
 
 func _create_top_pill(txt: String, min_w: float, col: Color) -> CyberUiTheme.CyberActionButton:
 	var b := CyberUiTheme.CyberActionButton.new(txt, col, false, 13)
-	b.custom_minimum_size = Vector2(min_w, 34.0)
+	b.custom_minimum_size = Vector2(min_w, 32.0)
 	b.slanted = true
 	b.show_accent_bar = false
 	return b
@@ -641,6 +670,7 @@ func _build_help_modal() -> void:
 class MenuModalFrame extends Control:
 	var accent_primary: Color = CyberUiTheme.COL_CYAN
 	var accent_secondary: Color = CyberUiTheme.COL_PINK
+	var divider_y: float = 80.0
 
 	func _draw() -> void:
 		var w := size.x
@@ -648,8 +678,8 @@ class MenuModalFrame extends Control:
 		var poly := CyberUiTheme.make_chamfer_rect(Rect2(0.0, 0.0, w, h), 22.0, 12.0, 22.0, 12.0)
 		CyberUiTheme.draw_cyber_poly(self, poly, Color(0.030, 0.048, 0.118, 0.97), accent_primary, 0.28, 2.2)
 		CyberUiTheme.draw_scanlines(self, Rect2(10.0, 10.0, w - 20.0, h - 20.0), Color(0.35, 0.85, 1.0, 0.028), 4.0)
-		draw_line(Vector2(36.0, 80.0), Vector2(w - 36.0, 80.0), Color(accent_primary.r, accent_primary.g, accent_primary.b, 0.42), 1.6)
-		draw_rect(Rect2(36.0, 78.0, 128.0, 3.5), accent_secondary, true)
+		draw_line(Vector2(36.0, divider_y), Vector2(w - 36.0, divider_y), Color(accent_primary.r, accent_primary.g, accent_primary.b, 0.42), 1.6)
+		draw_rect(Rect2(36.0, divider_y - 2.0, 128.0, 3.5), accent_secondary, true)
 		CyberUiTheme.draw_corner_brackets(self, Rect2(10.0, 10.0, w - 20.0, h - 20.0), 16.0, Color(accent_primary.r, accent_primary.g, accent_primary.b, 0.50), 1.5)
 
 
@@ -765,54 +795,60 @@ class RooftopAndHeaderDecor extends Control:
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		var deck_y := h * 0.678
+		var deck_y := h - 240.0
 		var cx := w * 0.5
+		var t_l := 256.0
+		var t_r := maxf(t_l + 260.0, w - 586.0)
+		var t_cx := (t_l + t_r) * 0.5
 		var cyan := CyberUiTheme.COL_CYAN
 		var pink := Color(1.0, 0.22, 0.54)
 
-		# 1. 顶部深蓝夜幕渐变压暗带 + 中央「选择角色」梯形全息天顶舱
-		draw_rect(Rect2(0.0, 0.0, w, 74.0), Color(0.015, 0.030, 0.088, 0.76), true)
+		# 1. 顶部三区深蓝夜幕带 + 独立「选择角色」梯形全息天顶舱（不与右上功能栏/头发冲突）
+		draw_rect(Rect2(0.0, 0.0, w, 56.0), Color(0.015, 0.030, 0.088, 0.84), true)
+		draw_rect(Rect2(0.0, 56.0, 252.0, 6.0), Color(0.015, 0.030, 0.088, 0.84), true)
 		var cap_poly := PackedVector2Array([
-			Vector2(cx - 280.0, 0.0),
-			Vector2(cx + 280.0, 0.0),
-			Vector2(cx + 230.0, 74.0),
-			Vector2(cx - 230.0, 74.0),
+			Vector2(t_cx - 198.0, 0.0),
+			Vector2(t_cx + 198.0, 0.0),
+			Vector2(t_cx + 174.0, 68.0),
+			Vector2(t_cx - 174.0, 68.0),
 		])
-		draw_colored_polygon(cap_poly, Color(0.032, 0.072, 0.165, 0.88))
+		draw_colored_polygon(cap_poly, Color(0.032, 0.072, 0.165, 0.90))
 		draw_polyline(PackedVector2Array([
-			Vector2(0.0, 56.0), Vector2(cx - 246.0, 56.0), Vector2(cx - 226.0, 74.0),
-			Vector2(cx + 226.0, 74.0), Vector2(cx + 246.0, 56.0), Vector2(w, 56.0),
+			Vector2(0.0, 62.0), Vector2(248.0, 62.0), Vector2(260.0, 56.0),
+			Vector2(t_cx - 188.0, 56.0), Vector2(t_cx - 174.0, 68.0),
+			Vector2(t_cx + 174.0, 68.0), Vector2(t_cx + 188.0, 56.0), Vector2(w, 56.0),
 		]), Color(0.08, 0.88, 1.0, 0.68), 2.0, true)
-		draw_polyline(PackedVector2Array([Vector2(cx - 262.0, 28.0), Vector2(cx - 122.0, 28.0), Vector2(cx - 104.0, 44.0)]), cyan, 2.2, true)
-		draw_polyline(PackedVector2Array([Vector2(cx + 262.0, 28.0), Vector2(cx + 122.0, 28.0), Vector2(cx + 104.0, 44.0)]), cyan, 2.2, true)
+		draw_polyline(PackedVector2Array([Vector2(t_cx - 176.0, 24.0), Vector2(t_cx - 88.0, 24.0), Vector2(t_cx - 74.0, 36.0)]), cyan, 2.2, true)
+		draw_polyline(PackedVector2Array([Vector2(t_cx + 176.0, 24.0), Vector2(t_cx + 88.0, 24.0), Vector2(t_cx + 74.0, 36.0)]), cyan, 2.2, true)
 
 		# 2. 左上 NEON BREAKER 下方青色折线托翼 + 4 道斜杠 ////
-		draw_polyline(PackedVector2Array([Vector2(22.0, 12.0), Vector2(10.0, 46.0), Vector2(256.0, 46.0)]), cyan, 2.4, true)
-		draw_polyline(PackedVector2Array([Vector2(10.0, 46.0), Vector2(256.0, 46.0)]), Color(0.0, 0.88, 1.0, 0.28), 6.0, true)
-		CyberUiTheme.draw_hazard_stripes(self, 212.0, 50.0, 4, 4.0, 4.0, 9.0, 3.0, cyan)
+		draw_polyline(PackedVector2Array([Vector2(20.0, 10.0), Vector2(10.0, 43.0), Vector2(244.0, 43.0)]), cyan, 2.4, true)
+		draw_polyline(PackedVector2Array([Vector2(10.0, 43.0), Vector2(244.0, 43.0)]), Color(0.0, 0.88, 1.0, 0.28), 6.0, true)
+		CyberUiTheme.draw_hazard_stripes(self, 200.0, 47.0, 4, 4.0, 4.0, 8.0, 3.0, cyan)
 
-		# 3. 角色下方深色天台工业护栏 + 全息投射箱 + 甲板底衬
+		# 3. 角色下方深色天台工业护栏 + 全息投射箱 + 深色角色信息台（deck_y = h - 240，高于姓名栏）
 		var rail_col := Color(0.08, 0.11, 0.21, 0.94)
 		var rail_hi := Color(0.24, 0.34, 0.54, 0.78)
-		draw_line(Vector2(0.0, deck_y - 38.0), Vector2(w, deck_y - 38.0), rail_col, 4.5)
-		draw_line(Vector2(0.0, deck_y - 39.5), Vector2(w, deck_y - 39.5), rail_hi, 1.4)
-		draw_line(Vector2(0.0, deck_y - 16.0), Vector2(w, deck_y - 16.0), rail_col, 3.6)
+		draw_line(Vector2(0.0, deck_y - 36.0), Vector2(w, deck_y - 36.0), rail_col, 4.5)
+		draw_line(Vector2(0.0, deck_y - 37.5), Vector2(w, deck_y - 37.5), rail_hi, 1.4)
+		draw_line(Vector2(0.0, deck_y - 15.0), Vector2(w, deck_y - 15.0), rail_col, 3.6)
 		var rx := 24.0
 		while rx < w:
-			draw_rect(Rect2(rx - 3.0, deck_y - 38.0, 5.5, 40.0), rail_col, true)
+			draw_rect(Rect2(rx - 3.0, deck_y - 36.0, 5.5, 36.0), rail_col, true)
 			rx += 84.0
 
-		draw_rect(Rect2(0.0, deck_y, w, h - deck_y), Color(0.028, 0.042, 0.098, 0.92), true)
+		draw_rect(Rect2(0.0, deck_y, w, h - deck_y), Color(0.024, 0.036, 0.088, 0.94), true)
 		draw_line(Vector2(0.0, deck_y), Vector2(w, deck_y), Color(0.24, 0.35, 0.55, 0.82), 2.5)
-		draw_rect(Rect2(0.0, deck_y + 12.0, w, h - deck_y - 12.0), Color(0.020, 0.030, 0.072, 0.86), true)
+		draw_rect(Rect2(0.0, h - 92.0, w, 92.0), Color(0.016, 0.024, 0.062, 0.88), true)
+		draw_line(Vector2(72.0, h - 92.0), Vector2(w - 72.0, h - 92.0), Color(0.20, 0.34, 0.56, 0.34), 1.2)
 
 		# 左右全息灯柱投射器 (左青蓝 / 右绯红)
-		_draw_projector_box(Vector2(56.0, deck_y - 16.0), cyan, false)
-		_draw_projector_box(Vector2(w - 56.0, deck_y - 16.0), pink, true)
+		_draw_projector_box(Vector2(44.0, deck_y - 14.0), cyan, false)
+		_draw_projector_box(Vector2(w - 44.0, deck_y - 14.0), pink, true)
 
 		# 4. 正中斜切双色激光分界线 (青蓝左晕 + 纯白锋刃 + 绯红右晕)
-		var beam_top := Vector2(cx + 22.0, 178.0)
-		var beam_bot := Vector2(cx - 28.0, deck_y - 4.0)
+		var beam_top := Vector2(cx + 20.0, 104.0)
+		var beam_bot := Vector2(cx - 24.0, deck_y - 6.0)
 		var b_pulse := 0.86 + 0.14 * sin(_t * 5.2)
 		draw_line(beam_top + Vector2(-4.0, 0.0), beam_bot + Vector2(-4.0, 0.0), Color(cyan.r, cyan.g, cyan.b, 0.22 * b_pulse), 16.0, true)
 		draw_line(beam_top + Vector2(4.0, 0.0), beam_bot + Vector2(4.0, 0.0), Color(pink.r, pink.g, pink.b, 0.22 * b_pulse), 16.0, true)
@@ -847,9 +883,9 @@ class RooftopAndHeaderDecor extends Control:
 class CharacterSelectCard extends Control:
 	signal card_activated(char_id: String)
 
-	const CARD_W: float = 516.0
-	const CARD_H: float = 546.0
-	const DECK_LOCAL_Y: float = 368.0
+	const CARD_W: float = 520.0
+	const CARD_H: float = 548.0
+	const DECK_LOCAL_Y: float = 358.0
 
 	var char_id: String = "hoshino"
 	var _accent: Color = CyberUiTheme.COL_CYAN
@@ -920,36 +956,38 @@ class CharacterSelectCard extends Control:
 		_portrait_sp.centered = false
 		_portrait_sp.offset = Vector2(-384.0, -941.0)
 		_portrait_sp.position = Vector2(CARD_W * 0.5, DECK_LOCAL_Y - 2.0)
-		_portrait_sp.scale = Vector2(0.432, 0.432)
+		_portrait_sp.scale = Vector2(0.370, 0.370)
 		_portrait_sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		_portrait_sp.material = _shader_mat
 		add_child(_portrait_sp)
 
-		# 外侧全息「已选中」大角标 (星野在左翼，雷恩在右翼)
+		# 外侧全息「已选中」大角标与悬停提示（严格位于立绘外翼，绝不遮挡人物）
 		var is_left := char_id == "hoshino"
+		var bx := 8.0 if is_left else (CARD_W - 124.0)
 		_selected_badge_lbl = Label.new()
 		_selected_badge_lbl.text = "已选中"
-		_selected_badge_lbl.position = Vector2(22.0 if is_left else CARD_W - 134.0, 172.0)
-		_selected_badge_lbl.size = Vector2(112.0, 32.0)
+		_selected_badge_lbl.position = Vector2(bx, 206.0)
+		_selected_badge_lbl.size = Vector2(116.0, 32.0)
 		_selected_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_selected_badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		CyberUiTheme.style_label(_selected_badge_lbl, 24, Color(0.95, 0.99, 1.0), true, 4)
+		CyberUiTheme.style_label(_selected_badge_lbl, 22, Color(0.95, 0.99, 1.0), true, 4)
 		add_child(_selected_badge_lbl)
 
-		# 悬停快捷提示
+		# 悬停快捷提示（外翼胶囊，不覆盖人物头部/胸口）
 		_action_hint_lbl = Label.new()
-		_action_hint_lbl.position = Vector2(CARD_W * 0.5 - 70.0, 34.0)
-		_action_hint_lbl.size = Vector2(140.0, 22.0)
+		_action_hint_lbl.position = Vector2(bx - 8.0, 266.0)
+		_action_hint_lbl.size = Vector2(132.0, 24.0)
 		_action_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_action_hint_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_action_hint_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		CyberUiTheme.style_label(_action_hint_lbl, 12, _accent.lightened(0.28), true, 3)
 		_action_hint_lbl.visible = false
 		add_child(_action_hint_lbl)
 
-		# 底座正下方 Row 1：/ 角色主名 + AGENT 0X // SELECTED 状态胶囊
+		# 底座与天台地平线下方 Row 1：/ 角色主名 + AGENT 0X // SELECTED 状态胶囊
 		var name_row := HBoxContainer.new()
-		name_row.position = Vector2(0.0, 384.0)
-		name_row.size = Vector2(CARD_W, 34.0)
+		name_row.position = Vector2(0.0, 412.0)
+		name_row.size = Vector2(CARD_W, 32.0)
 		name_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_row.add_theme_constant_override("separation", 10)
@@ -965,7 +1003,7 @@ class CharacterSelectCard extends Control:
 		name_lbl.text = name_str
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		name_lbl.add_theme_font_override("font", CyberUiTheme.get_display_font())
-		name_lbl.add_theme_font_size_override("font_size", 26)
+		name_lbl.add_theme_font_size_override("font_size", 25)
 		name_lbl.add_theme_color_override("font_color", Color(0.98, 0.99, 1.0))
 		name_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10))
 		name_lbl.add_theme_constant_override("outline_size", 5)
@@ -980,7 +1018,7 @@ class CharacterSelectCard extends Control:
 		# Row 2：职业定位副标题
 		var role_lbl := Label.new()
 		role_lbl.text = _role_str + " · " + _trait_str
-		role_lbl.position = Vector2(12.0, 420.0)
+		role_lbl.position = Vector2(12.0, 447.0)
 		role_lbl.size = Vector2(CARD_W - 24.0, 22.0)
 		role_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		role_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -989,7 +1027,7 @@ class CharacterSelectCard extends Control:
 
 		# Row 3：双独立发光描边战技/大招胶囊标签
 		var skills_row := HBoxContainer.new()
-		skills_row.position = Vector2(0.0, 448.0)
+		skills_row.position = Vector2(0.0, 474.0)
 		skills_row.size = Vector2(CARD_W, 26.0)
 		skills_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		skills_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1049,13 +1087,14 @@ class CharacterSelectCard extends Control:
 			_shader_mat.set_shader_parameter("select_impulse", sin(_select_impulse * PI) * 0.85)
 
 		if _portrait_sp:
-			var target_sc: float = 0.446 if _selected else (0.432 if _hovered else 0.420)
+			var target_sc: float = 0.382 if _selected else (0.370 if _hovered else 0.360)
 			var cur_s: float = lerpf(_portrait_sp.scale.x, target_sc, minf(1.0, 10.0 * delta))
 			_portrait_sp.scale = Vector2(cur_s, cur_s)
 
 		if _action_hint_lbl:
 			_action_hint_lbl.visible = _hovered
-			_action_hint_lbl.text = "▶ 点击立即出击" if _selected else "点击切换出战"
+			_action_hint_lbl.text = "▶ 再次点击出击" if _selected else "▶ 点击切换特工"
+			_action_hint_lbl.position.y = 272.0 if _selected else 210.0
 
 		if _selected or _hovered or _select_impulse > 0.001:
 			queue_redraw()
@@ -1067,12 +1106,12 @@ class CharacterSelectCard extends Control:
 		var b_alpha: float = (0.95 * pulse) if _selected else (0.78 if _hovered else 0.48)
 
 		# 1. 上半部无顶盖全息左右括弧支架 ([   ]) —— 头部与武器自然穿出夜空!
-		var l_x0: float = 34.0
-		var l_x1: float = 96.0
-		var r_x0: float = w - 34.0
-		var r_x1: float = w - 96.0
-		var y_top: float = 68.0
-		var y_bot: float = 316.0
+		var l_x0: float = 44.0
+		var l_x1: float = 102.0
+		var r_x0: float = w - 44.0
+		var r_x1: float = w - 102.0
+		var y_top: float = 56.0
+		var y_bot: float = 308.0
 		var l_bracket := PackedVector2Array([
 			Vector2(l_x1, y_top), Vector2(l_x0 + 18.0, y_top), Vector2(l_x0, y_top + 18.0),
 			Vector2(l_x0, y_bot - 18.0), Vector2(l_x0 + 18.0, y_bot), Vector2(l_x1, y_bot),
@@ -1093,62 +1132,65 @@ class CharacterSelectCard extends Control:
 		if _selected or _hovered:
 			var cone_a: float = 0.14 * pulse if _selected else 0.08
 			var cone := PackedVector2Array([
-				Vector2(cx - 104.0, DECK_LOCAL_Y - 12.0),
-				Vector2(cx + 104.0, DECK_LOCAL_Y - 12.0),
-				Vector2(cx + 150.0, 128.0),
-				Vector2(cx - 150.0, 128.0),
+				Vector2(cx - 98.0, DECK_LOCAL_Y - 10.0),
+				Vector2(cx + 98.0, DECK_LOCAL_Y - 10.0),
+				Vector2(cx + 140.0, 118.0),
+				Vector2(cx - 140.0, 118.0),
 			])
 			draw_colored_polygon(cone, Color(_accent.r, _accent.g, _accent.b, cone_a))
-			draw_circle(Vector2(cx, 224.0), 134.0, Color(_accent.r, _accent.g, _accent.b, cone_a * 0.72))
+			draw_circle(Vector2(cx, 212.0), 126.0, Color(_accent.r, _accent.g, _accent.b, cone_a * 0.72))
 
-		# 3. 脚下立体双层发光机甲全息底座 (3D 椭圆金属台 + 双层发光圆环)
-		var ped_c := Vector2(cx, DECK_LOCAL_Y - 4.0)
-		draw_set_transform(ped_c + Vector2(0.0, 9.0), 0.0, Vector2(1.0, 0.24))
-		draw_circle(Vector2.ZERO, 166.0, Color(0.02, 0.04, 0.09, 0.92))
-		draw_circle(Vector2.ZERO, 154.0, Color(_accent.r * 0.14, _accent.g * 0.18, _accent.b * 0.26, 0.96))
-		draw_set_transform(ped_c, 0.0, Vector2(1.0, 0.22))
-		draw_circle(Vector2.ZERO, 162.0, Color(0.04, 0.07, 0.16, 0.96))
-		draw_arc(Vector2.ZERO, 158.0, 0.0, TAU, 48, Color(_accent.r, _accent.g, _accent.b, 0.28 * b_alpha), 18.0, true)
-		draw_arc(Vector2.ZERO, 152.0, 0.0, TAU, 48, Color(_accent.r, _accent.g, _accent.b, 0.94 * b_alpha), 6.0, true)
-		draw_arc(Vector2.ZERO, 126.0, 0.0, TAU, 44, Color(0.95, 0.99, 1.0, 0.78 * b_alpha), 3.0, true)
-		draw_circle(Vector2.ZERO, 98.0, Color(_accent.r, _accent.g, _accent.b, 0.18 * b_alpha))
+		# 3. 脚下立体双层发光机甲全息底座（底部严格收在 deck_y=480 之上，绝不切穿角色名）
+		var ped_c := Vector2(cx, DECK_LOCAL_Y - 2.0)
+		draw_set_transform(ped_c + Vector2(0.0, 7.0), 0.0, Vector2(1.0, 0.20))
+		draw_circle(Vector2.ZERO, 160.0, Color(0.02, 0.04, 0.09, 0.92))
+		draw_circle(Vector2.ZERO, 148.0, Color(_accent.r * 0.14, _accent.g * 0.18, _accent.b * 0.26, 0.96))
+		draw_set_transform(ped_c, 0.0, Vector2(1.0, 0.185))
+		draw_circle(Vector2.ZERO, 156.0, Color(0.04, 0.07, 0.16, 0.96))
+		draw_arc(Vector2.ZERO, 152.0, 0.0, TAU, 48, Color(_accent.r, _accent.g, _accent.b, 0.28 * b_alpha), 16.0, true)
+		draw_arc(Vector2.ZERO, 146.0, 0.0, TAU, 48, Color(_accent.r, _accent.g, _accent.b, 0.94 * b_alpha), 5.5, true)
+		draw_arc(Vector2.ZERO, 122.0, 0.0, TAU, 44, Color(0.95, 0.99, 1.0, 0.78 * b_alpha), 2.8, true)
+		draw_circle(Vector2.ZERO, 94.0, Color(_accent.r, _accent.g, _accent.b, 0.18 * b_alpha))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-		# 4. 选中态外侧「已选中 + >>>>>>」悬浮铭牌槽
+		# 4. 选中态外侧「已选中 + >>>>>>」悬浮铭牌槽 / 悬停未选中外翼切换胶囊
+		var is_left := char_id == "hoshino"
+		var bx := 8.0 if is_left else (w - 124.0)
 		if _selected:
-			var is_left := char_id == "hoshino"
-			var bx := 18.0 if is_left else (w - 138.0)
-			var by := 168.0
-			var box_r := Rect2(bx, by, 120.0, 42.0)
+			var by := 202.0
+			var box_r := Rect2(bx, by, 116.0, 40.0)
 			var box_p := CyberUiTheme.make_chamfer_rect(box_r, 8.0, 4.0, 8.0, 4.0)
 			CyberUiTheme.draw_cyber_poly(self, box_p, Color(0.03, 0.07, 0.16, 0.86), _accent.lightened(0.15), 0.26, 2.0)
 			for c_i in range(5):
 				var ax := bx + 20.0 + float(c_i) * 16.0
-				var ay := by + 56.0
+				var ay := by + 52.0
 				var dir_x := 1.0 if is_left else -1.0
 				draw_polyline(PackedVector2Array([
 					Vector2(ax - 4.0 * dir_x, ay - 5.0),
 					Vector2(ax + 3.0 * dir_x, ay),
 					Vector2(ax - 4.0 * dir_x, ay + 5.0),
 				]), _accent.lightened(0.18), 2.4, true)
+		elif _hovered:
+			var hp := CyberUiTheme.make_chamfer_rect(Rect2(bx - 4.0, 206.0, 124.0, 32.0), 6.0, 4.0, 6.0, 4.0)
+			CyberUiTheme.draw_cyber_poly(self, hp, Color(0.03, 0.06, 0.14, 0.88), _accent.lightened(0.10), 0.18, 1.6)
 
 		# 5. 底座下方 3×7段发光战力微条 + 百分比数值 (火力 / 机动 / 破盾)
 		var stat_names := ["火力", "机动", "破盾"]
-		var col_w := 148.0
-		var start_x := (w - (col_w * 3.0 + 18.0)) * 0.5
+		var col_w := 152.0
+		var start_x := (w - (col_w * 3.0 + 24.0)) * 0.5
 		var f_body := CyberUiTheme.get_body_font()
 		var f_num := CyberUiTheme.get_num_font()
 		for i in range(3):
-			var sx := start_x + float(i) * (col_w + 9.0)
+			var sx := start_x + float(i) * (col_w + 12.0)
 			var val := float(_stats[i]) if i < _stats.size() else 0.8
-			draw_string(f_body, Vector2(sx, 502.0), stat_names[i], HORIZONTAL_ALIGNMENT_LEFT, 32.0, 12, Color(0.76, 0.86, 0.96))
+			draw_string(f_body, Vector2(sx, 523.0), stat_names[i], HORIZONTAL_ALIGNMENT_LEFT, 32.0, 12, Color(0.76, 0.86, 0.96))
 			var lit_segs := int(roundf(val * 7.0))
 			for seg in range(7):
-				var gx := sx + 32.0 + float(seg) * 10.5
+				var gx := sx + 34.0 + float(seg) * 10.2
 				var is_lit := seg < lit_segs
 				var scol := _accent.lightened(0.12) if is_lit else Color(0.14, 0.22, 0.36, 0.72)
-				CyberUiTheme.draw_slanted_bar(self, gx, 493.0, 8.2, 10.0, 3.0, 1.0, scol)
-			CyberUiTheme.draw_outlined_string(self, f_num, Vector2(sx + 109.0, 503.0), "%d%%" % int(roundf(val * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, 42.0, 12, _accent.lightened(0.24), CyberUiTheme.COL_OUTLINE, 2)
+				CyberUiTheme.draw_slanted_bar(self, gx, 514.0, 8.0, 10.0, 3.0, 1.0, scol)
+			CyberUiTheme.draw_outlined_string(self, f_num, Vector2(sx + 109.0, 523.5), "%d%%" % int(roundf(val * 100.0)), HORIZONTAL_ALIGNMENT_LEFT, 42.0, 12, _accent.lightened(0.24), CyberUiTheme.COL_OUTLINE, 2)
 
 
 class SlashAccentMark extends Control:
@@ -1413,3 +1455,222 @@ func _build_boss_select_modal() -> void:
 		var target_sid := str(b["stage_id"])
 		fight_btn.pressed.connect(func() -> void: _launch_stage_by_id(target_sid, true))
 		card.add_child(fight_btn)
+
+
+# =========================================================================
+# 全 40 张武装卡片图鉴与首发倾向锁定终端 (星野 20 + 雷恩 20 / 8 大流派共鸣)
+# =========================================================================
+func _build_card_codex_modal() -> void:
+	_card_codex_overlay = Control.new()
+	_card_codex_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_card_codex_overlay.visible = false
+	add_child(_card_codex_overlay)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.014, 0.024, 0.064, 0.88)
+	dim.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_card_codex_overlay.visible = false
+			AudioSynth.play_sfx("ui_click", 0.92, 1.0, -5.0)
+	)
+	_card_codex_overlay.add_child(dim)
+
+	var frame := MenuModalFrame.new()
+	frame.anchor_left = 0.5
+	frame.anchor_right = 0.5
+	frame.anchor_top = 0.5
+	frame.anchor_bottom = 0.5
+	frame.offset_left = -560.0
+	frame.offset_right = 560.0
+	frame.offset_top = -316.0
+	frame.offset_bottom = 316.0
+	frame.accent_primary = CyberUiTheme.COL_CYAN
+	frame.accent_secondary = CyberUiTheme.COL_PINK
+	frame.divider_y = 90.0
+	_card_codex_overlay.add_child(frame)
+
+	var title := Label.new()
+	title.text = "武装卡片全图鉴  //  WEAPON CARD COMPENDIUM (40)"
+	title.position = Vector2(36.0, 16.0)
+	title.size = Vector2(680.0, 32.0)
+	CyberUiTheme.style_label(title, 22, CyberUiTheme.COL_CYAN, true, 4)
+	frame.add_child(title)
+
+	var close_btn := _create_top_pill("✕ 关闭", 88.0, CyberUiTheme.COL_PINK)
+	close_btn.position = Vector2(1002.0, 16.0)
+	close_btn.pressed.connect(func() -> void:
+		AudioSynth.play_sfx("ui_click")
+		_card_codex_overlay.visible = false
+	)
+	frame.add_child(close_btn)
+
+	_codex_tab_hoshino = CyberUiTheme.CyberActionButton.new("⚡ 星野 HOSHINO (20)", CyberUiTheme.COL_CYAN, false, 13)
+	_codex_tab_hoshino.position = Vector2(36.0, 52.0)
+	_codex_tab_hoshino.size = Vector2(198.0, 32.0)
+	_codex_tab_hoshino.pressed.connect(func() -> void:
+		AudioSynth.play_sfx("ui_click")
+		_codex_char = "hoshino"
+		_codex_arch = ""
+		_refresh_card_codex()
+	)
+	frame.add_child(_codex_tab_hoshino)
+
+	_codex_tab_ryan = CyberUiTheme.CyberActionButton.new("⚔ 雷恩 RYAN (20)", CyberUiTheme.COL_PINK, false, 13)
+	_codex_tab_ryan.position = Vector2(246.0, 52.0)
+	_codex_tab_ryan.size = Vector2(184.0, 32.0)
+	_codex_tab_ryan.pressed.connect(func() -> void:
+		AudioSynth.play_sfx("ui_click")
+		_codex_char = "ryan"
+		_codex_arch = ""
+		_refresh_card_codex()
+	)
+	frame.add_child(_codex_tab_ryan)
+
+	_codex_arch_bar = HBoxContainer.new()
+	_codex_arch_bar.position = Vector2(448.0, 52.0)
+	_codex_arch_bar.size = Vector2(640.0, 32.0)
+	_codex_arch_bar.add_theme_constant_override("separation", 8)
+	frame.add_child(_codex_arch_bar)
+
+	_codex_syn_lbl = Label.new()
+	_codex_syn_lbl.position = Vector2(38.0, 96.0)
+	_codex_syn_lbl.size = Vector2(1044.0, 20.0)
+	CyberUiTheme.style_label(_codex_syn_lbl, 12, CyberUiTheme.COL_GOLD, false, 2)
+	frame.add_child(_codex_syn_lbl)
+
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(28.0, 122.0)
+	scroll.size = Vector2(1064.0, 486.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	frame.add_child(scroll)
+
+	_codex_grid = GridContainer.new()
+	_codex_grid.columns = 4
+	_codex_grid.add_theme_constant_override("h_separation", 14)
+	_codex_grid.add_theme_constant_override("v_separation", 14)
+	scroll.add_child(_codex_grid)
+
+func _refresh_card_codex() -> void:
+	if _codex_grid == null:
+		return
+	var is_ryan := _codex_char == "ryan"
+	if _codex_tab_hoshino:
+		_codex_tab_hoshino.modulate = Color(1.0, 1.0, 1.0, 0.58 if is_ryan else 1.0)
+	if _codex_tab_ryan:
+		_codex_tab_ryan.modulate = Color(1.0, 1.0, 1.0, 1.0 if is_ryan else 0.58)
+
+	for ch in _codex_arch_bar.get_children():
+		ch.queue_free()
+	var arches := SaveManager.get_archetypes_for_char(_codex_char)
+	var all_btn := _create_top_pill("全部 (20)", 92.0, CyberUiTheme.COL_GOLD if _codex_arch == "" else Color(0.55, 0.68, 0.85))
+	all_btn.custom_minimum_size = Vector2(92.0, 30.0)
+	all_btn.pressed.connect(func() -> void:
+		AudioSynth.play_sfx("ui_click")
+		_codex_arch = ""
+		_refresh_card_codex()
+	)
+	_codex_arch_bar.add_child(all_btn)
+	for arch in arches:
+		var a_col: Color = SaveManager.ARCHETYPE_META[arch]["color"] as Color
+		var is_sel := _codex_arch == arch
+		var ab := _create_top_pill(arch + " (5)", 118.0, a_col if is_sel else a_col.darkened(0.35))
+		ab.custom_minimum_size = Vector2(118.0, 30.0)
+		var a_copy := arch
+		ab.pressed.connect(func() -> void:
+			AudioSynth.play_sfx("ui_click")
+			_codex_arch = a_copy
+			_refresh_card_codex()
+		)
+		_codex_arch_bar.add_child(ab)
+
+	var pref_id := SaveManager.get_preferred_chip(_codex_char)
+	var pref_card := SaveManager.get_chip_by_id(pref_id)
+	var pref_txt := ("当前首发锁定：★ " + str(pref_card.get("title", ""))) if not pref_card.is_empty() else "当前首发锁定：未设置（点击任意卡片底部可锁定局内必出倾向）"
+	if _codex_arch != "" and SaveManager.ARCHETYPE_META.has(_codex_arch):
+		_codex_syn_lbl.text = "✦ 【%s】2件共鸣：%s   ·   %s" % [_codex_arch, str(SaveManager.ARCHETYPE_META[_codex_arch]["bonus"]), pref_txt]
+	else:
+		_codex_syn_lbl.text = "同流派集齐 2 张激活流派共鸣（每人 4 流派 × 5 张）   ·   %s" % pref_txt
+
+	for ch in _codex_grid.get_children():
+		ch.queue_free()
+
+	var cards := SaveManager.get_chips_for_char(_codex_char)
+	for card_d in cards:
+		var arch_s := str(card_d.get("archetype", ""))
+		if _codex_arch != "" and arch_s != _codex_arch:
+			continue
+		var cid := str(card_d["id"])
+		var c_col: Color = (SaveManager.ARCHETYPE_META.get(arch_s, {}) as Dictionary).get("color", CyberUiTheme.COL_CYAN) as Color
+		var is_pinned := (cid == pref_id)
+
+		var pnl := Panel.new()
+		pnl.custom_minimum_size = Vector2(250.0, 232.0)
+		var pst := StyleBoxFlat.new()
+		pst.bg_color = Color(0.032, 0.048, 0.118, 0.96)
+		pst.border_width_top = 3
+		pst.border_width_left = 1
+		pst.border_width_right = 1
+		pst.border_width_bottom = 1
+		pst.border_color = CyberUiTheme.COL_GOLD if is_pinned else Color(c_col.r, c_col.g, c_col.b, 0.78)
+		pst.corner_radius_top_left = 6
+		pst.corner_radius_bottom_right = 6
+		pnl.add_theme_stylebox_override("panel", pst)
+		_codex_grid.add_child(pnl)
+
+		var top_lbl := Label.new()
+		top_lbl.text = "%s · %s%s" % [str(card_d.get("tag", "")), arch_s, ("  [NEW]" if bool(card_d.get("is_new", false)) else "")]
+		top_lbl.position = Vector2(10.0, 6.0)
+		top_lbl.size = Vector2(230.0, 16.0)
+		CyberUiTheme.style_label(top_lbl, 10, c_col.lightened(0.22), false, 1)
+		pnl.add_child(top_lbl)
+
+		var icon_bg := ColorRect.new()
+		icon_bg.color = Color(0.016, 0.026, 0.068, 0.95)
+		icon_bg.position = Vector2(10.0, 26.0)
+		icon_bg.size = Vector2(88.0, 88.0)
+		pnl.add_child(icon_bg)
+
+		var icon_rect := TextureRect.new()
+		icon_rect.texture = ChipSelectModal.get_pixel_icon(cid)
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.position = Vector2(12.0, 28.0)
+		icon_rect.size = Vector2(84.0, 84.0)
+		pnl.add_child(icon_rect)
+
+		var t_lbl := Label.new()
+		t_lbl.text = str(card_d.get("title", ""))
+		t_lbl.position = Vector2(106.0, 28.0)
+		t_lbl.size = Vector2(136.0, 38.0)
+		t_lbl.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+		CyberUiTheme.style_label(t_lbl, 15, Color.WHITE, true, 3)
+		pnl.add_child(t_lbl)
+
+		var d_rt := RichTextLabel.new()
+		d_rt.bbcode_enabled = true
+		d_rt.scroll_active = false
+		d_rt.position = Vector2(10.0, 122.0)
+		d_rt.size = Vector2(230.0, 68.0)
+		d_rt.add_theme_font_override("normal_font", CyberUiTheme.get_body_font())
+		d_rt.add_theme_font_override("bold_font", CyberUiTheme.get_ui_font())
+		d_rt.add_theme_font_size_override("normal_font_size", 11)
+		d_rt.add_theme_font_size_override("bold_font_size", 11)
+		d_rt.add_theme_color_override("default_color", Color(0.86, 0.92, 0.98))
+		var hex_s := "#" + c_col.lightened(0.20).to_html(false)
+		d_rt.text = str(card_d.get("card_bbcode", str(card_d.get("desc", "")))).replace("{c}", hex_s)
+		pnl.add_child(d_rt)
+
+		var pin_lbl := "★ 已锁定首发" if is_pinned else "☆ 锁定首发倾向"
+		var pin_btn := CyberUiTheme.CyberActionButton.new(pin_lbl, CyberUiTheme.COL_GOLD if is_pinned else c_col, is_pinned, 11)
+		pin_btn.show_accent_bar = false
+		pin_btn.position = Vector2(10.0, 194.0)
+		pin_btn.size = Vector2(230.0, 28.0)
+		var cid_copy := cid
+		pin_btn.pressed.connect(func() -> void:
+			AudioSynth.play_sfx("powerup" if not is_pinned else "ui_click", 1.0, 1.12, -4.0)
+			SaveManager.set_preferred_chip(_codex_char, "" if is_pinned else cid_copy)
+			_refresh_card_codex()
+		)
+		pnl.add_child(pin_btn)

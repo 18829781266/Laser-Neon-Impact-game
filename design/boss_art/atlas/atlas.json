@@ -4,7 +4,7 @@
     "code": "ARES-01",
     "name": "重盾破城者",
     "sheet_512": "S03_ARES-01_重盾破城者_sheet_1536x512.png",
-    "sheet_ingame": "S03_ARES-01_重盾破城者_sheet_ingame_771x257.png",
+    "sheet_ingame": "S03_ARES-01_重盾破城者_sheet_ingame_2056x1799.png",
     "tres": "S03_ARES-01_重盾破城者_frames.tres",
     "frame_size_ingame": [
       257,
@@ -43,7 +43,7 @@
     "code": "TITAN-09",
     "name": "霓虹粉碎者",
     "sheet_512": "S06_TITAN-09_霓虹粉碎者_sheet_1536x512.png",
-    "sheet_ingame": "S06_TITAN-09_霓虹粉碎者_sheet_ingame_942x314.png",
+    "sheet_ingame": "S06_TITAN-09_霓虹粉碎者_sheet_ingame_2512x2512.png",
     "tres": "S06_TITAN-09_霓虹粉碎者_frames.tres",
     "frame_size_ingame": [
       314,
@@ -82,7 +82,7 @@
     "code": "VALKYRIE-07",
     "name": "苍穹裂风使",
     "sheet_512": "S10_VALKYRIE-07_苍穹裂风使_sheet_1536x512.png",
-    "sheet_ingame": "S10_VALKYRIE-07_苍穹裂风使_sheet_ingame_549x183.png",
+    "sheet_ingame": "S10_VALKYRIE-07_苍穹裂风使_sheet_ingame_1464x1098.png",
     "tres": "S10_VALKYRIE-07_苍穹裂风使_frames.tres",
     "frame_size_ingame": [
       183,
@@ -121,7 +121,7 @@
     "code": "ARCADIA-X",
     "name": "神圣蜂巢母舰",
     "sheet_512": "S15_ARCADIA-X_神圣蜂巢母舰_sheet_1536x512.png",
-    "sheet_ingame": "S15_ARCADIA-X_神圣蜂巢母舰_sheet_ingame_672x224.png",
+    "sheet_ingame": "S15_ARCADIA-X_神圣蜂巢母舰_sheet_ingame_1792x1120.png",
     "tres": "S15_ARCADIA-X_神圣蜂巢母舰_frames.tres",
     "frame_size_ingame": [
       224,
@@ -160,7 +160,7 @@
     "code": "KAGERO-ZERO",
     "name": "影流剑圣零式",
     "sheet_512": "S18_KAGERO-ZERO_影流剑圣零式_sheet_1536x512.png",
-    "sheet_ingame": "S18_KAGERO-ZERO_影流剑圣零式_sheet_ingame_879x293.png",
+    "sheet_ingame": "S18_KAGERO-ZERO_影流剑圣零式_sheet_ingame_2344x2051.png",
     "tres": "S18_KAGERO-ZERO_影流剑圣零式_frames.tres",
     "frame_size_ingame": [
       293,
@@ -199,7 +199,7 @@
     "code": "CHRONOS-IV",
     "name": "时空裁决官",
     "sheet_512": "S20_CHRONOS-IV_时空裁决官_sheet_1536x512.png",
-    "sheet_ingame": "S20_CHRONOS-IV_时空裁决官_sheet_ingame_663x221.png",
+    "sheet_ingame": "S20_CHRONOS-IV_时空裁决官_sheet_ingame_1768x884.png",
     "tres": "S20_CHRONOS-IV_时空裁决官_frames.tres",
     "frame_size_ingame": [
       221,
@@ -238,7 +238,7 @@
     "code": "SURTR-08",
     "name": "炼狱熔炉巨神",
     "sheet_512": "S23_SURTR-08_炼狱熔炉巨神_sheet_1536x512.png",
-    "sheet_ingame": "S23_SURTR-08_炼狱熔炉巨神_sheet_ingame_795x265.png",
+    "sheet_ingame": "S23_SURTR-08_炼狱熔炉巨神_sheet_ingame_2120x1855.png",
     "tres": "S23_SURTR-08_炼狱熔炉巨神_frames.tres",
     "frame_size_ingame": [
       265,
@@ -277,7 +277,7 @@
     "code": "OUROBOROS-Ω",
     "name": "衔尾蛇神明核心",
     "sheet_512": "S25_OUROBOROS-Ω_衔尾蛇神明核心_sheet_1536x512.png",
-    "sheet_ingame": "S25_OUROBOROS-Ω_衔尾蛇神明核心_sheet_ingame_660x220.png",
+    "sheet_ingame": "S25_OUROBOROS-Ω_衔尾蛇神明核心_sheet_ingame_1760x1100.png",
     "tres": "S25_OUROBOROS-Ω_衔尾蛇神明核心_frames.tres",
     "frame_size_ingame": [
       220,

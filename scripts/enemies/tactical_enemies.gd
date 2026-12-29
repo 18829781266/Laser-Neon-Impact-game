@@ -50,7 +50,7 @@ static func update_stride_locomotion(
 		anim.animation = move_anim
 		anim.pause()
 		anim.frame = 0
-	return 0.0
+	return phase
 
 
 # ==============================================================================
@@ -66,6 +66,7 @@ class PlasmaHazardZone extends Node2D:
 
 	func _ready() -> void:
 		z_index = 12
+		add_to_group("enemy_projectiles")
 
 	func _physics_process(delta: float) -> void:
 		_age += delta
@@ -102,6 +103,8 @@ class PlasmaHazardZone extends Node2D:
 			var bx := lerpf(-hw + 16.0, hw - 16.0, float(i) / 6.0) + sin(_age * 7.0 + float(i) * 1.3) * 8.0
 			var bh := 10.0 + 12.0 * absf(sin(_age * 9.5 + float(i)))
 			draw_line(Vector2(bx, 0.0), Vector2(bx, -bh * remain_u), Color(0.75, 0.96, 1.0, 0.85 * remain_u), 2.2)
+		EnemyBulletVfx.draw_orb(self, Vector2(-hw, -6.0), "blue", 15.0, Vector2.RIGHT, _age, remain_u, false)
+		EnemyBulletVfx.draw_orb(self, Vector2(hw, -6.0), "blue", 15.0, Vector2.LEFT, _age, remain_u, false)
 
 
 class PlasmaMortarShell extends Node2D:
@@ -113,11 +116,13 @@ class PlasmaMortarShell extends Node2D:
 	var zone_tick_damage: float = 17.0
 	var zone_width: float = 200.0
 	var zone_duration: float = 3.5
+	var visual_scale: float = 1.0
 	var _t: float = 0.0
 	var _detonated: bool = false
 
 	func _ready() -> void:
 		z_index = 46
+		add_to_group("enemy_projectiles")
 		global_position = start_pos
 
 	func _physics_process(delta: float) -> void:
@@ -159,18 +164,10 @@ class PlasmaMortarShell extends Node2D:
 		queue_free()
 
 	func _draw() -> void:
-		# 蓝色电浆迫击炮弹：陶瓷尾翼、旋转约束环、内芯和飞行方向尾迹。
+		var prog := clampf(_t / maxf(0.15, flight_duration), 0.0, 1.0)
+		EnemyBulletVfx.draw_ground_target_ring(self, to_local(target_pos), zone_width * 0.44, TelegraphBus.COL_BLU, prog, _t)
 		var velocity_dir := (target_pos - start_pos + Vector2(0, -220 * (1.0 - 2.0 * _t / maxf(flight_duration, 0.1)))).normalized()
-		var n := velocity_dir.orthogonal()
-		draw_line(-velocity_dir * 12, -velocity_dir * 36, Color(0.16, 0.52, 1.0, 0.30), 9, true)
-		for s in [-1.0, 1.0]:
-			draw_colored_polygon(PackedVector2Array([-velocity_dir * 7, -velocity_dir * 19 + n * s * 10, velocity_dir * 4 + n * s * 5]), Color(0.12, 0.23, 0.40))
-		draw_circle(Vector2.ZERO, 15, Color(0.16, 0.52, 1.0, 0.19))
-		draw_arc(Vector2.ZERO, 12, _t * 11, _t * 11 + PI * 1.65, 24, TelegraphBus.COL_BLU.lightened(0.3), 2.6, true)
-		draw_circle(Vector2.ZERO, 7.5, TelegraphBus.COL_BLU)
-		draw_circle(Vector2(-1.5, -2.0), 3.6, Color(1.3, 1.4, 1.5))
-		for i in range(3):
-			draw_circle(-velocity_dir * (28 + i * 9), 2.0 - i * 0.4, Color(0.27, 0.78, 1.0, 0.50 - i * 0.1))
+		EnemyBulletVfx.draw_plasma(self, Vector2.ZERO, "blue", 82.0 * visual_scale, velocity_dir.angle(), _t)
 
 
 # ==============================================================================
@@ -282,6 +279,9 @@ class RailgunTrooper extends EnemyBase:
 		orb.target_player = target_player
 		get_parent().add_child(orb)
 
+	func _needs_hud_or_custom_redraw() -> bool:
+		return _windup > 0.0 or super._needs_hud_or_custom_redraw()
+
 	func _draw() -> void:
 		super._draw()
 		if is_dead_ragdoll:
@@ -291,8 +291,7 @@ class RailgunTrooper extends EnemyBase:
 		if _windup > 0.0:
 			var prog := clampf(1.0 - _windup / WINDUP_SEC, 0.0, 1.0)
 			TelegraphBus.draw_corridor(self, Vector2(f * 38.0, -56.0), _aim_dir, 640.0, 16.0, prog, TelegraphBus.SEM_YEL)
-			draw_circle(muzzle_local, 7.0 + 9.0 * prog, Color(1.0, 0.88, 0.18, 0.45 + 0.45 * prog))
-			draw_circle(muzzle_local, 4.5, Color.WHITE)
+			EnemyBulletVfx.draw_charge_orb(self, muzzle_local, "gold", 23.0, prog, _anim_t)
 
 # ==============================================================================
 # E05: 等离子迫击炮兵 (PlasmaMortarTech) —— 蓝■[退] 场地延迟封锁教官
@@ -339,7 +338,7 @@ class PlasmaMortarTech extends EnemyBase:
 		if not is_instance_valid(target_player):
 			velocity.x = move_toward(velocity.x, 0.0, 600.0 * delta)
 			_anim.flip_h = facing < 0.0
-			_walk_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _walk_phase, 15.5, delta, &"walk", &"idle")
+			_walk_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _walk_phase, 5.6, delta, &"walk", &"idle", 5)
 			return
 
 		var dx := target_player.global_position.x - global_position.x
@@ -358,7 +357,8 @@ class PlasmaMortarTech extends EnemyBase:
 				_launch_mortar_shell()
 			return
 
-		var step_u: float = fmod(_walk_phase, 4.0) / 4.0
+		var half_fc: float = maxf(1.0, float(_anim.sprite_frames.get_frame_count(&"walk")) * 0.5) if _anim and _anim.sprite_frames else 8.0
+		var step_u: float = fmod(_walk_phase, half_fc) / half_fc
 		var gait_mult: float = 1.0 - 0.12 * sin(step_u * TAU)
 		if adx < 280.0:
 			velocity.x = -facing * 110.0 * gait_mult
@@ -366,7 +366,7 @@ class PlasmaMortarTech extends EnemyBase:
 			velocity.x = facing * 125.0 * gait_mult
 		else:
 			velocity.x = move_toward(velocity.x, 0.0, 650.0 * delta)
-		_walk_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _walk_phase, 15.5, delta, &"walk", &"idle")
+		_walk_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _walk_phase, 5.6, delta, &"walk", &"idle", 5)
 
 		_fire_cd -= delta
 		if _fire_cd <= 0.0 and adx <= 860.0 and TelegraphBus.try_acquire_heavy_slot(get_instance_id(), WINDUP_SEC + 0.15):
@@ -393,6 +393,9 @@ class PlasmaMortarTech extends EnemyBase:
 		shell.zone_duration = 3.5
 		get_parent().add_child(shell)
 
+	func _needs_hud_or_custom_redraw() -> bool:
+		return _windup > 0.0 or super._needs_hud_or_custom_redraw()
+
 	func _draw() -> void:
 		super._draw()
 		if is_dead_ragdoll:
@@ -401,9 +404,10 @@ class PlasmaMortarTech extends EnemyBase:
 		var tube_tip := Vector2(f * 20.0, -88.0)
 		if _windup > 0.0:
 			var prog := clampf(1.0 - _windup / WINDUP_SEC, 0.0, 1.0)
-			draw_circle(tube_tip, 8.0 + 7.0 * prog, Color(0.2, 0.65, 1.0, 0.55))
+			EnemyBulletVfx.draw_charge_orb(self, tube_tip, "blue", 23.0, prog, _anim_t)
 			var tgt_local := to_local(_locked_target_pos)
 			TelegraphBus.draw_aoe_box(self, Rect2(tgt_local.x - 100.0, tgt_local.y - 42.0, 200.0, 46.0), prog, TelegraphBus.SEM_BLU, _anim_t)
+			EnemyBulletVfx.draw_ground_target_ring(self, tgt_local, 88.0, TelegraphBus.COL_BLU, prog, _anim_t)
 
 # ==============================================================================
 # E06: 纳米护盾信标机 (AegisRelayDrone) —— 实体像素无人机外观 (无绿十字加血图标)
@@ -414,6 +418,7 @@ class AegisRelayDrone extends EnemyBase:
 	var _linked_allies: Array[EnemyBase] = []
 	var _backlash_triggered: bool = false
 	var _warn_cd: float = 0.4
+	var _link_scan_cd: float = 0.0
 	var _anim: AnimatedSprite2D = null
 
 	func _ready() -> void:
@@ -445,7 +450,12 @@ class AegisRelayDrone extends EnemyBase:
 
 	func _ai_tick(delta: float) -> void:
 		_hover_t += delta * 2.4
-		_refresh_shield_links(delta)
+		_link_scan_cd -= delta
+		if _link_scan_cd <= 0.0:
+			_link_scan_cd = 0.12
+			_refresh_shield_links(delta)
+		else:
+			_tick_existing_shield_links(delta)
 
 		var anchor := global_position
 		if not _linked_allies.is_empty() and is_instance_valid(_linked_allies[0]):
@@ -475,6 +485,18 @@ class AegisRelayDrone extends EnemyBase:
 		if not _linked_allies.is_empty() and _warn_cd <= 0.0:
 			_warn_cd = 3.8
 			TelegraphBus.play_warn_sfx(TelegraphBus.SEM_GRN, 1.0, -3.5)
+
+	func _tick_existing_shield_links(delta: float) -> void:
+		var valid_prev: Array[EnemyBase] = []
+		for a in _linked_allies:
+			if is_instance_valid(a) and not a.is_dead_ragdoll and a.hp > 0 and a.global_position.distance_to(global_position) <= 720.0:
+				valid_prev.append(a)
+				a.shield_link_source = self
+				if a.has_stance_bar and a.stance_broken_timer <= 0.0:
+					a.stance = minf(a.max_stance, a.stance + 14.0 * delta)
+			elif is_instance_valid(a) and a.shield_link_source == self:
+				a.shield_link_source = null
+		_linked_allies = valid_prev
 
 	func _refresh_shield_links(delta: float) -> void:
 		# 清理失效/超距友军：建立 640px、断链 720px 迟滞防抖；断链须清 shield_link_source，
@@ -532,6 +554,9 @@ class AegisRelayDrone extends EnemyBase:
 				a.take_damage(85, Vector2(0, -180), true, 0.35, 180.0, true, global_position.x)
 		_linked_allies.clear()
 
+	func _needs_hud_or_custom_redraw() -> bool:
+		return not _linked_allies.is_empty() or super._needs_hud_or_custom_redraw()
+
 	func _draw() -> void:
 		super._draw()
 		if is_dead_ragdoll:
@@ -539,12 +564,11 @@ class AegisRelayDrone extends EnemyBase:
 		var center := Vector2(0.0, -36.0)
 		var beam_col := Color(0.18, 0.92, 1.0)
 
-		# 仅绘制通向受保护友军的纤细青蓝护盾供能光束 (彻底去掉绿十字与绿色六边形/方块图标!)
+		# 仅绘制通向受保护友军的青蓝分层护盾供能光束 + 两端能量球与流动节点
 		for a in _linked_allies:
 			if is_instance_valid(a) and not a.is_dead_ragdoll:
 				var target_local := to_local(a.global_position + Vector2(0.0, -56.0))
-				draw_line(center, target_local, Color(beam_col.r, beam_col.g, beam_col.b, 0.26), 6.0, true)
-				draw_line(center, target_local, Color(0.75, 0.98, 1.0, 0.85), 2.0, true)
+				EnemyBulletVfx.draw_orb_beam(self, center, target_local, Color(0.14, 0.88, 1.0), Color(0.82, 0.99, 1.0), 5.5, "cyan", 12.0, _hover_t, 0.92, 3)
 
 # ==============================================================================
 # E07: 磁链猎犬精英 (MagChainHound) —— 紫◆[破] 破霸体抓投 & 扑空硬直教官
@@ -601,7 +625,7 @@ class MagChainHound extends EnemyBase:
 				var lfc: int = maxi(1, _anim.sprite_frames.get_frame_count(&"lunge"))
 				_anim.animation = &"lunge"
 				_anim.pause()
-				_anim.frame = mini(1, lfc - 1)
+				_anim.frame = mini(2 if lfc >= 4 else 1, lfc - 1)
 			return
 		_anim.rotation = 0.0
 		if _lunge_t > 0.0:
@@ -609,13 +633,21 @@ class MagChainHound extends EnemyBase:
 				var lfc2: int = maxi(1, _anim.sprite_frames.get_frame_count(&"lunge"))
 				_anim.animation = &"lunge"
 				_anim.pause()
-				_anim.frame = mini(1, lfc2 - 1)
+				if lfc2 >= 4:
+					_anim.frame = 2 if _lunge_t > LUNGE_SEC * 0.5 else 3
+				else:
+					_anim.frame = mini(1, lfc2 - 1)
 			return
 		if _windup > 0.0:
 			if _anim.sprite_frames != null and _anim.sprite_frames.has_animation(&"lunge"):
+				var lfc3: int = maxi(1, _anim.sprite_frames.get_frame_count(&"lunge"))
 				_anim.animation = &"lunge"
 				_anim.pause()
-				_anim.frame = 0
+				if lfc3 >= 4:
+					var wp := clampf(1.0 - _windup / WINDUP_SEC, 0.0, 1.0)
+					_anim.frame = 0 if wp < 0.5 else 1
+				else:
+					_anim.frame = 0
 			return
 		_prowl_phase = TacticalEnemies.update_stride_locomotion(_anim, velocity.x, facing, is_on_floor(), _prowl_phase, 21.0, delta, &"prowl", &"idle", 3)
 
@@ -690,6 +722,9 @@ class MagChainHound extends EnemyBase:
 			TelegraphBus.play_warn_sfx(TelegraphBus.SEM_PUR, 1.0, -1.0)
 		_sync_hound_anim(delta)
 
+	func _needs_hud_or_custom_redraw() -> bool:
+		return _windup > 0.0 or _lunge_t > 0.0 or super._needs_hud_or_custom_redraw()
+
 	func _draw() -> void:
 		super._draw()
 		if is_dead_ragdoll:
@@ -698,6 +733,15 @@ class MagChainHound extends EnemyBase:
 		if _windup > 0.0:
 			var prog := clampf(1.0 - _windup / WINDUP_SEC, 0.0, 1.0)
 			TelegraphBus.draw_corridor(self, Vector2(f * 24.0, -32.0), Vector2(f, 0.0), 340.0, 26.0, prog, TelegraphBus.SEM_PUR)
+		elif _lunge_t > 0.0:
+			var ang := 0.0 if f >= 0.0 else PI
+			EnemyBulletVfx.draw_plasma(self, Vector2(f * 26.0, -32.0), "purple", 72.0, ang, _anim_t, 0.82, false)
+			for ci in range(3):
+				var cy := -46.0 + float(ci) * 14.0
+				var arc_c := Vector2(f * 18.0, cy)
+				draw_arc(arc_c, 28.0, ang - 0.65, ang + 0.65, 14, Color(0.76, 0.28, 1.0, 0.78), 6.0, true)
+				draw_arc(arc_c, 28.0, ang - 0.56, ang + 0.56, 14, Color(0.98, 0.92, 1.0, 0.95), 2.4, true)
+			draw_polyline(PackedVector2Array([Vector2(f * 4.0, -44.0), Vector2(f * 20.0, -34.0), Vector2(f * 10.0, -24.0), Vector2(f * 32.0, -18.0)]), Color(0.96, 0.88, 1.0, 0.90), 2.0, true)
 
 # ==============================================================================
 # E08: 相位折射狙击手 (PhaseRefractSniper) —— >420px 远距折射盾 & Tier 5 双拍异色时序教官
@@ -889,6 +933,9 @@ class PhaseRefractSniper extends EnemyBase:
 		orb.target_player = target_player
 		get_parent().add_child(orb)
 
+	func _needs_hud_or_custom_redraw() -> bool:
+		return stance_broken_timer <= 0.0 or _phase_state != 0 or _laser_flash_t > 0.0 or super._needs_hud_or_custom_redraw()
+
 	func _draw() -> void:
 		super._draw()
 		if is_dead_ragdoll:
@@ -905,36 +952,37 @@ class PhaseRefractSniper extends EnemyBase:
 			draw_colored_polygon(hex, Color(0.45, 0.25, 0.95, 0.22))
 			draw_polyline(CyberUiTheme.close_poly(hex), Color(0.55, 0.88, 1.0, 0.85), 2.0, true)
 
-		# 预瞄走廊与开火瞬时激光束
+		# 预瞄走廊与炮口对应色蓄力球
 		if _phase_state == 1:
 			var prog := clampf(1.0 - _state_t / SINGLE_WINDUP_SEC, 0.0, 1.0)
 			TelegraphBus.draw_corridor(self, Vector2(f * 44.0, -62.0), _aim_dir, 820.0, 18.0, prog, TelegraphBus.SEM_RED)
+			EnemyBulletVfx.draw_charge_orb(self, Vector2(f * 44.0, -62.0), "red", 21.0, prog, _anim_t)
 		elif _phase_state == 2:
 			var prog := clampf(1.0 - _state_t / BEAT1_BLU_SEC, 0.0, 1.0)
 			TelegraphBus.draw_corridor(self, Vector2(f * 44.0, -62.0), _aim_dir, 820.0, 20.0, prog, TelegraphBus.SEM_BLU)
+			EnemyBulletVfx.draw_charge_orb(self, Vector2(f * 44.0, -62.0), "blue", 21.0, prog, _anim_t)
 		elif _phase_state == 4:
 			var prog := clampf(1.0 - _state_t / BEAT2_YEL_SEC, 0.0, 1.0)
 			TelegraphBus.draw_corridor(self, Vector2(f * 44.0, -62.0), _aim_dir, 720.0, 16.0, prog, TelegraphBus.SEM_YEL)
+			EnemyBulletVfx.draw_charge_orb(self, Vector2(f * 44.0, -62.0), "gold", 21.0, prog, _anim_t)
 
 		if _laser_flash_t > 0.0:
 			var end_local := to_local(_laser_end_world)
 			var muzzle := Vector2(f * 44.0, -62.0)
 			var col := TelegraphBus.COL_RED
+			var orb_kind := "red"
 			var text := "RED // PIERCE"
 			if dual_beat_mode:
 				col = TelegraphBus.COL_BLU
+				orb_kind = "blue"
 				text = "BLUE // PLASMA"
 			var fade := clampf(_laser_flash_t / 0.22, 0.0, 1.0)
 			var dir := (end_local - muzzle).normalized()
 			var side := dir.orthogonal()
-			draw_line(muzzle, end_local, Color(col.r, col.g, col.b, 0.16 * fade), 30.0, true)
-			for offset in [-5.0, 5.0]:
-				draw_line(muzzle + side * offset, end_local + side * offset, Color(col.r, col.g, col.b, 0.72 * fade), 1.8, true)
-			draw_line(muzzle, end_local, Color(col.r, col.g, col.b, fade), 11.0, true)
-			draw_line(muzzle, end_local, Color(1.35, 1.45, 1.5, fade), 3.2, true)
+			for offset in [-6.5, 6.5]:
+				draw_line(muzzle + side * offset, end_local + side * offset, Color(col.r, col.g, col.b, 0.55 * fade), 1.6, true)
+			EnemyBulletVfx.draw_orb_beam(self, muzzle, end_local, col, Color.WHITE, 11.0, orb_kind, 16.0, _anim_t, fade, 0)
 			for i in range(5):
 				var p := muzzle.lerp(end_local, 0.08 + i * 0.16)
 				draw_line(p - side * 12.0, p + side * 12.0, Color(col.r, col.g, col.b, 0.45 * fade), 1.5, true)
-			draw_circle(muzzle, 15.0 * fade, Color(col.r, col.g, col.b, 0.30 * fade))
-			draw_circle(muzzle, 6.0, Color.WHITE)
 			draw_string(CyberUiTheme.get_num_font(), muzzle + side * 25.0 + dir * 90.0, text, HORIZONTAL_ALIGNMENT_LEFT, 140, 10, Color(col.r, col.g, col.b, fade))

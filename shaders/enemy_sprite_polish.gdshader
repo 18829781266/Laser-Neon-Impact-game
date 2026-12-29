@@ -17,7 +17,7 @@ void fragment() {
 	metal = mix(vec3(luminance), metal, 1.12) * 1.08;
 	vec3 energy = accent.rgb * (0.45 + luminance * 0.95);
 	vec3 polished = mix(metal, energy, energy_mask * accent_strength);
-	polished += accent.rgb * energy_mask * (0.07 + 0.025 * sin(phase * 3.0));
+	polished += accent.rgb * energy_mask * (0.07 + 0.025 * sin(TIME * 3.0 + phase));
 	// 实体机甲的深色外轮廓只扩展少量源像素，不再以空心线框取代原机体。
 	float px = TEXTURE_PIXEL_SIZE.x * 2.2;
 	float py = TEXTURE_PIXEL_SIZE.y * 2.2;

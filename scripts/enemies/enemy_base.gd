@@ -6,6 +6,7 @@ class_name EnemyBase
 var max_hp: int = 60
 var hp: int = 60
 var atk_mult: float = 1.0
+var ai_speed_mult: float = 1.0
 var is_elite: bool = false
 var is_boss: bool = false
 var uses_gravity: bool = true
@@ -23,15 +24,58 @@ var stun_timer: float = 0.0
 var flash_timer: float = 0.0
 var slow_mult: float = 1.0
 var slow_timer: float = 0.0
+var acid_stacks: int = 0
+var acid_timer: float = 0.0
+var frost_stacks: int = 0
+var frost_timer: float = 0.0
 
 var is_dead_ragdoll: bool = false
 var _shattered: bool = false
 var ragdoll_timer: float = 0.0
 var sprite_node: Node2D = null
 
+static var _sprite_frames_cache: Dictionary = {}
+
+# Boss 体型放大 + 多段血条集中配置表
+# 注：CampaignData.apply_post_ready_scaling 跳过 is_boss，难度/关卡 hp_mult 不缩放 Boss 血量，
+# 因此每条血量 bar_hp = round(原总血量 * bar_mult) 即为最终值；若实测偏肉，优先降 bar_mult，不减 bars。
+const BOSS_BIG_CONFIG := {
+	"B01": {"stage": "S03", "scale": 1.55, "bars": 4,  "bar_mult": 1.00, "atk_mult": 1.28, "freq_mult": 1.54}, # ARES-01 重盾破城者: 1250×4 = 5000
+	"B02": {"stage": "S06", "scale": 1.65, "bars": 6,  "bar_mult": 1.00, "atk_mult": 1.30, "freq_mult": 1.58}, # TITAN-09 霓虹粉碎者: 1750×6 = 10500
+	"B03": {"stage": "S10", "scale": 1.60, "bars": 6,  "bar_mult": 1.00, "atk_mult": 1.30, "freq_mult": 1.60}, # VALKYRIE-07 苍穹裂风使: 2150×6 = 12900
+	"B04": {"stage": "S15", "scale": 1.70, "bars": 8,  "bar_mult": 1.10, "atk_mult": 1.32, "freq_mult": 1.62}, # ARCADIA-X 神圣蜂巢母舰: 2860×8 = 22880
+	"B05": {"stage": "S18", "scale": 1.60, "bars": 10, "bar_mult": 1.10, "atk_mult": 1.34, "freq_mult": 1.65}, # KAGERO-ZERO 影流剑圣·零式: 3025×10 = 30250
+	"B06": {"stage": "S20", "scale": 1.70, "bars": 10, "bar_mult": 1.10, "atk_mult": 1.35, "freq_mult": 1.65}, # CHRONOS-IV 时空裁决官: 3410×10 = 34100
+	"B07": {"stage": "S23", "scale": 1.80, "bars": 12, "bar_mult": 1.20, "atk_mult": 1.38, "freq_mult": 1.70}, # SURTR-08 炼狱熔炉巨神: 4380×12 = 52560
+	"B08": {"stage": "S25", "scale": 1.90, "bars": 16, "bar_mult": 1.20, "atk_mult": 1.40, "freq_mult": 1.74}, # OUROBOROS-Ω 衔尾蛇神明核心: 5400×16 = 86400
+}
+
+const MEDKIT_DROP_CHANCE: float = 0.24
+const MEDKIT_ELITE_DROP_CHANCE: float = 0.45
+var force_medkit_drop: bool = false
+
+var boss_code: String = ""
+var boss_base_hp: int = 0
+var boss_body_scale: float = 1.0
+var boss_hp_bars: int = 1
+var boss_bar_hp: int = 0
+var boss_bar_invuln_timer: float = 0.0
+var boss_freq_mult: float = 1.0
+
 # Boss 三帧像素精灵（idle/attack/break）接入开关：关掉即恢复各 Boss 原代码 _draw() 本体绘制。
 const USE_BOSS_SPRITES := true
 var _boss_sprite: AnimatedSprite2D = null
+var _hud_was_drawn: bool = true
+
+static func _load_cached_frames(path: String) -> SpriteFrames:
+	if _sprite_frames_cache.has(path):
+		return _sprite_frames_cache[path] as SpriteFrames
+	if not ResourceLoader.exists(path):
+		return null
+	var sf := load(path) as SpriteFrames
+	if sf != null:
+		_sprite_frames_cache[path] = sf
+	return sf
 # Tier 3 绿✚ 纳米护盾信标机共生供能链接源 (连接生效期间承受伤害减免 75% 且每秒回复体势!)
 var shield_link_source: Node2D = null
 # Boss 竞技场边界（生成时由 demo_stage 经 set_arena_bounds 注入；未注入时各 Boss 在 _ready 按出生点兜底）
@@ -53,7 +97,7 @@ func boss_sprite_active() -> bool:
 func setup_boss_sprite(frames_path: String, offset_y: float) -> bool:
 	if not USE_BOSS_SPRITES:
 		return false
-	var frames := load(frames_path) as SpriteFrames if ResourceLoader.exists(frames_path) else null
+	var frames := _load_cached_frames(frames_path)
 	if frames == null:
 		push_warning("Boss sprite frames missing: " + frames_path)
 		return false
@@ -72,14 +116,32 @@ func setup_boss_sprite(frames_path: String, offset_y: float) -> bool:
 
 ## 按状态切帧：破防 > 攻击 > 待机。facing 向右时水平翻转（原图朝左）。
 func update_boss_sprite(attacking: bool, broken: bool = false) -> void:
+	play_boss_clip(&"attack" if attacking else &"idle", broken)
+
+## 通用多动画驱动器（防非循环单次动画播完末帧闪回第 0 帧）。
+func play_boss_clip(clip: StringName, broken: bool = false, speed_sc: float = 1.0, backwards: bool = false) -> void:
 	if not boss_sprite_active():
 		return
 	_boss_sprite.visible = hp > 0
 	_boss_sprite.flip_h = facing > 0.0
-	var anim_name: StringName = &"break" if (broken or stance_broken_timer > 0.0) else (&"attack" if attacking else &"idle")
-	if _boss_sprite.animation != anim_name or not _boss_sprite.is_playing():
-		_boss_sprite.play(anim_name)
-	_boss_sprite.speed_scale = 1.0
+	var want: StringName = &"break" if (broken or stance_broken_timer > 0.0) else clip
+	var sf := _boss_sprite.sprite_frames
+	if sf == null:
+		return
+	if not sf.has_animation(want):
+		want = &"attack" if (want != &"idle" and sf.has_animation(&"attack")) else &"idle"
+	var is_loop := sf.get_animation_loop(want)
+	if _boss_sprite.animation != want:
+		if backwards:
+			_boss_sprite.play_backwards(want)
+		else:
+			_boss_sprite.play(want)
+	elif is_loop:
+		if backwards and _boss_sprite.speed_scale >= 0.0:
+			_boss_sprite.play_backwards(want)
+		elif not backwards and (not _boss_sprite.is_playing() or _boss_sprite.speed_scale < 0.0):
+			_boss_sprite.play(want)
+	_boss_sprite.speed_scale = -absf(speed_sc) if backwards else absf(speed_sc)
 
 # 小怪新像素精灵（E01~E08 三帧：移动 A/B + 攻击）接入开关：关掉即恢复旧 forge 外观。
 const USE_NEW_ENEMY_SPRITES := true
@@ -104,7 +166,7 @@ func apply_enemy_sprite(anim: AnimatedSprite2D, code: String, fallback_path: Str
 	new_enemy_sprite_active = false
 	if USE_NEW_ENEMY_SPRITES and NEW_ENEMY_FRAMES.has(code):
 		var path := str(NEW_ENEMY_FRAMES[code])
-		var frames := load(path) as SpriteFrames if ResourceLoader.exists(path) else null
+		var frames := _load_cached_frames(path)
 		if frames != null and frames.has_animation(initial_anim):
 			anim.sprite_frames = frames
 			anim.centered = true
@@ -120,7 +182,7 @@ func apply_enemy_sprite(anim: AnimatedSprite2D, code: String, fallback_path: Str
 			new_enemy_sprite_active = true
 			return true
 		push_warning("New enemy sprite missing, fallback to forge: " + path)
-	var old := load(fallback_path) as SpriteFrames if ResourceLoader.exists(fallback_path) else null
+	var old := _load_cached_frames(fallback_path)
 	if old != null:
 		anim.sprite_frames = old
 		if old.has_animation(initial_anim):
@@ -133,6 +195,107 @@ func set_arena_bounds(min_x: float, max_x: float) -> void:
 	arena_max_x = max_x
 	_bounds_init = true
 
+## 在 add_child 之前预置 Boss 体型倍率，避免覆盖测试（如 boss_sprite_verify）在 instantiate_boss 后的自定义缩放。
+func preapply_boss_scale(code: String) -> void:
+	if not BOSS_BIG_CONFIG.has(code):
+		return
+	var cfg: Dictionary = BOSS_BIG_CONFIG[code]
+	boss_code = code
+	boss_body_scale = float(cfg["scale"])
+	scale = Vector2.ONE * boss_body_scale
+
+## 应用集中配置的 Boss 体型与多段血条（必须在各 Boss _ready 设置原 max_hp 之后调用）。
+func apply_boss_big_config(code: String) -> void:
+	if not BOSS_BIG_CONFIG.has(code):
+		return
+	var cfg: Dictionary = BOSS_BIG_CONFIG[code]
+	boss_code = code
+	boss_base_hp = max_hp
+	boss_bar_hp = maxi(1, int(roundf(float(boss_base_hp) * float(cfg["bar_mult"]))))
+	boss_hp_bars = maxi(1, int(cfg["bars"]))
+	max_hp = boss_bar_hp * boss_hp_bars
+	hp = max_hp
+	boss_body_scale = float(cfg["scale"])
+	atk_mult = float(cfg.get("atk_mult", 1.30))
+	boss_freq_mult = float(cfg.get("freq_mult", 1.38))
+	sync_boss_hud_meta()
+	if is_equal_approx(scale.x, 1.0):
+		scale = Vector2.ONE * boss_body_scale
+
+func is_boss_punish_window() -> bool:
+	return false
+
+func is_boss_downtime_phase() -> bool:
+	return int(get("phase")) == 0
+
+func get_boss_cadence_scale() -> float:
+	if not is_boss or boss_freq_mult <= 1.0:
+		return 1.0
+	if is_boss_downtime_phase():
+		return 1.0 + (boss_freq_mult - 1.0) * 2.05
+	return 1.0 + (boss_freq_mult - 1.0) * 0.46
+
+func sync_boss_hud_meta() -> void:
+	GameManager.active_boss_bars = boss_hp_bars
+	GameManager.active_boss_bar_hp = boss_bar_hp
+
+func get_boss_current_bar_index() -> int:
+	if hp <= 0:
+		return 0
+	if boss_hp_bars <= 1 or boss_bar_hp <= 0:
+		return 1
+	return clampi(int(ceilf(float(hp) / float(boss_bar_hp))), 1, boss_hp_bars)
+
+## 回血仅限当前血条上限内，防止把已击破的血段重新奶回来。
+func heal_boss_in_current_bar(amount: int) -> void:
+	if amount <= 0 or hp <= 0:
+		return
+	if boss_hp_bars > 1 and boss_bar_hp > 0:
+		var cap_hp := get_boss_current_bar_index() * boss_bar_hp
+		hp = mini(cap_hp, hp + amount)
+	else:
+		hp = mini(max_hp, hp + amount)
+
+## 供 Boss 非致死机制扣血（弹反坠机、矩阵反噬、见切破招、热冲击等）复用破段门控。
+func apply_boss_self_damage(loss: int) -> int:
+	if loss <= 0 or hp <= 0 or (is_boss and boss_bar_invuln_timer > 0.0):
+		return 0
+	if is_boss and boss_hp_bars > 1 and boss_bar_hp > 0:
+		var cur_bar := get_boss_current_bar_index()
+		if cur_bar > 1:
+			var floor_hp := (cur_bar - 1) * boss_bar_hp
+			if hp - loss <= floor_hp:
+				var actual := hp - floor_hp
+				hp = floor_hp
+				_on_boss_hp_bar_broken(cur_bar - 1)
+				return actual
+			hp -= loss
+			return loss
+	var new_hp := maxi(1, hp - loss)
+	var applied := hp - new_hp
+	hp = new_hp
+	return applied
+
+func begin_world_draw() -> void:
+	var inv_s := Vector2(1.0 / maxf(0.01, absf(scale.x)), 1.0 / maxf(0.01, absf(scale.y)))
+	draw_set_transform(-global_position * inv_s, 0.0, inv_s)
+
+func end_world_draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+func _get_boss_arena_margin() -> float:
+	match boss_code:
+		"B04":
+			return 230.0
+		"B08":
+			return 185.0
+		"B06":
+			return 135.0
+		"B02", "B07":
+			return 112.0
+		_:
+			return 88.0
+
 ## 供具备本体俯冲/近身黄●弹反窗口的 Boss 重写 (如 B03 天坠螺旋断罪枪)
 func try_parry_melee(_by_player: Node2D) -> bool:
 	return false
@@ -144,8 +307,16 @@ func _physics_process(delta: float) -> void:
 		slow_timer -= delta
 		if slow_timer <= 0.0:
 			slow_mult = 1.0
+	if acid_timer > 0.0:
+		acid_timer -= delta
+		if acid_timer <= 0.0:
+			acid_stacks = 0
+	if frost_timer > 0.0:
+		frost_timer -= delta
+		if frost_timer <= 0.0:
+			frost_stacks = 0
 
-	var eff_delta := delta * slow_mult
+	var eff_delta := delta * slow_mult * ai_speed_mult * get_boss_cadence_scale()
 
 	if is_dead_ragdoll:
 		_process_ragdoll_flight(delta)
@@ -154,7 +325,21 @@ func _physics_process(delta: float) -> void:
 	if flash_timer > 0.0:
 		flash_timer -= delta
 		if is_instance_valid(sprite_node):
-			sprite_node.modulate = Color(4.2, 4.2, 4.5, 1.0) if flash_timer > 0.0 else Color.WHITE
+			sprite_node.modulate = Color(4.2, 4.2, 4.5, 1.0) if flash_timer > 0.0 else _get_status_tint()
+	elif boss_bar_invuln_timer > 0.0:
+		boss_bar_invuln_timer = maxf(0.0, boss_bar_invuln_timer - delta)
+		if is_instance_valid(sprite_node):
+			var p_glow := 0.5 + 0.5 * sin(float(Time.get_ticks_msec()) * 0.028)
+			sprite_node.modulate = Color(1.30 + 0.35 * p_glow, 1.24 + 0.32 * p_glow, 1.40 + 0.35 * p_glow, 1.0) if boss_bar_invuln_timer > 0.0 else _get_status_tint()
+	elif is_instance_valid(sprite_node) and stance_broken_timer <= 0.0:
+		sprite_node.modulate = _get_status_tint()
+	if flash_timer > 0.0 and boss_bar_invuln_timer > 0.0:
+		boss_bar_invuln_timer = maxf(0.0, boss_bar_invuln_timer - delta)
+
+	# 全 Boss 霸体免疫受击僵直与破防瘫痪（保留离线 _hold_paralyzed_sprite 供图集检查）
+	if is_boss:
+		stance_broken_timer = 0.0
+		stun_timer = 0.0
 
 	# 破防瘫痪倒计时 (2.5秒全攻击必暴击!)
 	if stance_broken_timer > 0.0:
@@ -175,7 +360,7 @@ func _physics_process(delta: float) -> void:
 				if sprite_node is AnimatedSprite2D:
 					(sprite_node as AnimatedSprite2D).speed_scale = 1.0
 		move_and_slide()
-		queue_redraw()
+		_request_redraw_if_needed()
 		return
 
 	if stun_timer > 0.0:
@@ -189,14 +374,26 @@ func _physics_process(delta: float) -> void:
 			velocity.y = move_toward(velocity.y, 0.0, 950.0 * delta)
 		velocity.x = move_toward(velocity.x, 0.0, 950.0 * delta)
 		move_and_slide()
-		queue_redraw()
+		_request_redraw_if_needed()
 		return
 
 	if sprite_node is AnimatedSprite2D:
 		(sprite_node as AnimatedSprite2D).speed_scale = 1.0
 	_ai_tick(eff_delta)
 	move_and_slide()
-	queue_redraw()
+	if is_boss and _bounds_init and arena_max_x - arena_min_x > 400.0:
+		var m_x := _get_boss_arena_margin()
+		global_position.x = clampf(global_position.x, arena_min_x + m_x, arena_max_x - m_x)
+	_request_redraw_if_needed()
+
+func _needs_hud_or_custom_redraw() -> bool:
+	return is_boss or is_elite or has_stance_bar or hp < max_hp or stance_broken_timer > 0.0 or is_instance_valid(shield_link_source)
+
+func _request_redraw_if_needed() -> void:
+	var need := _needs_hud_or_custom_redraw()
+	if need or _hud_was_drawn:
+		_hud_was_drawn = need
+		queue_redraw()
 
 ## 敌人被破防瘫痪或受击硬直期间切换为低速待机或暂停冻结动画帧
 func _hold_paralyzed_sprite(slow_idle: bool) -> void:
@@ -221,8 +418,35 @@ func _ai_tick(_delta: float) -> void:
 	pass
 
 func apply_slow(mult: float, duration: float) -> void:
-	slow_mult = mult
+	if is_boss:
+		mult = maxf(mult, 0.88)
+	slow_mult = minf(slow_mult, mult)
 	slow_timer = maxf(slow_timer, duration)
+
+func apply_acid(add_stacks: int = 1) -> void:
+	acid_stacks = mini(10, acid_stacks + add_stacks)
+	acid_timer = 5.5
+
+func apply_frost_stack() -> bool:
+	frost_stacks += 1
+	frost_timer = 4.0
+	apply_slow(0.62, 2.2)
+	if frost_stacks >= 2:
+		frost_stacks = 0
+		if not is_boss:
+			stun_timer = maxf(stun_timer, 1.1)
+		else:
+			apply_slow(0.50, 1.8)
+		return true
+	return false
+
+func _get_status_tint() -> Color:
+	if frost_stacks > 0:
+		return Color(0.68, 0.96, 1.35, 1.0)
+	if acid_stacks > 0:
+		var k := float(acid_stacks) / 10.0
+		return Color(lerpf(1.0, 0.62, k), lerpf(1.0, 1.28, k), lerpf(1.0, 0.56, k), 1.0)
+	return Color.WHITE
 
 func take_damage(
 	amount: int,
@@ -235,10 +459,15 @@ func take_damage(
 ) -> void:
 	if is_dead_ragdoll or hp <= 0:
 		return
+	if is_boss and boss_bar_invuln_timer > 0.0:
+		AudioSynth.play_sfx("shield_clang", 1.35, 1.48, -6.0)
+		VfxManager.spawn_sparks(global_position + Vector2(0.0, -90.0), Color(1.0, 0.92, 0.55), 5, 0.65)
+		return
 
 	var final_dmg: int = amount
 	var final_crit: bool = is_crit
 	var final_stance_dmg: float = stance_dmg
+	var blocked_frontal_shield: bool = false
 
 	# 0. Tier 3 绿✚ 共生护盾链路保护判定 (提示玩家先断绿链信标!)
 	if is_instance_valid(shield_link_source) and stance_broken_timer <= 0.0:
@@ -258,6 +487,7 @@ func take_damage(
 	elif has_frontal_shield and not bypass_frontal_shield and source_x > -90000.0:
 		var hit_from_front: bool = signf(source_x - global_position.x) == facing
 		if hit_from_front:
+			blocked_frontal_shield = true
 			final_dmg = maxi(1, int(float(amount) * 0.15))
 			final_crit = false
 			final_stance_dmg = stance_dmg * 0.55
@@ -270,7 +500,26 @@ func take_damage(
 			final_crit = true
 			final_dmg = int(float(amount) * 1.35)
 
-	hp -= final_dmg
+	if acid_stacks > 0:
+		final_dmg = int(roundf(float(final_dmg) * (1.0 + 0.03 * float(acid_stacks))))
+
+	var gated_break := false
+	var broken_remaining_bars := 0
+	if is_boss and boss_hp_bars > 1 and boss_bar_hp > 0:
+		var cur_bar := get_boss_current_bar_index()
+		if cur_bar > 1:
+			var bar_floor_hp := (cur_bar - 1) * boss_bar_hp
+			if hp - final_dmg <= bar_floor_hp:
+				hp = bar_floor_hp
+				gated_break = true
+				broken_remaining_bars = cur_bar - 1
+			else:
+				hp -= final_dmg
+		else:
+			hp -= final_dmg
+	else:
+		hp -= final_dmg
+
 	flash_timer = 0.065
 	if is_instance_valid(sprite_node):
 		sprite_node.modulate = Color(4.2, 4.2, 4.5, 1.0)
@@ -278,20 +527,28 @@ func take_damage(
 	GameManager.register_hit(1)
 	VfxManager.spawn_damage_number(global_position + Vector2(0, -95), final_dmg, final_crit)
 
+	if gated_break:
+		_on_boss_hp_bar_broken(broken_remaining_bars)
+		return
+
 	# 3. 削减体势条并检测 BREAK!! 破防瘫痪
 	if has_stance_bar and stance_broken_timer <= 0.0 and hp > 0:
 		stance = maxf(0.0, stance - final_stance_dmg)
 		if stance <= 0.0:
 			_on_stance_broken()
 
+	var eff_knock := knockback
+	if uses_gravity and is_on_floor() and stance_broken_timer <= 0.0 and hp > 0 and eff_knock.y > -120.0:
+		eff_knock.y = 0.0
+
 	if not is_elite and not is_boss and not has_frontal_shield:
 		stun_timer = maxf(stun_timer, hit_stun)
-		velocity = knockback
+		velocity = eff_knock
 	elif stance_broken_timer > 0.0 and not is_boss:
-		velocity = knockback * 0.55
-	elif not is_boss:
+		velocity = eff_knock * 0.55
+	elif not is_boss and not blocked_frontal_shield:
 		stun_timer = maxf(stun_timer, hit_stun * 0.30)
-		velocity = knockback * 0.25
+		velocity = eff_knock * 0.25
 
 	if hp <= 0:
 		if is_boss:
@@ -302,6 +559,15 @@ func take_damage(
 			_enter_parabolic_ragdoll_death(knockback)
 
 func _on_stance_broken() -> void:
+	if is_boss:
+		stance = max_stance
+		stance_broken_timer = 0.0
+		stun_timer = 0.0
+		AudioSynth.play_sfx("stance_break", 0.98, 1.08, -1.5)
+		GameManager.request_shake(8.5, 0.14)
+		VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0, -55), 2.5)
+		VfxManager.spawn_sparks(global_position + Vector2(0, -70), VfxManager.COLOR_CRIT_GOLD, 16, 1.25)
+		return
 	stance_broken_timer = 2.5
 	stun_timer = 2.5
 	AudioSynth.play_sfx("stance_break", 0.95, 1.05, -1.0)
@@ -310,6 +576,38 @@ func _on_stance_broken() -> void:
 	VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0, -35), 2.8)
 	VfxManager.spawn_pixelfx("chain_zap", global_position + Vector2(0, -70), 2.5)
 	VfxManager.spawn_sparks(global_position + Vector2(0, -70), VfxManager.COLOR_CRIT_GOLD, 18, 1.3)
+
+func _on_boss_hp_bar_broken(remaining_bars: int) -> void:
+	boss_bar_invuln_timer = 0.8
+	stance = max_stance
+	if stance_broken_timer > 0.0:
+		stance_broken_timer = 0.0
+		stun_timer = 0.0
+		if is_instance_valid(sprite_node):
+			sprite_node.modulate = Color.WHITE
+			if sprite_node is AnimatedSprite2D:
+				(sprite_node as AnimatedSprite2D).speed_scale = 1.0
+	_clear_unparried_enemy_projectiles()
+	AudioSynth.play_sfx("stance_break", 0.88, 0.96, 0.5)
+	AudioSynth.play_sfx("ult_boom", 1.12, 1.22, -2.0)
+	GameManager.request_shake(16.0, 0.28)
+	VfxManager.spawn_pixelfx("emp_nova", global_position + Vector2(0.0, -90.0), 3.0)
+	VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0.0, -90.0), 2.8)
+	VfxManager.spawn_sparks(global_position + Vector2(0.0, -90.0), Color(1.0, 0.86, 0.32), 26, 1.5, true)
+	GameManager.boss_bar_shattered.emit(remaining_bars, boss_hp_bars)
+
+func _clear_unparried_enemy_projectiles() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	for n in tree.get_nodes_in_group("enemy_projectiles"):
+		if not is_instance_valid(n) or n.is_queued_for_deletion():
+			continue
+		if n.get("is_parried") == true:
+			continue
+		if n is Node2D:
+			VfxManager.spawn_sparks((n as Node2D).global_position, Color(1.0, 0.88, 0.42), 5, 0.65)
+		n.queue_free()
 
 func _on_boss_defeated() -> void:
 	pass
@@ -330,6 +628,7 @@ func _enter_parabolic_ragdoll_death(knockback: Vector2) -> void:
 		if canvas != null:
 			canvas.add_child(burst)
 		GameManager.register_kill(is_elite)
+		_try_drop_medkit()
 		_shatter_explode()
 		return
 	ragdoll_timer = 0.52
@@ -338,6 +637,16 @@ func _enter_parabolic_ragdoll_death(knockback: Vector2) -> void:
 		launch_x = -facing * 360.0
 	velocity = Vector2(launch_x, minf(knockback.y, -260.0))
 	GameManager.register_kill(is_elite)
+
+func _try_drop_medkit() -> void:
+	var parent_node := get_parent()
+	if parent_node == null:
+		return
+	var chance := MEDKIT_ELITE_DROP_CHANCE if is_elite else MEDKIT_DROP_CHANCE
+	if force_medkit_drop or randf() < chance:
+		var med := StageInteractables.HealthPackPickup.new()
+		med.global_position = global_position + Vector2(0.0, -32.0)
+		parent_node.call_deferred("add_child", med)
 
 func _process_ragdoll_flight(delta: float) -> void:
 	ragdoll_timer -= delta

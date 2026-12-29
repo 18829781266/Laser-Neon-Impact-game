@@ -16,6 +16,7 @@ const SHADER_CANNON_LIQUID := preload("res://assets/shaders/cannon_liquid_chambe
 static func spawn_ryan_abyssal_leviathan(parent: Node2D, player: Node2D, start_pos: Vector2, facing: float = 1.0) -> AbyssalLeviathanDevour:
 	var summon := AbyssalLeviathanDevour.new()
 	summon.facing = facing if absf(facing) > 0.1 else 1.0
+	summon.player_ref = player
 	if is_instance_valid(player) and player.has_method("start_abyss_summon_stance"):
 		player.call("start_abyss_summon_stance", AbyssalLeviathanDevour.TOTAL_DURATION)
 	# 超宽冥界沼泽始终铺展于主战场地面 (y=620)，避免在窄跳台释放时沼泽悬空，同时纵向判定覆盖全场高低空敌军!
@@ -74,9 +75,14 @@ class AbyssalLeviathanDevour extends Node2D:
 	const WHALE_TOP_HEAD: float = 655.0 # 超巨型鱼头与紫晶躯干高度(较原版放大逾一倍，极具压迫感!)
 	const WHALE_BOT_H: float = 385.0    # 恒定小于圆弧半径(565px)，内圈半径180px>0，100%零自交不丢面!
 	const WHALE_S_LEN: float = 3.44     # 严格保证鱼头已潜入前方地面后，躯干与鱼尾才依次滑过地面，绝不同时悬空!
+	const SUBMERGE_CRUSH_OFFSETS := [0.47, 0.97, 1.47]
 
 	var facing: float = 1.0
+	var player_ref: Node2D = null
 	var _t: float = 0.0
+	var _extra_plunge_done: bool = false
+	var _submerge_crush_idx: int = 0
+	var _abyss_hit_count: int = 0
 
 	var _water_clip: Control = null
 	var _ghost_poly: Polygon2D = null
@@ -311,7 +317,6 @@ class AbyssalLeviathanDevour extends Node2D:
 			_spawn_abyss_droplets(plunge_local, 42, 1.95)
 			_spawn_swamp_bubbles(plunge_local.x, 195.0, 24)
 			_spawn_shadow_embers(plunge_local + Vector2(0.0, -35.0), 34)
-
 			for r_i in range(3):
 				_water_rings.append({
 					"x": plunge_local.x,
@@ -321,6 +326,22 @@ class AbyssalLeviathanDevour extends Node2D:
 					"dur": 1.02 + float(r_i) * 0.15,
 				})
 
+			_deal_abyssal_damage(true)
+
+		# 巨鲸潜行与雷暴余震：扑咬后追加 3 段压制伤害，穿过多段血条破段无敌窗
+		while _bite_triggered and _submerge_crush_idx < SUBMERGE_CRUSH_OFFSETS.size() and _t >= BITE_MOMENT + float(SUBMERGE_CRUSH_OFFSETS[_submerge_crush_idx]):
+			_submerge_crush_idx += 1
+			_deal_abyssal_damage(false, true)
+
+		# 深渊冥鲸·破浪：额外俯冲扑咬一次全屏横扫!
+		if _bite_triggered and not _extra_plunge_done and SaveManager.has_chip("ryan_abyss_wave_breach") and _t >= BITE_MOMENT + 0.65:
+			_extra_plunge_done = true
+			AudioSynth.play_sfx("leviathan_bite_crunch", 1.04, 1.12, 0.8)
+			GameManager.request_shake(24.0, 0.42)
+			var plunge2_local := Vector2(facing * 420.0, 0.0)
+			_spawn_abyss_droplets(plunge2_local, 36, 1.8)
+			_spawn_swamp_bubbles(plunge2_local.x, 220.0, 20)
+			VfxManager.spawn_pixelfx("emp_nova", global_position + plunge2_local + Vector2(0.0, -55.0), 3.2, false, 0.0, Color(0.32, 0.72, 1.75, 1.0), 50)
 			_deal_abyssal_damage(true)
 
 		# 鲸尾最后缓缓没入前方沼泽，冒出收尾水泡串与浪花
@@ -345,11 +366,12 @@ class AbyssalLeviathanDevour extends Node2D:
 				if absf(ex - target_x) < 420.0:
 					(e as Node2D).global_position.x = move_toward(ex, target_x, pull_step * 95.0)
 
-	func _deal_abyssal_damage(is_main_bite: bool) -> void:
+	func _deal_abyssal_damage(is_main_bite: bool, is_aftershock: bool = false) -> void:
 		var span := _get_swamp_span()
 		var min_x: float = global_position.x + minf(span.x, span.y) - 65.0
 		var max_x: float = global_position.x + maxf(span.x, span.y) + 95.0
 		var ult_mult: float = (1.30 if SaveManager.has_chip("ryan_abyss_resonance") else 1.0) * SaveManager.get_damage_multiplier()
+		var wave_breach_on: bool = SaveManager.has_chip("ryan_abyss_wave_breach")
 
 		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
 			if not is_instance_valid(node) or not (node is Node2D) or not node.has_method("take_damage"):
@@ -358,16 +380,23 @@ class AbyssalLeviathanDevour extends Node2D:
 			if npos.x >= min_x and npos.x <= max_x and npos.y >= global_position.y - 480.0 and npos.y <= global_position.y + 90.0:
 				var is_boss_e: bool = node.get("is_boss") == true
 				var is_elite: bool = node.get("is_elite") == true
-				if not is_main_bite:
+				if is_aftershock:
+					var crush_raw: float = 220.0 if is_boss_e else (260.0 if is_elite else 420.0)
+					node.take_damage(int(roundf(crush_raw * ult_mult)), Vector2(facing * 180.0, -180.0), true, 0.16, 45.0, true, global_position.x)
+				elif not is_main_bite:
 					# 破水先导冲击：挑空/震慑敌群
-					var pre_dmg: int = int(roundf((85.0 if is_boss_e else 110.0) * ult_mult))
+					var pre_dmg: int = int(roundf((240.0 if is_boss_e else 280.0) * ult_mult))
 					node.take_damage(pre_dmg, Vector2(facing * 120.0, -280.0), false, 0.22, 45.0, true, global_position.x)
 				else:
 					# 巨口吞噬主爆发：毁天灭地斩杀伤害 + 165 点巨额破盾体势削减!
-					var raw_dmg: float = 360.0 if is_boss_e else (290.0 if is_elite else 999.0)
+					var raw_dmg: float = 980.0 if is_boss_e else (720.0 if is_elite else 1600.0)
 					var main_dmg: int = int(roundf(raw_dmg * ult_mult))
 					node.take_damage(main_dmg, Vector2(facing * 420.0, -360.0), true, 0.48, 165.0, true, global_position.x + _jaw_local.x)
 					VfxManager.spawn_pixelfx("crit_burst", npos + Vector2(0.0, -48.0), 2.35, facing < 0.0, 0.0, Color(0.55, 0.78, 1.55, 1.0))
+				if wave_breach_on and not node.is_in_group("destructibles"):
+					_abyss_hit_count += 1
+					if is_instance_valid(player_ref) and player_ref.has_method("add_energy"):
+						player_ref.call("add_energy", 9.8, true)
 
 	func _spawn_abyss_droplets(origin_local: Vector2, cnt: int, spd_mult: float) -> void:
 		for i in range(cnt):
@@ -845,7 +874,7 @@ class AncientParticleCannon extends Node2D:
 			_preheat_hit_accum = 0.0
 			AudioSynth.play_sfx("cannon_preheat_laser", 0.95, 1.12, -7.0)
 			GameManager.request_shake(2.6, 0.07)
-			_deal_corridor_damage(14, 10.0, false, true)
+			_deal_corridor_damage(26, 14.0, false, true)
 
 	# --- 第三阶段 (3.0 ~ 7.0s)：GPU 超音速体积等离子激光穿过多层 3D 青蓝磁约束环轰击全场! ---
 	func _process_phase3_mega_beam(delta: float) -> void:
@@ -918,7 +947,7 @@ class AncientParticleCannon extends Node2D:
 		if _beam_hit_accum >= 0.095 and _t < TOTAL_DURATION - 0.18:
 			_beam_hit_accum = 0.0
 			var is_crit_tick := (int(_t * 12.0) % 2 == 0)
-			_deal_corridor_damage(20, 24.0, is_crit_tick, false)
+			_deal_corridor_damage(52, 28.0, is_crit_tick, false)
 
 	func _deal_corridor_damage(base_dmg: int, stance_dmg: float, is_crit: bool, is_preheat: bool) -> void:
 		var muz_world := to_global(_get_muzzle_local())
@@ -985,11 +1014,12 @@ class AncientParticleCannon extends Node2D:
 		AudioSynth.play_sfx("missile_hit", 0.78, 0.88, -1.0)
 		GameManager.request_shake(18.5, 0.32)
 
+		var boom_mult: float = (1.30 if SaveManager.has_chip("hoshino_cannon_overclock") else 1.0) * SaveManager.get_damage_multiplier()
 		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
 			if is_instance_valid(node) and node is Node2D and node.has_method("take_damage"):
 				var npos: Vector2 = (node as Node2D).global_position + Vector2(0.0, -48.0)
 				if npos.distance_to(boom_center) <= 255.0:
-					node.take_damage(int(roundf(145.0 * SaveManager.get_damage_multiplier())), Vector2(facing * 380.0, -220.0), true, 0.25, 75.0, true, boom_center.x)
+					node.take_damage(int(roundf(340.0 * boom_mult)), Vector2(facing * 380.0, -220.0), true, 0.25, 75.0, true, boom_center.x)
 
 		queue_free()
 

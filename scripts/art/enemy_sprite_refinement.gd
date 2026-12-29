@@ -15,12 +15,17 @@ const ACCENTS := {
 	"E08": Color(1.00, 0.24, 0.38),
 }
 
+static var _material_cache: Dictionary = {}
+
 var host: EnemyBase = null
 var code: String = ""
 var sprite: AnimatedSprite2D = null
 var polish: ShaderMaterial = null
 var accent := Color.WHITE
 var t: float = 0.0
+var _last_visible: bool = true
+var _last_facing: float = -1.0
+var _needs_per_frame: bool = true
 
 func _ready() -> void:
 	z_index = 0
@@ -37,25 +42,42 @@ func _apply_sprite_art() -> void:
 		return
 	sprite.visible = true
 	sprite.z_index = 1
-	polish = ShaderMaterial.new()
-	polish.shader = POLISH_SHADER
-	polish.set_shader_parameter("accent", accent)
-	# 新精灵本身已带兵种色，降低染色强度保留原色层次；旧 forge 外观维持原强度。
-	var strength := 0.88 if code in ["E04", "E05", "E06"] else 0.76
-	if host.new_enemy_sprite_active:
-		strength = 0.32
-	polish.set_shader_parameter("accent_strength", strength)
+	var mat_key := "%s_%d" % [code, 1 if host.new_enemy_sprite_active else 0]
+	if _material_cache.has(mat_key):
+		polish = _material_cache[mat_key] as ShaderMaterial
+	else:
+		polish = ShaderMaterial.new()
+		polish.shader = POLISH_SHADER
+		polish.set_shader_parameter("accent", accent)
+		# 新精灵本身已带兵种色，降低染色强度保留原色层次；旧 forge 外观维持原强度。
+		var strength := 0.88 if code in ["E04", "E05", "E06"] else 0.76
+		if host.new_enemy_sprite_active:
+			strength = 0.32
+		polish.set_shader_parameter("accent_strength", strength)
+		_material_cache[mat_key] = polish
 	sprite.material = polish
+	# 新精灵自带完整发光/喷焰/护盾动画，仅 E02(盾牌发射点)与 E07/E08(朝向光点)随朝向低频刷新。
+	_needs_per_frame = not host.new_enemy_sprite_active
+	queue_redraw()
 
 func _process(delta: float) -> void:
-	t += delta
-	if is_instance_valid(host):
-		visible = host.hp > 0 and not host.is_dead_ragdoll
+	if not is_instance_valid(host):
+		return
+	var vis := host.hp > 0 and not host.is_dead_ragdoll
+	if vis != _last_visible:
+		_last_visible = vis
+		visible = vis
 		if is_instance_valid(sprite):
-			sprite.visible = visible
-	if polish != null:
-		polish.set_shader_parameter("phase", t)
-	queue_redraw()
+			sprite.visible = vis
+		queue_redraw()
+	if not vis:
+		return
+	if _needs_per_frame:
+		t += delta
+		queue_redraw()
+	elif absf(host.facing - _last_facing) > 0.1:
+		_last_facing = host.facing
+		queue_redraw()
 
 func _ellipse(pos: Vector2, rx: float, ry: float, col: Color) -> void:
 	draw_set_transform(pos, 0.0, Vector2(1.0, ry / maxf(rx, 0.01)))
@@ -81,7 +103,8 @@ func _draw() -> void:
 	_soft_glow(Vector2(0, -38 if airborne else -67), 42 if airborne else 51, 0.045)
 	match code:
 		"E01", "E06":
-			_draw_thrusters()
+			if not host.new_enemy_sprite_active:
+				_draw_thrusters()
 		"E02":
 			_draw_shield_emitter()
 		"E03":

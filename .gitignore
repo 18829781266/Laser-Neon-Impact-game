@@ -17,3 +17,8 @@ _tmp_*
 Thumbs.db
 design/*.translation
 design/*.csv.import
+__pycache__/
+*.pyc
+tests/*_output/
+dist/
+*.pck

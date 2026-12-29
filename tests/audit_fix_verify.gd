@@ -64,19 +64,17 @@ func _run() -> void:
 	SaveManager.cleared_stages = orig_cleared
 	SaveManager.save_path = SaveManager.SAVE_PATH
 
-	# 4) 极性柱：破防中不重复触发；未破防正常触发
+	# 4) 极性柱：触发热冲击/破相但不造成任何僵直；0.8s 冷却期内重复触发为 no-op
 	var surtr := CampaignData.instantiate_boss("B07")
 	surtr.global_position = Vector2(600, 600)
 	add_child(surtr)
 	await get_tree().process_frame
 	surtr.set_physics_process(false)
 	var hp0 := surtr.hp
-	surtr.stance_broken_timer = 3.0
 	surtr.on_polarity_pillar_triggered("CRYO")
-	_check(surtr.hp == hp0 and surtr.stance_broken_timer == 3.0, "4 surtr pillar during break is no-op")
-	surtr.stance_broken_timer = 0.0
+	_check(surtr.hp == hp0 - 300 and surtr.stance_broken_timer == 0.0 and surtr.stun_timer == 0.0, "4 surtr pillar triggers thermal shock with zero stagger")
 	surtr.on_polarity_pillar_triggered("CRYO")
-	_check(surtr.hp == hp0 - 300 and surtr.stance_broken_timer > 0.0, "4 surtr pillar triggers thermal shock")
+	_check(surtr.hp == hp0 - 300 and surtr.stance_broken_timer == 0.0, "4 surtr pillar during icd is no-op")
 	surtr.queue_free()
 
 	var ouro := CampaignData.instantiate_boss("B08")
@@ -84,17 +82,16 @@ func _run() -> void:
 	add_child(ouro)
 	await get_tree().process_frame
 	ouro.set_physics_process(false)
-	ouro.stance = 100.0
-	ouro.stance_broken_timer = 3.0
-	ouro.on_polarity_pillar_triggered("POLARITY")
-	_check(ouro.stance == 100.0 and ouro.stance_broken_timer == 3.0, "4 ouro pillar during break is no-op")
-	ouro.stance_broken_timer = 0.0
+	ouro.stance = 200.0
 	ouro.set("adaptive_phase", 1)
 	ouro.on_polarity_pillar_triggered("POLARITY")
-	_check(int(ouro.get("adaptive_phase")) == 0 and ouro.stance < 100.0, "4 ouro pillar shatters phase")
+	_check(int(ouro.get("adaptive_phase")) == 0 and is_equal_approx(ouro.stance, 75.0) and ouro.stance_broken_timer == 0.0 and ouro.stun_timer == 0.0, "4 ouro pillar shatters phase with zero stagger")
+	var stance_after := ouro.stance
+	ouro.on_polarity_pillar_triggered("POLARITY")
+	_check(is_equal_approx(ouro.stance, stance_after) and ouro.stance_broken_timer == 0.0, "4 ouro pillar during icd is no-op")
 	ouro.queue_free()
 
-	# 5) TITAN 破防取消攻击；大招蓄力破防保留 4.0s
+	# 5) TITAN 霸体免僵直：激光扫射不被打断；大招蓄力打断但零僵直
 	var titan := CampaignData.instantiate_boss("B02")
 	titan.global_position = Vector2(600, 600)
 	add_child(titan)
@@ -102,11 +99,10 @@ func _run() -> void:
 	titan.set_physics_process(false)
 	titan.set("phase", 3) # LASER_SWEEP
 	titan._on_stance_broken()
-	_check(int(titan.get("phase")) == 0 and titan.stance_broken_timer == 2.5, "5 titan break cancels laser sweep")
+	_check(int(titan.get("phase")) == 3 and titan.stance_broken_timer == 0.0 and titan.stun_timer == 0.0, "5 titan laser sweep uninterrupted with zero stagger")
 	titan.set("phase", 5) # P2_DOOM_CHARGE
-	titan.stance_broken_timer = 0.0
 	titan._on_stance_broken()
-	_check(int(titan.get("phase")) == 0 and titan.stance_broken_timer == 4.0, "5 titan doom break keeps 4s reward")
+	_check(int(titan.get("phase")) == 0 and titan.stance_broken_timer == 0.0 and titan.stun_timer == 0.0, "5 titan doom charge aborts cleanly with zero stagger")
 	titan.queue_free()
 
 	# 6) 无敌时弹反球穿过不被吞；无敌结束正常命中消费

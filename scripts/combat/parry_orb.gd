@@ -44,6 +44,7 @@ func _ready() -> void:
 	monitorable = true
 	z_index = 49
 	add_to_group("parryables")
+	add_to_group("enemy_projectiles")
 
 	# 48px 宽裕远程子弹/近战吸附碰撞圆，彻底消除手机端星野 14px 细子弹点射弹反的瞄准焦虑!
 	var cs := CollisionShape2D.new()
@@ -241,10 +242,6 @@ func _impact_reflected_target(hit_node: Node2D, hit_pos: Vector2) -> void:
 	queue_free()
 
 func _draw() -> void:
-	var yel := Color(0.25, 0.98, 1.0) if is_parried else TelegraphBus.COL_YEL
-	var core := Color(1.38, 1.38, 1.42, 1.0)
-	var r_base := 34.0 if visual_style == "SINGULARITY" else 24.0
-
 	# B08 空中全息反射镜实体
 	if mode == OrbMode.MODE_MIRROR_BOUNCE and mirror_world_pos != Vector2.ZERO:
 		var m_local := to_local(mirror_world_pos)
@@ -253,33 +250,37 @@ func _draw() -> void:
 		draw_rect(Rect2(-34.0, -5.0, 68.0, 10.0), Color.WHITE, false, 2.0)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 外围柔和琥珀辉光
-	draw_circle(Vector2.ZERO, r_base * 1.45, Color(yel.r, yel.g, yel.b, 0.24))
+	var prox := 0.0
+	if not is_parried and is_instance_valid(target_player):
+		prox = clampf(1.0 - global_position.distance_to(target_player.global_position + Vector2(0.0, -45.0)) / 240.0, 0.0, 1.0)
+
+	if is_parried:
+		EnemyBulletVfx.draw_orb(self, Vector2.ZERO, "cyan", (38.0 if visual_style == "SINGULARITY" else 28.0), velocity_vec, _age)
+		return
 
 	match visual_style:
-		"CRESCENT":
-			var dir_a := velocity_vec.angle()
-			draw_set_transform(Vector2.ZERO, dir_a, Vector2.ONE)
-			draw_arc(Vector2(-10.0, 0.0), 46.0, -0.95, 0.95, 24, yel, 12.0, true)
-			draw_arc(Vector2(-8.0, 0.0), 46.0, -0.82, 0.82, 24, core, 4.5, true)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		"SINGULARITY":
+			var sr := 46.0 * (1.0 + 0.10 * prox)
+			EnemyBulletVfx.draw_orb(self, Vector2.ZERO, "gold", sr, velocity_vec, _age)
+			for i in range(6):
+				var a0 := _age * 2.6 + float(i) * (TAU / 6.0)
+				draw_arc(Vector2.ZERO, 52.0, a0, a0 + 0.56, 8, Color(1.0, 0.88, 0.34, 0.72), 2.4, true)
 		"CLOCK":
-			draw_circle(Vector2.ZERO, r_base, Color(0.08, 0.06, 0.02, 0.92))
-			draw_arc(Vector2.ZERO, r_base, 0.0, TAU, 28, yel, 3.6, true)
+			EnemyBulletVfx.draw_orb(self, Vector2.ZERO, "gold", 28.0, velocity_vec, _age)
+			var r_clk := 25.0
+			draw_arc(Vector2.ZERO, r_clk, 0.0, TAU, 28, TelegraphBus.COL_YEL, 2.6, true)
+			if _hover_stage == 1:
+				var pulse := 0.5 + 0.5 * sin(_age * 22.0)
+				draw_arc(Vector2.ZERO, r_clk + 7.0 + pulse * 5.0, 0.0, TAU, 28, Color(1.0, 0.96, 0.65, 0.65 + 0.30 * pulse), 2.8, true)
 			for i in range(12):
 				var a := float(i) * TAU / 12.0
-				draw_line(Vector2.from_angle(a) * (r_base - 6.0), Vector2.from_angle(a) * (r_base - 1.5), Color.WHITE, 1.6)
-			var hand_a := _age * (18.0 if _hover_stage == 1 else 7.0)
-			draw_line(Vector2.ZERO, Vector2.from_angle(hand_a) * (r_base - 5.0), core, 2.8, true)
-			draw_line(Vector2.ZERO, Vector2.from_angle(-hand_a * 0.4) * (r_base * 0.58), yel, 2.2, true)
+				draw_line(Vector2.from_angle(a) * (r_clk - 5.0), Vector2.from_angle(a) * (r_clk - 1.0), Color.WHITE, 1.5)
+			var hand_a := _age * (20.0 if _hover_stage == 1 else 7.0)
+			draw_line(Vector2.ZERO, Vector2.from_angle(hand_a) * (r_clk - 4.0), Color.WHITE, 2.6, true)
+			draw_line(Vector2.ZERO, Vector2.from_angle(-hand_a * 0.4) * (r_clk * 0.58), TelegraphBus.COL_YEL, 2.2, true)
 		"LANCE":
-			var la := velocity_vec.angle()
-			draw_set_transform(Vector2.ZERO, la, Vector2.ONE)
-			var pts := PackedVector2Array([Vector2(34, 0), Vector2(4, -14), Vector2(-28, 0), Vector2(4, 14)])
-			draw_colored_polygon(pts, yel)
-			draw_polyline(CyberUiTheme.close_poly(pts), Color.WHITE, 2.0, true)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			EnemyBulletVfx.draw_plasma(self, Vector2.ZERO, "gold", 88.0, velocity_vec.angle(), _age)
+		"CRESCENT":
+			EnemyBulletVfx.draw_crescent_wave(self, Vector2.ZERO, "gold", 34.0, velocity_vec.angle(), TelegraphBus.COL_YEL, _age)
 		_:
-			draw_circle(Vector2.ZERO, r_base, yel)
-			draw_circle(Vector2.ZERO, r_base * 0.58, core)
-			draw_arc(Vector2.ZERO, r_base + 3.0, 0.0, TAU, 28, Color.WHITE, 2.0, true)
+			EnemyBulletVfx.draw_orb(self, Vector2.ZERO, "gold", 28.0 * (1.0 + 0.14 * prox), velocity_vec, _age)

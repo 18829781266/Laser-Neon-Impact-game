@@ -442,8 +442,10 @@ class CyberActionButton extends Control:
 				10
 			)
 
-		var text_x := 10.0
-		var text_w := maxf(20.0, w - 20.0 - right_reserve * 0.55)
+		var left_pad := ((sk + 12.0) if slanted else 14.0) if (not disabled and show_accent_bar) else 10.0
+		var right_pad := (right_reserve + 8.0) if key_hint != "" else 10.0
+		var text_x := left_pad
+		var text_w := maxf(20.0, w - left_pad - right_pad)
 		if sub_text == "":
 			var by := y_off + (h - y_off) * 0.5 + float(font_size) * 0.35
 			CyberUiTheme.draw_outlined_string(self, fnt, Vector2(text_x, by), text, HORIZONTAL_ALIGNMENT_CENTER, text_w, font_size, txt_col, CyberUiTheme.COL_OUTLINE, 3)

@@ -11,11 +11,15 @@ signal enemy_killed(is_elite: bool)
 signal go_prompt_requested(hint_text: String)
 signal boss_status_updated(visible_flag: bool, boss_name: String, hp: int, max_hp: int, stance: float, max_stance: float, is_broken: bool)
 signal boss_mechanic_updated(tag_text: String, tag_color: Color, gauge_ratio: float)
+signal boss_bar_shattered(remaining_bars: int, total_bars: int)
 signal stage_cleared(stats: Dictionary)
 
 var selected_char: String = "hoshino" # 默认选中星野 HOSHINO，与首次进入角色选择界面原画一致
 var current_stage_id: String = "S01"
 var boss_direct_mode: bool = false # 从主菜单“领主直通”进入时跳过前哨杂兵直达 Boss 战区!
+var carry_ult_energy: float = -1.0 # 下一关继承大招能量（-1 表示开新局按初始值）
+var active_boss_bars: int = 1
+var active_boss_bar_hp: int = 0
 var current_combo: int = 0
 var max_combo: int = 0
 var combo_timer: float = 0.0
@@ -73,6 +77,8 @@ func reset_stage_stats() -> void:
 	chips_earned_this_run = 0
 	stage_time = 0.0
 	is_ult_active = false
+	active_boss_bars = 1
+	active_boss_bar_hp = 0
 	_in_hitstop = false
 	Engine.time_scale = 1.0
 	clear_pause_reasons()

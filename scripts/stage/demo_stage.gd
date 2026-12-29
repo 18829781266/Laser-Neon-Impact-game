@@ -481,11 +481,19 @@ func _setup_ui_layers() -> void:
 	hud = GameHud.new()
 	add_child(hud)
 	hud.bind_player(player)
-	hud.retry_requested.connect(func() -> void: get_tree().reload_current_scene())
+	hud.retry_requested.connect(func() -> void:
+		GameManager.carry_ult_energy = -1.0
+		GameManager.clear_pause_reasons()
+		Engine.time_scale = 1.0
+		get_tree().change_scene_to_file("res://scenes/demo_stage.tscn")
+	)
 	hud.next_stage_requested.connect(_on_next_stage_requested)
 	hud.menu_requested.connect(func() -> void:
 		AudioSynth.set_boss_bgm(false, 1.0)
 		GameManager.boss_direct_mode = false
+		GameManager.carry_ult_energy = -1.0
+		GameManager.clear_pause_reasons()
+		Engine.time_scale = 1.0
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
 
@@ -504,11 +512,15 @@ func _setup_ui_layers() -> void:
 
 func _on_next_stage_requested() -> void:
 	var next_id := CampaignData.get_next_stage_id(stage_id)
+	GameManager.clear_pause_reasons()
+	Engine.time_scale = 1.0
 	if next_id != "":
+		GameManager.carry_ult_energy = player.energy if is_instance_valid(player) else -1.0
 		GameManager.current_stage_id = next_id
 		GameManager.boss_direct_mode = false
-		get_tree().reload_current_scene()
+		get_tree().change_scene_to_file("res://scenes/demo_stage.tscn")
 	else:
+		GameManager.carry_ult_energy = -1.0
 		GameManager.boss_direct_mode = false
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
@@ -686,9 +698,9 @@ func _complete_stage() -> void:
 	chip_modal.close()
 	hud.set_custom_zone_banner("STAGE CLEAR", "%s · 战区目标已彻底肃清!" % stage_id, 3, true)
 	Engine.time_scale = 0.32
-	var tw := create_tween()
-	tw.tween_interval(0.35)
-	tw.tween_callback(func() -> void:
+	# Godot 4.3 的 Tween 无 ignore_time_scale，改用 SceneTreeTimer 的 ignore_time_scale=true
+	var st := get_tree().create_timer(0.75, true, false, true)
+	st.timeout.connect(func() -> void:
 		Engine.time_scale = 1.0
 		GameManager.stage_cleared.emit({
 			"kills": GameManager.kill_count,

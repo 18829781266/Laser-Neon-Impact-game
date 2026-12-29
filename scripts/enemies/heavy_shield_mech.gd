@@ -4,7 +4,7 @@ class_name HeavyShieldMech
 
 const MECH_FRAMES_PATH := "res://assets/sprites/enemies_forge/shield_mech_forge/godot/shield_mech_forge.tres"
 const WALK_BASE_SPEED: float = 105.0
-const WALK_STRIDE_PX: float = 15.0
+const WALK_STRIDE_PX: float = 5.0 # 16 帧 @ ~21.0 FPS 对齐参考视频重装冲步节奏
 
 enum MechState { ADVANCE, TURN_DELAY, BASH_WINDUP, BASH_CHARGE, COOLDOWN }
 
@@ -13,9 +13,10 @@ var state_timer: float = 0.0
 var _pending_facing: float = -1.0
 var _bash_hit_done: bool = false
 var _anim: AnimatedSprite2D = null
-var _walk_phase: float = 0.0
+var _walk_phase: float = 3.0
 var _was_walking: bool = false
 var _last_step_half: int = -1
+var _idle_hold_t: float = 0.0
 
 func _ready() -> void:
 	super._ready()
@@ -52,10 +53,12 @@ func _ai_tick(delta: float) -> void:
 
 	if not is_instance_valid(target_player):
 		velocity.x = move_toward(velocity.x, 0.0, 800.0 * delta)
-		if absf(velocity.x) > 10.0 and is_on_floor():
-			_drive_walk_frame(delta)
+		var fwd_no_tgt: float = velocity.x * facing
+		if fwd_no_tgt > 10.0 and is_on_floor():
+			_idle_hold_t = 0.0
+			_drive_walk_frame(delta, fwd_no_tgt)
 		else:
-			_play_idle()
+			_hold_or_idle(delta)
 		return
 
 	var dx := target_player.global_position.x - global_position.x
@@ -72,13 +75,16 @@ func _ai_tick(delta: float) -> void:
 				_play_idle()
 				return
 
-			var step_u: float = fmod(_walk_phase, 4.0) / 4.0
+			var half_fc: float = maxf(1.0, float(_anim.sprite_frames.get_frame_count(&"walk")) * 0.5) if _anim and _anim.sprite_frames else 8.0
+			var step_u: float = fmod(_walk_phase, half_fc) / half_fc
 			var gait_mult: float = 1.0 - 0.16 * sin(step_u * TAU)
 			velocity.x = move_toward(velocity.x, facing * WALK_BASE_SPEED * gait_mult, 900.0 * delta)
-			if absf(velocity.x) > 8.0 and is_on_floor():
-				_drive_walk_frame(delta)
+			var fwd_spd: float = velocity.x * facing
+			if fwd_spd > 8.0 and is_on_floor():
+				_idle_hold_t = 0.0
+				_drive_walk_frame(delta, fwd_spd)
 			else:
-				_play_idle()
+				_hold_or_idle(delta)
 
 			if absf(dx) < 185.0 and absf(dy) < 85.0:
 				state = MechState.BASH_WINDUP
@@ -131,10 +137,19 @@ func _ai_tick(delta: float) -> void:
 			if state_timer <= 0.0:
 				state = MechState.ADVANCE
 
+## 短暂减速或微击退时冻结当前迈步帧，避免 1~2 帧内闪回 idle 造成腿部抽搐
+func _hold_or_idle(delta: float) -> void:
+	_idle_hold_t += delta
+	if _idle_hold_t >= 0.14:
+		_play_idle()
+	elif _anim != null and _anim.animation == &"walk":
+		_anim.pause()
+
 ## 切换为重装机甲静止待机态并重置行走半周期计数
 func _play_idle() -> void:
 	_was_walking = false
 	_last_step_half = -1
+	_idle_hold_t = 0.14
 	_anim.speed_scale = 1.0
 	if _anim.sprite_frames != null and _anim.sprite_frames.has_animation(&"idle"):
 		if _anim.animation != &"idle" or not _anim.is_playing():
@@ -142,23 +157,24 @@ func _play_idle() -> void:
 	else:
 		_anim.pause()
 
-## 按实际水平位移与步幅推进 8 帧液压步行序列，并在左右重脚踏地瞬间生成尘埃冲击波特效
-func _drive_walk_frame(delta: float) -> void:
+## 按实际水平位移与步幅推进液压步行序列，并在左右重脚踏地瞬间生成尘埃冲击波特效
+func _drive_walk_frame(delta: float, fwd_spd: float = -1.0) -> void:
 	if _anim.sprite_frames == null or not _anim.sprite_frames.has_animation(&"walk"):
 		return
 	if not _was_walking:
 		_was_walking = true
-		_walk_phase = 0.85
-		_last_step_half = -1
 	_anim.speed_scale = 1.0
 	var walk_fc: int = maxi(1, _anim.sprite_frames.get_frame_count(&"walk"))
-	_walk_phase = fposmod(_walk_phase + (absf(velocity.x) / WALK_STRIDE_PX) * delta, float(walk_fc))
+	var spd: float = fwd_spd if fwd_spd >= 0.0 else maxf(0.0, velocity.x * facing)
+	_walk_phase = fposmod(_walk_phase + (spd / WALK_STRIDE_PX) * delta, float(walk_fc))
 	var f_walk: int = int(_walk_phase) % walk_fc
 	_anim.animation = &"walk"
 	_anim.pause()
 	_anim.frame = f_walk
-	if f_walk == 1 or f_walk == 5:
-		var cur_half: int = 0 if f_walk < 4 else 1
+	var step_a: int = 1
+	var step_b: int = (walk_fc / 2) + 1 if walk_fc >= 12 else (4 if walk_fc == 6 else 5)
+	if f_walk == step_a or f_walk == step_b:
+		var cur_half: int = 0 if f_walk < (walk_fc / 2) else 1
 		if cur_half != _last_step_half:
 			_last_step_half = cur_half
 			var vfx_canvas := VfxManager.get_canvas()
@@ -193,6 +209,9 @@ class MechStepImpactVfx extends Node2D:
 			var puff_y := -3.0 - float(i) * 3.0 - 12.0 * u
 			draw_circle(Vector2(puff_x, puff_y), lerpf(2.2, 4.5, u) * (1.0 - 0.3 * float(i)), Color(0.76, 0.86, 0.96, 0.24 * (1.0 - u)))
 
+func _needs_hud_or_custom_redraw() -> bool:
+	return state == MechState.BASH_WINDUP or state == MechState.BASH_CHARGE or super._needs_hud_or_custom_redraw()
+
 func _draw() -> void:
 	super._draw()
 	if is_dead_ragdoll:
@@ -200,3 +219,14 @@ func _draw() -> void:
 	if state == MechState.BASH_WINDUP:
 		var prog := clampf(1.0 - state_timer / 0.60, 0.0, 1.0)
 		TelegraphBus.draw_corridor(self, Vector2(0, -48), Vector2(facing, 0), 165.0, 44.0, prog, TelegraphBus.SEM_RED)
+	elif state == MechState.BASH_CHARGE:
+		var sc := Vector2(facing * 44.0, -54.0)
+		var dir_a := 0.0 if facing >= 0.0 else PI
+		var hex := PackedVector2Array()
+		for i in range(6):
+			hex.append(sc + Vector2.from_angle(float(i) * TAU / 6.0) * Vector2(18.0, 46.0))
+		draw_colored_polygon(hex, Color(0.12, 0.92, 1.0, 0.24))
+		draw_polyline(CyberUiTheme.close_poly(hex), Color(0.32, 0.98, 1.0, 0.92), 2.4, true)
+		draw_arc(sc - Vector2(facing * 14.0, 0.0), 54.0, dir_a - 0.85, dir_a + 0.85, 22, Color(0.16, 0.94, 1.0, 0.68), 9.0, true)
+		draw_arc(sc - Vector2(facing * 12.0, 0.0), 54.0, dir_a - 0.72, dir_a + 0.72, 22, Color(0.92, 1.0, 1.0, 0.95), 3.2, true)
+		draw_circle(sc + Vector2(facing * 38.0, 0.0), 10.0, Color(0.95, 1.0, 1.0, 0.88))

@@ -80,11 +80,26 @@ func _ai_tick(delta: float) -> void:
 		_arm_timer = ARM_DURATION
 		TelegraphBus.play_warn_sfx(TelegraphBus.SEM_BLU, 1.15, -3.5)
 
+func _needs_hud_or_custom_redraw() -> bool:
+	return _arming or super._needs_hud_or_custom_redraw()
+
 func _draw() -> void:
 	super._draw()
 	if _arming and not is_dead_ragdoll:
 		var prog := clampf(1.0 - _arm_timer / ARM_DURATION, 0.0, 1.0)
+		var center := Vector2(0.0, -36.0)
 		TelegraphBus.draw_aoe_box(self, Rect2(-98.0, -132.0, 196.0, 196.0), prog, TelegraphBus.SEM_BLU, _hover_t * 0.25)
+		EnemyBulletVfx.draw_charge_orb(self, center, "red", 28.0, prog, _hover_t)
+		var ring_r := 72.0
+		for i in range(12):
+			var a0 := _hover_t * 1.4 + float(i) * (TAU / 12.0)
+			draw_arc(center, ring_r, a0, a0 + 0.34, 6, Color(1.0, 0.24, 0.26, 0.72 + 0.22 * prog), 2.4, true)
+		for k in range(3):
+			var ea := _hover_t * 5.2 + float(k) * (TAU / 3.0)
+			var p0 := center + Vector2.from_angle(ea) * 34.0
+			var pm := center + Vector2.from_angle(ea + 0.32) * 44.0
+			var p1 := center + Vector2.from_angle(ea + 0.65) * 35.0
+			draw_polyline(PackedVector2Array([p0, pm, p1]), Color(1.0, 0.92, 0.92, 0.88), 2.0, true)
 
 func _self_destruct(center_pos: Vector2) -> void:
 	if _detonated:

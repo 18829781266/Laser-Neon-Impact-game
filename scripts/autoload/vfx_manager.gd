@@ -8,9 +8,46 @@ const PIXELFX_MANIFEST_PATH := "res://assets/vfx/pixelfx/manifest.json"
 
 var vfx_root: Node2D = null
 var _pxfx_bank: Dictionary = {}
+var _live_sparks: int = 0
+var _live_shells: int = 0
+var _live_ghosts: int = 0
+var _live_popups: int = 0
+var _cached_enemies_frame: int = -1
+var _cached_enemies: Array[Node] = []
+var _cached_targets_frame: int = -1
+var _cached_targets: Array[Node] = []
+
+const MAX_LIVE_SPARKS: int = 26
+const MAX_LIVE_SHELLS: int = 18
+const MAX_LIVE_GHOSTS: int = 16
+const MAX_LIVE_POPUPS: int = 24
 
 func _ready() -> void:
 	_load_pixelfx_bank()
+
+## 同帧共享敌人列表，避免多枚投射物/技能每帧重复分配与拼接数组。
+func get_cached_enemies() -> Array[Node]:
+	var f := Engine.get_physics_frames() * 2 + (Engine.get_process_frames() & 1)
+	if _cached_enemies_frame != f:
+		_cached_enemies_frame = f
+		_cached_enemies.clear()
+		for n in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(n):
+				_cached_enemies.append(n)
+	return _cached_enemies
+
+func get_cached_combat_targets() -> Array[Node]:
+	var f := Engine.get_physics_frames() * 2 + (Engine.get_process_frames() & 1)
+	if _cached_targets_frame != f:
+		_cached_targets_frame = f
+		_cached_targets.clear()
+		for n in get_cached_enemies():
+			if is_instance_valid(n):
+				_cached_targets.append(n)
+		for d in get_tree().get_nodes_in_group("destructibles"):
+			if is_instance_valid(d):
+				_cached_targets.append(d)
+	return _cached_targets
 
 func _load_pixelfx_bank() -> void:
 	if not FileAccess.file_exists(PIXELFX_MANIFEST_PATH):
@@ -172,7 +209,7 @@ func spawn_beam_pixelfx(
 
 ## 弹出伤害数字 (纯数字街头霓虹描边 + 抛物线弹跳 + 暴击钻石脉冲角标)
 func spawn_damage_number(world_pos: Vector2, amount: int, is_crit: bool = false, custom_color: Color = Color.WHITE) -> void:
-	if amount <= 0:
+	if amount <= 0 or _live_popups >= MAX_LIVE_POPUPS:
 		return
 	var parent := get_canvas()
 	if parent == null:
@@ -183,10 +220,15 @@ func spawn_damage_number(world_pos: Vector2, amount: int, is_crit: bool = false,
 	pop.is_crit = is_crit
 	pop.custom_color = custom_color
 	pop.z_index = 62 if is_crit else 60
+	pop.lightweight = _live_popups > 14
+	_live_popups += 1
+	pop.tree_exited.connect(func() -> void: _live_popups = maxi(0, _live_popups - 1))
 	parent.add_child(pop)
 
 ## 星野开火弹壳物理抛射 + 落地清脆叮当彩蛋 (PRD 3.1)
 func spawn_shell_casing(world_pos: Vector2, eject_dir: float, floor_y: float = 560.0) -> void:
+	if _live_shells >= MAX_LIVE_SHELLS:
+		return
 	var parent := get_canvas()
 	if parent == null:
 		return
@@ -195,29 +237,39 @@ func spawn_shell_casing(world_pos: Vector2, eject_dir: float, floor_y: float = 5
 	shell.vel = Vector2(eject_dir * randf_range(95.0, 175.0), randf_range(-240.0, -165.0))
 	shell.floor_y = floor_y
 	shell.z_index = 18
+	_live_shells += 1
+	shell.tree_exited.connect(func() -> void: _live_shells = maxi(0, _live_shells - 1))
 	parent.add_child(shell)
 
 ## 霓虹火花 / 受击飞溅 / 机械零件破碎特效 (PRD 3.2)
 func spawn_sparks(world_pos: Vector2, color: Color = COLOR_NEON_PINK, count: int = 12, speed_scale: float = 1.0, mechanical_debris: bool = false) -> void:
+	if _live_sparks >= MAX_LIVE_SPARKS:
+		return
 	var parent := get_canvas()
 	if parent == null:
 		return
 	var burst := SparkBurst.new()
 	burst.global_position = world_pos
 	burst.base_color = color
-	burst.particle_count = count
+	burst.particle_count = maxi(4, count / 2) if _live_sparks > 12 else count
 	burst.speed_mult = speed_scale
 	burst.has_debris = mechanical_debris
 	burst.z_index = 45
+	_live_sparks += 1
+	burst.tree_exited.connect(func() -> void: _live_sparks = maxi(0, _live_sparks - 1))
 	parent.add_child(burst)
 
 ## 角色冲刺/挥砍高帧率霓虹残影 (同时兼容 AnimatedSprite2D 与 Sprite2D!)
 func spawn_afterimage(source_sprites: Array, tint: Color = Color(1.0, 0.18, 0.62, 0.55)) -> void:
+	if _live_ghosts >= MAX_LIVE_GHOSTS:
+		return
 	var parent := get_canvas()
 	if parent == null:
 		return
 	var ghost_root := Node2D.new()
 	ghost_root.z_index = 8
+	_live_ghosts += 1
+	ghost_root.tree_exited.connect(func() -> void: _live_ghosts = maxi(0, _live_ghosts - 1))
 	parent.add_child(ghost_root)
 
 	for item in source_sprites:
@@ -353,49 +405,60 @@ class SparkBurst extends Node2D:
 	var particle_count: int = 12
 	var speed_mult: float = 1.0
 	var has_debris: bool = false
-	var _pts: Array[Dictionary] = []
+	var _pos := PackedVector2Array()
+	var _vel := PackedVector2Array()
+	var _sz := PackedFloat32Array()
+	var _gear: Array[bool] = []
+	var _col := PackedColorArray()
 	var _age: float = 0.0
 	var _max_life: float = 0.48
 
 	func _ready() -> void:
 		if has_debris:
 			_max_life = 0.75
+		_pos.resize(particle_count)
+		_vel.resize(particle_count)
+		_sz.resize(particle_count)
+		_gear.resize(particle_count)
+		_col.resize(particle_count)
 		for i in range(particle_count):
 			var ang := randf_range(0.0, TAU)
 			var spd := randf_range(110.0, 380.0) * speed_mult
 			var is_gear := has_debris and (i % 2 == 0)
-			_pts.append({
-				"pos": Vector2.ZERO,
-				"vel": Vector2(cos(ang), sin(ang)) * spd + (Vector2(0, -120.0) if is_gear else Vector2.ZERO),
-				"size": randf_range(4.0, 8.5) if is_gear else randf_range(2.5, 5.5),
-				"gear": is_gear,
-				"col": Color(0.55, 0.52, 0.72) if (is_gear and i % 4 == 0) else (Color(0.0, 0.94, 1.0) if i % 5 == 0 else base_color)
-			})
+			_pos[i] = Vector2.ZERO
+			_vel[i] = Vector2(cos(ang), sin(ang)) * spd + (Vector2(0, -120.0) if is_gear else Vector2.ZERO)
+			_sz[i] = randf_range(4.0, 8.5) if is_gear else randf_range(2.5, 5.5)
+			_gear[i] = is_gear
+			_col[i] = Color(0.55, 0.52, 0.72) if (is_gear and i % 4 == 0) else (Color(0.0, 0.94, 1.0) if i % 5 == 0 else base_color)
 
 	func _process(delta: float) -> void:
 		_age += delta
 		if _age >= _max_life:
 			queue_free()
 			return
-		for p in _pts:
-			if p["gear"]:
-				p["vel"].y += 780.0 * delta
+		var drag := 1.0 - 4.5 * delta
+		for i in range(_pos.size()):
+			var v := _vel[i]
+			if _gear[i]:
+				v.y += 780.0 * delta
 			else:
-				p["vel"] *= (1.0 - 4.5 * delta)
-			p["pos"] += p["vel"] * delta
+				v *= drag
+			_vel[i] = v
+			_pos[i] += v * delta
 		queue_redraw()
 
 	func _draw() -> void:
 		var t: float = 1.0 - (_age / _max_life)
-		for p in _pts:
-			var c: Color = p["col"]
-			c.a = clampf(t * 1.25, 0.0, 1.0)
-			var pos: Vector2 = p["pos"]
-			var sz: float = p["size"]
-			if p["gear"]:
+		var alpha := clampf(t * 1.25, 0.0, 1.0)
+		for i in range(_pos.size()):
+			var c := _col[i]
+			c.a = alpha
+			var pos := _pos[i]
+			var sz := _sz[i]
+			if _gear[i]:
 				draw_rect(Rect2(pos - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), c)
 			else:
-				var tail: Vector2 = pos - p["vel"].normalized() * (sz * 2.8 * t)
+				var tail := pos - _vel[i].normalized() * (sz * 2.8 * t)
 				draw_line(tail, pos, c, sz * 0.75)
 
 
@@ -404,13 +467,20 @@ class CyberDamagePopupNode extends Node2D:
 	var amount: int = 0
 	var is_crit: bool = false
 	var custom_color: Color = Color.WHITE
+	var lightweight: bool = false
 
 	const LIFETIME: float = 0.58
 	var _age: float = 0.0
 	var _vel: Vector2 = Vector2.ZERO
 	var _font_sz: int = 23
+	var _txt: String = ""
+	var _font: Font = null
 
 	func _ready() -> void:
+		_txt = str(amount)
+		_font = CyberUiTheme.get_num_font()
+		if _font == null:
+			_font = ThemeDB.fallback_font
 		_font_sz = (40 if amount >= 150 else 36) if is_crit else 23
 		var vx: float = randf_range(-46.0, 46.0)
 		var vy: float = -205.0 if is_crit else -160.0
@@ -442,18 +512,12 @@ class CyberDamagePopupNode extends Node2D:
 		if a <= 0.01:
 			return
 
-		var txt: String = str(amount)
-		var font: Font = CyberUiTheme.get_num_font()
-		if font == null:
-			font = ThemeDB.fallback_font
-
 		var shear_xform := Transform2D(Vector2(1.0, 0.0), Vector2(-0.16, 1.0), Vector2.ZERO)
 		draw_set_transform_matrix(shear_xform)
 
 		var box_w: float = 160.0
 		var pos_base := Vector2(-box_w * 0.5, float(_font_sz) * 0.35)
 
-		# 1. 暴击初现 0.16s 四角钻石星芒脉冲 (纯几何视觉冲击，不含任何文字!)
 		if is_crit and _age < 0.16:
 			var bu: float = _age / 0.16
 			var ba: float = (1.0 - bu) * 0.90
@@ -465,19 +529,16 @@ class CyberDamagePopupNode extends Node2D:
 				var p1 := Vector2.from_angle(ang) * br
 				draw_line(p0, p1, spark_c, 2.2 * (1.0 - bu * 0.5), true)
 
-		# 2. 柔和霓虹光晕底衬
-		var glow_col := Color(1.0, 0.52, 0.08, 0.26 * a) if is_crit else Color(0.08, 0.85, 1.0, 0.18 * a)
-		draw_circle(Vector2(0.0, -4.0), float(_font_sz) * (0.68 if is_crit else 0.52), glow_col)
+		if not lightweight:
+			var glow_col := Color(1.0, 0.52, 0.08, 0.26 * a) if is_crit else Color(0.08, 0.85, 1.0, 0.18 * a)
+			draw_circle(Vector2(0.0, -4.0), float(_font_sz) * (0.68 if is_crit else 0.52), glow_col)
 
-		# 3. 3D 硬边立体阴影偏移
 		var shadow_off := Vector2(2.6, 3.6) if is_crit else Vector2(1.8, 2.5)
-		draw_string(font, pos_base + shadow_off, txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, Color(0.03, 0.01, 0.09, 0.94 * a))
+		draw_string(_font, pos_base + shadow_off, _txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, Color(0.03, 0.01, 0.09, 0.94 * a))
 
-		# 4. 加粗浓墨描边
 		var outline_w: int = 9 if is_crit else 6
-		draw_string_outline(font, pos_base, txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, outline_w, Color(0.05, 0.02, 0.12, 0.98 * a))
+		draw_string_outline(_font, pos_base, _txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, outline_w, Color(0.05, 0.02, 0.12, 0.98 * a))
 
-		# 5. 高饱和主体填充 + 顶部高光渐变叠层
 		var fill_col: Color
 		if custom_color != Color.WHITE:
 			fill_col = Color(custom_color.r, custom_color.g, custom_color.b, a)
@@ -485,10 +546,11 @@ class CyberDamagePopupNode extends Node2D:
 			fill_col = Color(1.0, 0.80, 0.16, a)
 		else:
 			fill_col = Color(0.94, 0.99, 1.0, a)
-		draw_string(font, pos_base, txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, fill_col)
+		draw_string(_font, pos_base, _txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, fill_col)
 
-		var hi_col := Color(1.0, 0.97, 0.72, 0.92 * a) if is_crit else Color(1.0, 1.0, 1.0, 0.85 * a)
-		var hi_off := Vector2(0.0, -1.5) if is_crit else Vector2(0.0, -1.0)
-		draw_string(font, pos_base + hi_off, txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, hi_col)
+		if not lightweight:
+			var hi_col := Color(1.0, 0.97, 0.72, 0.92 * a) if is_crit else Color(1.0, 1.0, 1.0, 0.85 * a)
+			var hi_off := Vector2(0.0, -1.5) if is_crit else Vector2(0.0, -1.0)
+			draw_string(_font, pos_base + hi_off, _txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, hi_col)
 
 		draw_set_transform_matrix(Transform2D.IDENTITY)

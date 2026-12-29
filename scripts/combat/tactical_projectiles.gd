@@ -31,14 +31,42 @@ static func spawn_phantom_echo_mine(parent: Node2D, world_pos: Vector2, base_dmg
 	m.owner_player = owner_p
 	parent.add_child(m)
 
-static func spawn_ryan_magma_eruption(parent: Node2D, base_pos: Vector2, facing_dir: float, base_dmg: int, owner_p: Node2D = null) -> void:
-	for i in range(3):
-		var z := RyanMagmaPillarZone.new()
-		z.global_position = base_pos + Vector2(facing_dir * (82.0 + float(i) * 96.0), 0.0)
-		z.damage = base_dmg
-		z.delay = float(i) * 0.09
-		z.owner_player = owner_p
-		parent.add_child(z)
+static func spawn_ryan_magma_eruption(
+	parent: Node2D,
+	base_pos: Vector2,
+	facing_dir: float,
+	base_dmg: int,
+	owner_p: Node2D = null,
+	enable_burn_dot: bool = true
+) -> RyanMagmaPiranhaSwarm:
+	var fdir: float = -1.0 if facing_dir < 0.0 else 1.0
+	var ground_y: float = base_pos.y
+	var world := parent.get_world_2d()
+	if world != null and world.direct_space_state != null:
+		var q := PhysicsRayQueryParameters2D.create(base_pos + Vector2(0.0, -32.0), base_pos + Vector2(0.0, 260.0))
+		q.collision_mask = 8
+		q.collide_with_areas = false
+		var hit := world.direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			ground_y = float((hit["position"] as Vector2).y)
+	var ground_pos := Vector2(base_pos.x, ground_y)
+
+	var swarm := RyanMagmaPiranhaSwarm.new()
+	swarm.global_position = ground_pos
+	swarm.facing_dir = fdir
+	parent.add_child(swarm)
+
+	if base_dmg > 0:
+		var offsets: Array[float] = [65.0, 195.0, 325.0, 455.0]
+		for i in range(offsets.size()):
+			var z := RyanMagmaPillarZone.new()
+			z.global_position = ground_pos + Vector2(fdir * offsets[i], 0.0)
+			z.damage = base_dmg
+			z.delay = float(i) * 0.05
+			z.enable_burn_dot = enable_burn_dot
+			z.owner_player = owner_p
+			parent.add_child(z)
+	return swarm
 
 static func spawn_ryan_phantom_clone(parent: Node2D, origin_pos: Vector2, facing_dir: float, dmg: int, reach_x: float, owner_p: Node2D = null) -> void:
 	var cl := RyanPhantomCloneSlash.new()
@@ -86,8 +114,59 @@ static func spawn_hoshino_cryo_shatter(parent: Node2D, center_pos: Vector2, dmg:
 	cr.owner_player = owner_p
 	parent.add_child(cr)
 
+static func spawn_ryan_twin_vortex(parent: Node2D, origin_pos: Vector2, facing_dir: float, dmg: int, owner_p: Node2D = null) -> void:
+	for s_i in range(2):
+		var v := RyanCrimsonVortex.new()
+		v.global_position = origin_pos + Vector2(facing_dir * 38.0, -34.0 - float(s_i) * 32.0)
+		v.facing_dir = facing_dir
+		v.damage = dmg
+		v.phase_off = float(s_i) * PI
+		v.owner_player = owner_p
+		parent.add_child(v)
+
+static func spawn_ryan_soul_pillar(parent: Node2D, world_pos: Vector2, dmg: int, owner_p: Node2D = null) -> void:
+	var p := RyanSoulPillarZone.new()
+	p.global_position = world_pos
+	p.damage = dmg
+	p.owner_player = owner_p
+	parent.add_child(p)
+
+static func spawn_ryan_afterimage_slash(parent: Node2D, world_pos: Vector2, delay_s: float, dmg: int, owner_p: Node2D = null) -> void:
+	var a := RyanAfterimageSlash.new()
+	a.global_position = world_pos
+	a.delay = delay_s
+	a.damage = dmg
+	a.owner_player = owner_p
+	parent.add_child(a)
+
+static func spawn_ryan_gravity_collapse(parent: Node2D, center_pos: Vector2, dmg: int, owner_p: Node2D = null) -> void:
+	var g := RyanGravityCollapseVfx.new()
+	g.global_position = center_pos
+	g.damage = dmg
+	g.owner_player = owner_p
+	parent.add_child(g)
+
+static func spawn_hoshino_acid_cloud(parent: Node2D, center_pos: Vector2, spread_stacks: int, dmg: int, owner_p: Node2D = null) -> void:
+	var c := HoshinoAcidCloudVfx.new()
+	c.global_position = center_pos
+	c.spread_stacks = spread_stacks
+	c.damage = dmg
+	c.owner_player = owner_p
+	parent.add_child(c)
+
+static func spawn_hoshino_orbital_beacon(parent: Node2D, target_pos: Vector2, track_boss: Node2D, dmg: int, owner_p: Node2D = null) -> void:
+	var o := HoshinoOrbitalStrikeNode.new()
+	o.global_position = target_pos
+	o.tracked_boss = track_boss
+	o.damage = dmg
+	o.owner_player = owner_p
+	parent.add_child(o)
+
 
 class EmpGrenadeNode extends Node2D:
+	signal grenade_detonated(world_pos: Vector2)
+	signal explosion_finished
+
 	const ROLL_SPEED: float = 560.0 # 贴地水平高速滚行速度 (px/s)
 	const DROP_GRAVITY: float = 2600.0 # 空中投掷/滚落平台边缘时的纯向下贴地重力 (px/s^2)
 	const GROUND_CLEARANCE: float = 13.0 # 手雷旋转中心相对地面/平台顶面的贴地离地间隙 (px)
@@ -96,6 +175,7 @@ class EmpGrenadeNode extends Node2D:
 	const GRENADE_RADIUS: float = 9.0 # 实心竖直墙体扫掠判定半径 (px)
 	const ENEMY_HIT_RADIUS: float = 36.0 # 敌人/可破坏机关连续线段胶囊碰撞判定半径 (px)
 	const MAX_SUBSTEP_PX: float = 10.0 # 抗穿模时间子步的最大单步位移上限 (px)
+	const EXPLOSION_DURATION: float = 0.56 # 5 层赛博电磁爆炸演出总时长 (s)
 	const TEX_EMP_STRIP := preload("res://assets/sprites/vfx/emp_grenade_strip.png")
 
 	var vel: Vector2 = Vector2.ZERO
@@ -206,7 +286,7 @@ class EmpGrenadeNode extends Node2D:
 
 	## 连续线段-胶囊体扫掠检测：防止手雷高速滚行时漏判或穿透薄目标
 	func _sweep_enemies_and_destructibles(p0: Vector2, p1: Vector2) -> Dictionary:
-		var nodes := get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles")
+		var nodes := VfxManager.get_cached_combat_targets()
 		for node in nodes:
 			if not is_instance_valid(node) or not (node is Node2D):
 				continue
@@ -408,7 +488,10 @@ class EmpGrenadeNode extends Node2D:
 			if SaveManager.has_chip("hoshino_nano_barrier") and owner_player.has_method("apply_leech_heal"):
 				owner_player.call("apply_leech_heal", 5.0)
 
+		grenade_detonated.emit(global_position)
+
 	func _on_explosion_finished() -> void:
+		explosion_finished.emit()
 		queue_free()
 
 
@@ -705,8 +788,7 @@ class EmpLayeredExplosionVfx extends Node2D:
 		var u_total: float = clampf(_t / DURATION, 0.0, 1.0)
 
 		# --- LAYER 5 (Backmost): 余韵烟雾层 (#231D42 / #3B2E63, 0.04s ~ 0.56s) ---
-		# 真实像素爆轰承担烟团主体；保留地面冲击环、电弧与金属碎屑，避免矢量圆遮住像素帧。
-		for sm in (_after_smoke if not VfxManager.has_pixelfx("barrel_boom") else []):
+		for sm in _after_smoke:
 			var d0: float = float(sm["delay"])
 			if _t < d0:
 				continue
@@ -717,7 +799,7 @@ class EmpLayeredExplosionVfx extends Node2D:
 			draw_circle(sm["pos"], sr, scol)
 
 		# --- LAYER 1A (Dome): 半透明青蓝 EMP 球形能量罩与柔和外晕 (0.00s ~ 0.38s) ---
-		if _t < 0.38 and not VfxManager.has_pixelfx("emp_nova"):
+		if _t < 0.38:
 			var du: float = clampf(_t / 0.38, 0.0, 1.0)
 			var d_ease: float = 1.0 - pow(1.0 - du, 3.0)
 			var d_fade: float = 1.0 - pow(du, 1.55)
@@ -731,7 +813,7 @@ class EmpLayeredExplosionVfx extends Node2D:
 			var bu: float = clampf(_t / 0.48, 0.0, 1.0)
 			var b_ease: float = 1.0 - pow(1.0 - bu, 4.0)
 			var b_alpha: float = 1.0 if bu < 0.42 else clampf((1.0 - bu) / 0.58, 0.0, 1.0)
-			for bs in (_blast_smoke if not VfxManager.has_pixelfx("barrel_boom") else []):
+			for bs in _blast_smoke:
 				var bp: Vector2 = (bs["dir"] as Vector2) * float(bs["dist"]) * b_ease
 				var br: float = float(bs["r"]) * lerpf(0.58, 1.24, b_ease)
 				draw_circle(bp, br, Color(0.118, 0.086, 0.157, 0.92 * b_alpha)) # #1E1628 外烟壳
@@ -752,7 +834,7 @@ class EmpLayeredExplosionVfx extends Node2D:
 				draw_line(p_a, p_b, edge_c, 1.4, true)
 
 		# --- LAYER 1B (Core Center): 中心高亮度白黄/橙红/品红核心闪光从烟雾中心迸出 (0.00s ~ 0.34s) ---
-		if _t < 0.34 and not VfxManager.has_pixelfx("barrel_boom"):
+		if _t < 0.34:
 			var cu: float = clampf(_t / 0.34, 0.0, 1.0)
 			var c_fade: float = 1.0 - pow(cu, 1.55)
 			var core_r: float = lerpf(48.0, 14.0, cu) * scale_mult
@@ -870,55 +952,833 @@ class EmpParryLingeringField extends Node2D:
 # 雷恩专属卡片技能实体组 (熔岩裂隙 / 幻影剑魂 / 御剑飞刃 / 见切天罚 / 旋风斩 / 居合痕)
 # =========================================================================
 class RyanMagmaPillarZone extends Node2D:
-	var damage: int = 44
+	var damage: int = 82
 	var delay: float = 0.0
+	var enable_burn_dot: bool = true
 	var owner_player: Node2D = null
 	var _age: float = 0.0
 	var _erupted: bool = false
 	var _burn_tick: float = 0.0
-	const TOTAL_LIFE: float = 3.55
-
-	func _ready() -> void:
-		z_index = 26
+	const HALF_WIDTH: float = 68.0
+	const PIRANHA_ACTIVE_LIFE: float = 2.82
+	const DOT_LIFE: float = 3.65
+	const BURST_LIFE: float = 2.85
+	const BITE_INTERVAL: float = 0.42
 
 	func _process(delta: float) -> void:
 		_age += delta
-		if _age >= TOTAL_LIFE:
+		var total_life: float = DOT_LIFE if enable_burn_dot else BURST_LIFE
+		if _age >= total_life:
 			queue_free()
 			return
 		if not _erupted and _age >= delay:
 			_erupted = true
-			VfxManager.spawn_pixelfx("skill_rising_pillar", global_position, 1.55, false, 0.0, Color(1.45, 0.58, 0.16, 1.0))
-			VfxManager.spawn_sparks(global_position + Vector2(0.0, -32.0), Color(1.0, 0.42, 0.14), 10, 1.05)
-			AudioSynth.play_sfx("explode", 1.15, 1.32, -8.0)
+			_burn_tick = BITE_INTERVAL
 			for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
 				if is_instance_valid(node) and node is Node2D and node.has_method("take_damage"):
 					var npos := (node as Node2D).global_position
-					if absf(npos.x - global_position.x) <= 56.0 and absf(npos.y - global_position.y) <= 135.0:
-						node.take_damage(damage, Vector2(0.0, -290.0), true, 0.24, 34.0, true, global_position.x)
+					if absf(npos.x - global_position.x) <= HALF_WIDTH and npos.y >= global_position.y - 315.0 and npos.y <= global_position.y + 48.0:
+						node.take_damage(damage, Vector2(0.0, -290.0), true, 0.24, 38.0, true, global_position.x)
 		if _erupted:
 			_burn_tick -= delta
 			if _burn_tick <= 0.0:
-				_burn_tick = 0.55
-				for e in get_tree().get_nodes_in_group("enemies"):
-					if is_instance_valid(e) and e is Node2D and e.has_method("take_damage"):
-						var ep := (e as Node2D).global_position
-						if absf(ep.x - global_position.x) <= 58.0 and absf(ep.y - global_position.y) <= 44.0:
-							if e.has_method("apply_slow"):
-								e.call("apply_slow", 0.35, 0.75)
-							e.take_damage(maxi(8, int(float(damage) * 0.28)), Vector2.ZERO, false, 0.02, 10.0, true, global_position.x)
+				if _age <= PIRANHA_ACTIVE_LIFE:
+					_burn_tick = BITE_INTERVAL
+					var bite_dmg: int = maxi(14, int(float(damage) * 0.45))
+					for e in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
+						if is_instance_valid(e) and e is Node2D and e.has_method("take_damage") and e.get("is_dead_ragdoll") != true:
+							var ep := (e as Node2D).global_position
+							if absf(ep.x - global_position.x) <= HALF_WIDTH and ep.y >= global_position.y - 315.0 and ep.y <= global_position.y + 48.0:
+								if enable_burn_dot and e.has_method("apply_slow"):
+									e.call("apply_slow", 0.35, 0.75)
+								e.take_damage(bite_dmg, Vector2.ZERO, false, 0.04, 14.0, true, global_position.x)
+				elif enable_burn_dot:
+					_burn_tick = 0.50
+					var ember_dmg: int = maxi(12, int(float(damage) * 0.34))
+					for e in get_tree().get_nodes_in_group("enemies"):
+						if is_instance_valid(e) and e is Node2D and e.has_method("take_damage") and e.get("is_dead_ragdoll") != true:
+							var ep := (e as Node2D).global_position
+							if absf(ep.x - global_position.x) <= HALF_WIDTH and absf(ep.y - global_position.y) <= 48.0:
+								if e.has_method("apply_slow"):
+									e.call("apply_slow", 0.35, 0.75)
+								e.take_damage(ember_dmg, Vector2.ZERO, false, 0.02, 10.0, true, global_position.x)
+
+
+class RyanMagmaPiranhaSwarm extends Node2D:
+	const TEX_CRATER: Texture2D = preload("res://assets/sprites/vfx/ryan_ult_magma_crater.png")
+	const TEX_FISSURE: Texture2D = preload("res://assets/sprites/vfx/ryan_magma_fissure_decal.png")
+	const TEX_MOLTEN_PIRANHA: Texture2D = preload("res://assets/sprites/vfx/ryan_molten_orange_piranha.png")
+	const TEX_FLAME_BOUQUET: Texture2D = preload("res://assets/sprites/vfx/ryan_flame_bouquet.png")
+	const TEX_FLAME_CLUMP: Texture2D = preload("res://assets/sprites/vfx/ryan_flame_clump.png")
+	const SFX_PIRANHA_SWARM: AudioStreamWAV = preload("res://assets/audio/lava_piranha_swarm_user.wav")
+
+	const ACTIVE_LEAP_WINDOW: float = 2.88
+	const RELAUNCH_CUTOFF: float = 2.10
+	const FADE_START: float = 2.94
+	const DURATION: float = 3.38
+	const SMALL_COUNT: int = 30
+	const LEADER_COUNT: int = 2
+	const COLUMN_COUNT: int = 20
+	const GRAVITY_Y: float = 1350.0
+	const BASE_SPRITE_ANGLE: float = -0.36
+	const MOUTH_UV := Vector2(0.809, 0.300)
+	const TRAIL_POINTS: int = 5
+	const MAX_SMOKE: int = 26
+	const MAX_CROWNS: int = 36
+	const MAX_BLOBS: int = 260
+	const MAX_FLAMELETS: int = 48
+
+	var facing_dir: float = 1.0
+	var fish_list: Array[Dictionary] = []
+	var last_dive_time: float = 0.0
+	var total_splash_count: int = 0
+
+	var _t: float = 0.0
+	var _sfx_player: AudioStreamPlayer = null
+	var _rng := RandomNumberGenerator.new()
+	var _steam_clouds: Array[Dictionary] = []
+	var _smoke_puffs: Array[Dictionary] = []
+	var _base_billows: Array[Dictionary] = []
+	var _scatter_flames: Array[Dictionary] = []
+	var _blisters: Array[Dictionary] = []
+	var _crown_splashes: Array[Dictionary] = []
+	var _blobs: Array[Dictionary] = []
+	var _rings: Array[Dictionary] = []
+	var _flamelets: Array[Dictionary] = []
+	var _sparks: Array[Dictionary] = []
+	var _shards: Array[Dictionary] = []
+	var _droplets: Array[Dictionary] = []
+
+	func _ready() -> void:
+		z_index = 28
+		_rng.randomize()
+		var sfx_wav: AudioStreamWAV = SFX_PIRANHA_SWARM
+		sfx_wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
+		_sfx_player = AudioStreamPlayer.new()
+		_sfx_player.stream = sfx_wav
+		_sfx_player.volume_db = -1.0
+		add_child(_sfx_player)
+		_sfx_player.play()
+		_init_swarm()
+
+	func get_audio_player() -> AudioStreamPlayer:
+		return _sfx_player
+
+	func get_fish_count() -> int:
+		return fish_list.size()
+
+	func get_leader_count() -> int:
+		var c: int = 0
+		for f in fish_list:
+			if f["is_leader"]:
+				c += 1
+		return c
+
+	func get_double_jump_count() -> int:
+		var c: int = 0
+		for f in fish_list:
+			if int(f["max_jumps"]) >= 2:
+				c += 1
+		return c
+
+	func get_total_splash_count() -> int:
+		return total_splash_count
+
+	func _crater_cx() -> float:
+		return facing_dir * 260.0
+
+	func _init_swarm() -> void:
+		var cx: float = _crater_cx()
+
+		# 1. Flanking cool slate-blue floor steam clouds (22 clouds)
+		for i in range(22):
+			var side: float = -1.0 if i % 2 == 0 else 1.0
+			_steam_clouds.append({
+				"side": side,
+				"x": cx + side * _rng.randf_range(145.0, 460.0),
+				"y": _rng.randf_range(-95.0, 6.0),
+				"vx": side * _rng.randf_range(16.0, 42.0),
+				"vy": _rng.randf_range(-16.0, -4.0),
+				"rx": _rng.randf_range(42.0, 88.0),
+				"ry": _rng.randf_range(20.0, 42.0),
+				"alpha": _rng.randf_range(0.10, 0.19),
+			})
+
+		# 2. 18 churning short-lived curly flame bouquets at the crater mouth
+		for _i in range(18):
+			var bw: Dictionary = {}
+			_respawn_billow(bw, true)
+			_base_billows.append(bw)
+
+		# 3. 74 physics-driven dispersing flame clumps across a wide 148 deg fan
+		for _i in range(74):
+			var w: Dictionary = {}
+			_respawn_wisp(w, true)
+			_scatter_flames.append(w)
+
+		# 4. 24 bubbling molten blisters along the crater floor
+		for i in range(24):
+			var bl: Dictionary = {}
+			_respawn_blister(bl, true)
+			_blisters.append(bl)
+
+		# 5. 64 radial flying ember sparks
+		for i in range(64):
+			var sp: Dictionary = {}
+			_respawn_spark(sp, true)
+			_sparks.append(sp)
+
+		# 6. 16 shattered obsidian rock shards on opening ground breach
+		for i in range(16):
+			var ang: float = _rng.randf_range(-PI * 0.86, -PI * 0.14)
+			var spd: float = _rng.randf_range(240.0, 580.0)
+			_shards.append({
+				"pos": Vector2(cx + _rng.randf_range(-82.0, 82.0), -2.0),
+				"vel": Vector2(cos(ang) * spd, sin(ang) * spd - _rng.randf_range(40.0, 120.0)),
+				"sz": _rng.randf_range(4.0, 10.0),
+				"rot": _rng.randf_range(0.0, TAU),
+				"vrot": _rng.randf_range(-14.0, 14.0),
+				"age": 0.0,
+				"life": _rng.randf_range(0.50, 0.96),
+			})
+
+		# 7. Opening warm smoke puffs + crown bursts
+		for _i in range(6):
+			_spawn_smoke_puff(cx + _rng.randf_range(-130.0, 130.0), _rng.randf_range(-14.0, 0.0))
+		_spawn_crown_splash(cx - 56.0, 0.78)
+		_spawn_crown_splash(cx + 56.0, 0.78)
+		_spawn_crown_splash(cx, 1.05)
+
+		# 8. Two-tier 32-fish launch: 20 steep central-column + 12 wide-sweeping hero/leader fish
+		var total: int = SMALL_COUNT + LEADER_COUNT
+		for i in range(total):
+			var is_leader: bool = i >= SMALL_COUNT
+			var is_hero: bool = i >= COLUMN_COUNT
+			var hero_idx: int = i - COLUMN_COUNT
+			var slot_u: float = (float(i) + 0.5) / float(COLUMN_COUNT) if not is_hero else ((0.14 if hero_idx % 2 == 0 else 0.86) + _rng.randf_range(-0.08, 0.08))
+			var f: Dictionary = {
+				"is_leader": is_leader,
+				"is_hero": is_hero,
+				"hero_side": -1.0 if hero_idx % 2 == 0 else 1.0,
+				"slot_u": clampf(slot_u, 0.04, 0.96),
+				"jump_idx": 0,
+				"max_jumps": 5,
+				"phase": _rng.randf_range(0.0, TAU),
+				"trail": [] as Array[Vector2],
+			}
+			_launch_fountain_fish(f, float(f["slot_u"]), true, i < 14)
+			fish_list.append(f)
+
+	func _respawn_billow(bw: Dictionary, pre_age: bool) -> void:
+		var u: float = _rng.randf()
+		var center_w: float = 1.0 - absf(u - 0.5) * 2.0
+		var x0: float = _crater_cx() + lerpf(-96.0, 96.0, u) + _rng.randf_range(-10.0, 10.0)
+		var y0: float = _rng.randf_range(4.0, 14.0)
+		var tilt: float = lerpf(-0.62, 0.62, u) + _rng.randf_range(-0.12, 0.12)
+		var dir := Vector2(sin(tilt), -cos(tilt))
+		var spd: float = _rng.randf_range(75.0, 165.0)
+		var life: float = _rng.randf_range(0.36, 0.64)
+		var age: float = _rng.randf_range(0.0, life) if pre_age else 0.0
+		bw["pos"] = Vector2(x0, y0) + dir * (spd * age)
+		bw["vel"] = dir * spd
+		bw["w"] = _rng.randf_range(68.0, 116.0)
+		bw["h"] = lerpf(78.0, 142.0, center_w * 0.65 + _rng.randf() * 0.35)
+		bw["tilt"] = tilt
+		bw["flip"] = _rng.randf() < 0.5
+		bw["sway_ph"] = _rng.randf_range(0.0, TAU)
+		bw["age"] = age
+		bw["life"] = life
+
+	func _respawn_wisp(w: Dictionary, pre_age: bool) -> void:
+		var u: float = clampf(0.5 + _rng.randfn(0.0, 0.22), 0.0, 1.0) if _rng.randf() < 0.55 else _rng.randf()
+		var ang: float = lerpf(-PI * 0.91, -PI * 0.09, u) + _rng.randf_range(-0.10, 0.10)
+		var spd: float = _rng.randf_range(210.0, 490.0)
+		var drag: float = _rng.randf_range(1.45, 2.35)
+		var life: float = _rng.randf_range(0.42, 0.88)
+		var age: float = _rng.randf_range(0.0, life) if pre_age else 0.0
+		var p0 := Vector2(_crater_cx() + lerpf(-96.0, 96.0, u), _rng.randf_range(-6.0, 8.0))
+		var v0 := Vector2(cos(ang), sin(ang)) * spd
+		if pre_age:
+			var eff_t: float = (1.0 - exp(-drag * age)) / drag
+			w["pos"] = p0 + v0 * eff_t + Vector2(0.0, 45.0 * age * age)
+			w["vel"] = v0 * exp(-drag * age) + Vector2(0.0, 90.0 * age)
+		else:
+			w["pos"] = p0
+			w["vel"] = v0
+		w["drag"] = drag
+		w["sz"] = _rng.randf_range(24.0, 58.0)
+		w["curl_amp"] = _rng.randf_range(-85.0, 85.0)
+		w["curl_freq"] = _rng.randf_range(6.0, 12.0)
+		w["ph"] = _rng.randf_range(0.0, TAU)
+		w["rot_off"] = _rng.randf_range(-0.45, 0.45)
+		w["flip"] = _rng.randf() < 0.5
+		w["age"] = age
+		w["life"] = life
+
+	func _respawn_blister(bl: Dictionary, pre_age: bool) -> void:
+		var life: float = _rng.randf_range(0.28, 0.62)
+		bl["x"] = _crater_cx() + _rng.randf_range(-195.0, 195.0)
+		bl["y"] = _rng.randf_range(-2.0, 12.0)
+		bl["max_r"] = _rng.randf_range(6.0, 16.0)
+		bl["age"] = _rng.randf_range(0.0, life) if pre_age else 0.0
+		bl["life"] = life
+
+	func _respawn_spark(sp: Dictionary, pre_age: bool) -> void:
+		var u: float = _rng.randf()
+		var ang: float = lerpf(-PI * 0.86, -PI * 0.14, u)
+		var spd: float = _rng.randf_range(250.0, 700.0)
+		var life: float = _rng.randf_range(0.40, 0.90)
+		var age: float = _rng.randf_range(0.0, life) if pre_age else 0.0
+		var p0 := Vector2(_crater_cx() + lerpf(-90.0, 90.0, u), _rng.randf_range(-4.0, 8.0))
+		var vel := Vector2(cos(ang) * spd, sin(ang) * spd)
+		sp["pos"] = p0 + vel * age + Vector2(0.0, 0.5 * 460.0 * age * age)
+		sp["vel"] = vel + Vector2(0.0, 460.0 * age)
+		sp["r"] = _rng.randf_range(1.5, 3.5)
+		sp["age"] = age
+		sp["life"] = life
+
+	func _launch_fountain_fish(f: Dictionary, slot_u: float, first_wave: bool, pre_launch: bool = false) -> void:
+		var cx: float = _crater_cx()
+		var x_min: float = minf(0.0, facing_dir * 520.0) + 8.0
+		var x_max: float = maxf(0.0, facing_dir * 520.0) - 8.0
+		var is_leader: bool = bool(f["is_leader"])
+		var is_hero: bool = bool(f["is_hero"])
+
+		var ang: float
+		var spd: float
+		var x0: float
+		if is_hero:
+			var side: float = float(f["hero_side"])
+			x0 = clampf(cx + side * _rng.randf_range(18.0, 78.0), x_min, x_max)
+			ang = deg_to_rad(_rng.randf_range(-136.0, -108.0) if side < 0.0 else _rng.randf_range(-72.0, -44.0))
+			spd = _rng.randf_range(710.0, 920.0)
+		else:
+			x0 = clampf(cx + lerpf(-68.0, 68.0, slot_u) + _rng.randf_range(-10.0, 10.0), x_min, x_max)
+			ang = deg_to_rad(lerpf(-118.0, -62.0, slot_u) + _rng.randf_range(-4.0, 4.0))
+			spd = _rng.randf_range(660.0, 980.0)
+		var y0: float = _rng.randf_range(-2.0, 8.0)
+		var vel := Vector2(cos(ang), sin(ang)) * spd
+
+		# Keep final relaunched waves finishing cleanly around ~2.85s (accounting for relaunch delay)
+		var relaunch_delay: float = 0.0 if first_wave else _rng.randf_range(0.02, 0.09)
+		if not first_wave:
+			var rem_t: float = maxf(0.32, ACTIVE_LEAP_WINDOW + 0.04 - _t - relaunch_delay)
+			var max_vy: float = rem_t * GRAVITY_Y * 0.5
+			if absf(vel.y) > max_vy:
+				var sc: float = max_vy / maxf(1.0, absf(vel.y))
+				vel *= sc
+
+		var flight_t: float = maxf(0.18, (2.0 * absf(vel.y)) / GRAVITY_Y)
+		var x1_raw: float = x0 + vel.x * flight_t
+		if x1_raw < x_min:
+			vel.x = (x_min - x0) / flight_t
+		elif x1_raw > x_max:
+			vel.x = (x_max - x0) / flight_t
+		var x1: float = clampf(x0 + vel.x * flight_t, x_min, x_max)
+
+		var sz: float
+		if is_leader:
+			sz = _rng.randf_range(48.0, 54.0)
+		elif is_hero:
+			sz = _rng.randf_range(38.0, 46.0)
+		else:
+			sz = _rng.randf_range(28.0, 38.0)
+		var trail: Array[Vector2] = f["trail"]
+		trail.clear()
+
+		f["size"] = sz
+		f["x0"] = x0
+		f["x1"] = x1
+		f["pos"] = Vector2(x0, y0)
+		f["vel"] = vel
+		f["age"] = 0.0
+		if first_wave:
+			if pre_launch:
+				var adv: float = _rng.randf_range(0.05, 0.52)
+				for k in range(TRAIL_POINTS):
+					var tk: float = maxf(0.0, adv - float(TRAIL_POINTS - 1 - k) * 0.022)
+					trail.push_front(Vector2(x0, y0) + vel * tk + Vector2(0.0, 0.5 * GRAVITY_Y * tk * tk))
+				f["pos"] = Vector2(x0, y0) + vel * adv + Vector2(0.0, 0.5 * GRAVITY_Y * adv * adv)
+				f["vel"] = vel + Vector2(0.0, GRAVITY_Y * adv)
+				f["age"] = adv
+				f["delay"] = 0.0
+				f["active"] = true
+			else:
+				f["delay"] = _rng.randf_range(0.04, 0.58)
+				f["active"] = false
+		else:
+			f["delay"] = _t + relaunch_delay
+			f["active"] = false
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= DURATION:
+			queue_free()
+			return
+
+		var fade: float = _fade_alpha()
+		if _t >= FADE_START and is_instance_valid(_sfx_player) and _sfx_player.playing:
+			_sfx_player.volume_db = linear_to_db(maxf(0.02, fade)) - 1.0
+
+		var cx: float = _crater_cx()
+		for st in _steam_clouds:
+			st["x"] = float(st["x"]) + float(st["vx"]) * delta
+			st["y"] = float(st["y"]) + float(st["vy"]) * delta
+			if absf(float(st["x"]) - cx) > 480.0 or float(st["y"]) < -115.0:
+				var sd: float = float(st["side"])
+				st["x"] = cx + sd * _rng.randf_range(135.0, 260.0)
+				st["y"] = _rng.randf_range(-38.0, 6.0)
+
+		var kept_sm: Array[Dictionary] = []
+		for sm in _smoke_puffs:
+			sm["age"] = float(sm["age"]) + delta
+			if float(sm["age"]) < float(sm["life"]):
+				sm["pos"] = (sm["pos"] as Vector2) + (sm["vel"] as Vector2) * delta
+				kept_sm.append(sm)
+		_smoke_puffs = kept_sm
+
+		for bw in _base_billows:
+			bw["age"] = float(bw["age"]) + delta
+			if float(bw["age"]) >= float(bw["life"]):
+				if _t < FADE_START:
+					_respawn_billow(bw, false)
+			else:
+				var bv: Vector2 = (bw["vel"] as Vector2) * exp(-1.4 * delta)
+				bw["vel"] = bv
+				bw["pos"] = (bw["pos"] as Vector2) + bv * delta
+
+		for w in _scatter_flames:
+			w["age"] = float(w["age"]) + delta
+			if float(w["age"]) >= float(w["life"]):
+				if _t < FADE_START:
+					_respawn_wisp(w, false)
+			else:
+				var wa: float = float(w["age"])
+				var wu: float = clampf(wa / float(w["life"]), 0.0, 1.0)
+				var wv: Vector2 = (w["vel"] as Vector2) * exp(-float(w["drag"]) * delta)
+				wv.y += lerpf(-95.0, 185.0, wu) * delta
+				var wnrm := Vector2(-wv.y, wv.x)
+				var wlen: float = wnrm.length()
+				if wlen > 1.0:
+					wv += (wnrm / wlen) * (sin(wa * float(w["curl_freq"]) + float(w["ph"])) * float(w["curl_amp"]) * delta)
+				var wp: Vector2 = (w["pos"] as Vector2) + wv * delta
+				wp.y = minf(wp.y, 10.0)
+				w["vel"] = wv
+				w["pos"] = wp
+
+		for bl in _blisters:
+			bl["age"] = float(bl["age"]) + delta
+			if float(bl["age"]) >= float(bl["life"]):
+				if _t < FADE_START:
+					_respawn_blister(bl, false)
+
+		for sp in _sparks:
+			sp["age"] = float(sp["age"]) + delta
+			if float(sp["age"]) >= float(sp["life"]):
+				if _t < FADE_START:
+					_respawn_spark(sp, false)
+			else:
+				sp["vel"] = (sp["vel"] as Vector2) + Vector2(0.0, 460.0 * delta)
+				sp["pos"] = (sp["pos"] as Vector2) + (sp["vel"] as Vector2) * delta
+
+		var kept_cs: Array[Dictionary] = []
+		for cs in _crown_splashes:
+			cs["age"] = float(cs["age"]) + delta
+			if float(cs["age"]) < float(cs["life"]):
+				var lobes: Array = cs["lobes"]
+				for lb in lobes:
+					var lv: Vector2 = lb["vel"]
+					lv.y += 820.0 * delta
+					lv.x *= exp(-2.2 * delta)
+					var lp: Vector2 = (lb["pos"] as Vector2) + lv * delta
+					lp.y = minf(lp.y, 6.0)
+					lb["vel"] = lv
+					lb["pos"] = lp
+				kept_cs.append(cs)
+		_crown_splashes = kept_cs
+
+		var kept_b: Array[Dictionary] = []
+		for b in _blobs:
+			b["age"] = float(b["age"]) + delta
+			if float(b["age"]) < float(b["life"]):
+				var v: Vector2 = (b["vel"] as Vector2) + Vector2(0.0, 960.0 * delta)
+				var p: Vector2 = (b["pos"] as Vector2) + v * delta
+				b["vel"] = v
+				b["pos"] = p
+				if p.y <= 10.0:
+					kept_b.append(b)
+		_blobs = kept_b
+
+		var kept_r: Array[Dictionary] = []
+		for rg in _rings:
+			rg["age"] = float(rg["age"]) + delta
+			if float(rg["age"]) < float(rg["life"]):
+				kept_r.append(rg)
+		_rings = kept_r
+
+		var kept_fl: Array[Dictionary] = []
+		for fl in _flamelets:
+			fl["age"] = float(fl["age"]) + delta
+			if float(fl["age"]) < float(fl["life"]):
+				kept_fl.append(fl)
+		_flamelets = kept_fl
+
+		var kept_s: Array[Dictionary] = []
+		for sh in _shards:
+			sh["age"] = float(sh["age"]) + delta
+			if float(sh["age"]) < float(sh["life"]):
+				var v: Vector2 = (sh["vel"] as Vector2) + Vector2(0.0, 1180.0 * delta)
+				var p: Vector2 = (sh["pos"] as Vector2) + v * delta
+				sh["vel"] = v
+				sh["pos"] = p
+				sh["rot"] = float(sh["rot"]) + float(sh["vrot"]) * delta
+				if p.y <= 14.0:
+					kept_s.append(sh)
+		_shards = kept_s
+
+		var kept_d: Array[Dictionary] = []
+		for d in _droplets:
+			d["age"] = float(d["age"]) + delta
+			if float(d["age"]) < float(d["life"]):
+				var v: Vector2 = (d["vel"] as Vector2) + Vector2(0.0, 960.0 * delta)
+				var p: Vector2 = (d["pos"] as Vector2) + v * delta
+				d["vel"] = v
+				d["pos"] = p
+				if p.y <= 8.0:
+					kept_d.append(d)
+		_droplets = kept_d
+
+		for f in fish_list:
+			if not bool(f["active"]):
+				if _t >= float(f["delay"]) and _t <= ACTIVE_LEAP_WINDOW:
+					f["active"] = true
+					f["age"] = 0.0
+					_spawn_crown_splash(float(f["x0"]), 0.68 if bool(f["is_leader"]) else 0.44)
+				continue
+			f["age"] = float(f["age"]) + delta
+			var v: Vector2 = (f["vel"] as Vector2) + Vector2(0.0, GRAVITY_Y * delta)
+			var p: Vector2 = (f["pos"] as Vector2) + v * delta
+			f["vel"] = v
+			f["pos"] = p
+			var trail: Array[Vector2] = f["trail"]
+			trail.push_front(p)
+			while trail.size() > TRAIL_POINTS:
+				trail.pop_back()
+			if p.y >= 6.0 and v.y > 0.0:
+				last_dive_time = maxf(last_dive_time, _t)
+				_spawn_dive_splash(p.x, bool(f["is_leader"]))
+				f["jump_idx"] = int(f["jump_idx"]) + 1
+				if int(f["jump_idx"]) < int(f["max_jumps"]) and _t <= RELAUNCH_CUTOFF:
+					var next_slot: float = clampf(float(f["slot_u"]) + _rng.randf_range(-0.08, 0.08), 0.02, 0.98)
+					if bool(f["is_hero"]):
+						f["hero_side"] = -float(f["hero_side"])
+					_launch_fountain_fish(f, next_slot, false, false)
+				else:
+					f["active"] = false
+
 		queue_redraw()
 
-	func _draw() -> void:
-		if not _erupted:
+	func _spawn_smoke_puff(sx: float, sy: float) -> void:
+		if _smoke_puffs.size() >= MAX_SMOKE:
 			return
-		var rem: float = clampf((TOTAL_LIFE - _age) / (TOTAL_LIFE - delay), 0.0, 1.0)
-		draw_rect(Rect2(-46.0, -8.0, 92.0, 10.0), Color(1.0, 0.32, 0.08, 0.48 * rem), true)
-		draw_line(Vector2(-44.0, -2.0), Vector2(44.0, -2.0), Color(1.0, 0.82, 0.24, 0.85 * rem), 2.6, true)
-		var p_age: float = _age - delay
-		if p_age < 0.26:
-			var pu: float = 1.0 - p_age / 0.26
-			draw_rect(Rect2(-18.0 * pu, -138.0 * sin(PI * clampf(p_age / 0.26, 0.0, 1.0)), 36.0 * pu, 138.0), Color(1.25, 0.44, 0.14, 0.55 * pu), true)
+		_smoke_puffs.append({
+			"pos": Vector2(sx, sy),
+			"vel": Vector2(_rng.randf_range(-28.0, 28.0), _rng.randf_range(-48.0, -20.0)),
+			"r0": _rng.randf_range(16.0, 28.0),
+			"r1": _rng.randf_range(42.0, 68.0),
+			"age": 0.0,
+			"life": _rng.randf_range(0.55, 0.95),
+		})
+
+	func _spawn_crown_splash(sx: float, scale: float) -> void:
+		if _crown_splashes.size() >= MAX_CROWNS:
+			return
+		var lobes: Array[Dictionary] = []
+		for side_i in range(2):
+			var is_right: bool = side_i == 1
+			for _k in range(3):
+				var ang: float = deg_to_rad(_rng.randf_range(-68.0, -16.0) if is_right else _rng.randf_range(-164.0, -112.0))
+				var spd: float = _rng.randf_range(120.0, 250.0) * scale
+				lobes.append({
+					"pos": Vector2(sx + (8.0 if is_right else -8.0) * scale, -2.0),
+					"vel": Vector2(cos(ang) * spd, sin(ang) * spd),
+					"sz": _rng.randf_range(18.0, 34.0) * scale,
+					"flip": _rng.randf() < 0.5,
+				})
+		_crown_splashes.append({
+			"x": sx,
+			"scale": scale,
+			"lobes": lobes,
+			"age": 0.0,
+			"life": _rng.randf_range(0.28, 0.38),
+		})
+
+	func _spawn_dive_splash(dx: float, is_leader: bool) -> void:
+		total_splash_count += 1
+		_spawn_crown_splash(dx, 1.08 if is_leader else _rng.randf_range(0.68, 0.88))
+		_spawn_smoke_puff(dx, -6.0)
+
+		var blob_n: int = _rng.randi_range(16, 20) if is_leader else _rng.randi_range(8, 14)
+		for _k in range(blob_n):
+			if _blobs.size() >= MAX_BLOBS:
+				break
+			var ang: float = _rng.randf_range(-PI * 0.84, -PI * 0.16)
+			var spd: float = _rng.randf_range(210.0, 440.0 if is_leader else 360.0)
+			_blobs.append({
+				"pos": Vector2(dx, -2.0),
+				"vel": Vector2(cos(ang) * spd, sin(ang) * spd),
+				"r": _rng.randf_range(4.2, 8.2 if is_leader else 6.4),
+				"age": 0.0,
+				"life": _rng.randf_range(0.24, 0.44),
+			})
+
+		for _k in range(6 if is_leader else 4):
+			if _droplets.size() >= 140:
+				break
+			_droplets.append({
+				"pos": Vector2(dx, -2.0),
+				"vel": Vector2(_rng.randf_range(-145.0, 145.0), _rng.randf_range(-290.0, -120.0)),
+				"r": _rng.randf_range(2.2, 4.4),
+				"age": 0.0,
+				"life": _rng.randf_range(0.28, 0.48),
+			})
+
+		if _rings.size() < 24:
+			_rings.append({
+				"x": dx,
+				"max_rx": 54.0 if is_leader else 34.0,
+				"age": 0.0,
+				"life": 0.24,
+			})
+
+		if _flamelets.size() < MAX_FLAMELETS:
+			_flamelets.append({
+				"x": dx,
+				"h": _rng.randf_range(34.0, 56.0) if is_leader else _rng.randf_range(22.0, 40.0),
+				"w": _rng.randf_range(16.0, 24.0) if is_leader else _rng.randf_range(10.0, 16.0),
+				"ph": _rng.randf_range(0.0, TAU),
+				"age": 0.0,
+				"life": 0.32,
+			})
+
+	func _fade_alpha() -> float:
+		if _t < FADE_START:
+			return 1.0
+		return clampf((DURATION - _t) / (DURATION - FADE_START), 0.0, 1.0)
+
+	func _draw_ellipse(center: Vector2, rx: float, ry: float, col: Color, segs: int = 18) -> void:
+		var pts := PackedVector2Array()
+		for i in range(segs):
+			var a: float = float(i) * (TAU / float(segs))
+			pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+		draw_colored_polygon(pts, col)
+
+	func _draw() -> void:
+		var fade: float = _fade_alpha()
+		var pulse: float = 1.0 + 0.07 * sin(_t * 16.0)
+		var cx: float = _crater_cx()
+
+		# -- Layer 1: Cool slate-blue flanking floor steam clouds + warm grey-red smoke puffs --
+		for st in _steam_clouds:
+			var sa: float = float(st["alpha"]) * fade
+			var c := Vector2(float(st["x"]), float(st["y"]))
+			_draw_ellipse(c, float(st["rx"]), float(st["ry"]), Color(0.26, 0.33, 0.58, sa), 14)
+			_draw_ellipse(c + Vector2(0.0, -float(st["ry"]) * 0.25), float(st["rx"]) * 0.65, float(st["ry"]) * 0.6, Color(0.36, 0.44, 0.72, sa * 0.6), 12)
+		for sm in _smoke_puffs:
+			var su: float = clampf(float(sm["age"]) / float(sm["life"]), 0.0, 1.0)
+			var sr: float = lerpf(float(sm["r0"]), float(sm["r1"]), su)
+			var sma: float = (1.0 - su) * 0.19 * fade
+			_draw_ellipse(sm["pos"] as Vector2, sr * 1.15, sr * 0.72, Color(0.40, 0.22, 0.20, sma), 14)
+
+		# -- Layer 2: Soft ambient fire glow + churning curly flame bouquets + naturally dispersing clumps --
+		for gi in range(5):
+			var gu: float = float(gi) / 4.0
+			_draw_ellipse(
+				Vector2(cx, lerpf(-78.0, -24.0, gu)),
+				lerpf(288.0, 128.0, gu) * pulse,
+				lerpf(148.0, 62.0, gu) * pulse,
+				Color(1.0, lerpf(0.18, 0.60, gu), lerpf(0.03, 0.12, gu), lerpf(0.028, 0.075, gu) * fade),
+				26
+			)
+
+		for bw in _base_billows:
+			var bu: float = clampf(float(bw["age"]) / float(bw["life"]), 0.0, 1.0)
+			var ba: float = sin(bu * PI) * 0.86 * fade
+			if ba <= 0.02:
+				continue
+			var bsc: float = lerpf(0.82, 1.26, bu)
+			var bw_sz: float = float(bw["w"]) * bsc
+			var bh_sz: float = float(bw["h"]) * bsc
+			var bcol := Color(1.0, 0.96, 0.82, ba).lerp(Color(0.95, 0.36, 0.08, ba), bu)
+			var brot: float = float(bw["tilt"]) + sin(_t * 9.0 + float(bw["sway_ph"])) * 0.08
+			var bflip: float = -1.0 if bool(bw["flip"]) else 1.0
+			draw_set_transform(bw["pos"] as Vector2, brot, Vector2(bflip, 1.0))
+			draw_texture_rect(TEX_FLAME_BOUQUET, Rect2(-bw_sz * 0.5, -bh_sz * 0.86, bw_sz, bh_sz), false, bcol)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		for w in _scatter_flames:
+			var wa_t: float = float(w["age"])
+			var wu: float = clampf(wa_t / float(w["life"]), 0.0, 1.0)
+			var wa: float = sin(minf(1.0, wu * 4.5) * PI * 0.5) * pow(1.0 - wu, 0.78) * fade
+			if wa <= 0.02:
+				continue
+			var wp: Vector2 = w["pos"]
+			var wv: Vector2 = w["vel"]
+			var ws: float = float(w["sz"]) * lerpf(0.82, 1.24, wu) * (1.0 - 0.28 * wu * wu)
+			if wu < 0.45:
+				draw_circle(wp, ws * 0.34, Color(1.0, 0.74, 0.22, 0.22 * (1.0 - wu / 0.45) * wa))
+			var wcol: Color
+			if wu < 0.45:
+				wcol = Color(1.0, 0.98, 0.84, 0.92 * wa).lerp(Color(1.0, 0.52, 0.14, 0.88 * wa), wu / 0.45)
+			else:
+				wcol = Color(1.0, 0.52, 0.14, 0.88 * wa).lerp(Color(0.82, 0.18, 0.04, 0.75 * wa), (wu - 0.45) / 0.55)
+			var wang: float = atan2(wv.y, wv.x) + PI * 0.5 + float(w["rot_off"]) + sin(wa_t * 7.0 + float(w["ph"])) * 0.22
+			var wflip: float = -1.0 if bool(w["flip"]) else 1.0
+			draw_set_transform(wp, wang, Vector2(wflip, 1.0))
+			draw_texture_rect(TEX_FLAME_CLUMP, Rect2(-ws * 0.5, -ws * 0.55, ws, ws * (128.0 / 112.0)), false, wcol)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# -- Layer 3: Volcanic chasm crater / fissure decal + molten pool + blisters + rings + flamelets --
+		var open_u: float = clampf(_t / 0.10, 0.0, 1.0)
+		draw_set_transform(Vector2(cx, 0.0), 0.0, Vector2(lerpf(0.86, 1.0, open_u), lerpf(0.88, 1.0, open_u)))
+		if global_position.y >= 560.0:
+			draw_texture_rect(TEX_CRATER, Rect2(-348.0, -42.3, 696.0, 145.7), false, Color(1.0, 0.94, 0.88, fade))
+		else:
+			draw_texture_rect(TEX_FISSURE, Rect2(-340.0, -52.0, 680.0, 110.0), false, Color(1.0, 0.90, 0.82, fade))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		for ci in range(5):
+			var cu: float = float(ci) / 4.0
+			_draw_ellipse(
+				Vector2(cx, 5.0),
+				lerpf(196.0, 66.0, cu) * pulse,
+				lerpf(52.0, 15.0, cu) * pulse,
+				Color(1.0, lerpf(0.42, 0.96, cu), lerpf(0.06, 0.62, cu), lerpf(0.10, 0.25, cu) * fade),
+				24
+			)
+		for bl in _blisters:
+			var bu: float = clampf(float(bl["age"]) / float(bl["life"]), 0.0, 1.0)
+			var br: float = float(bl["max_r"]) * sin(bu * PI)
+			var bc := Vector2(float(bl["x"]), float(bl["y"]))
+			if br > 1.0:
+				_draw_ellipse(bc, br * 1.15, br * 0.55, Color(1.0, 0.45, 0.06, (1.0 - bu * 0.5) * 0.52 * fade), 10)
+				_draw_ellipse(bc, br * 0.52, br * 0.28, Color(1.0, 0.94, 0.56, (1.0 - bu * 0.6) * 0.72 * fade), 8)
+		for rg in _rings:
+			var ru: float = clampf(float(rg["age"]) / float(rg["life"]), 0.0, 1.0)
+			var rx: float = lerpf(8.0, float(rg["max_rx"]), ru)
+			var ry: float = rx * 0.24
+			var rpts := PackedVector2Array()
+			for k in range(17):
+				var ka: float = float(k) * (TAU / 16.0)
+				rpts.append(Vector2(float(rg["x"]) + cos(ka) * rx, 2.0 + sin(ka) * ry))
+			draw_polyline(rpts, Color(1.0, lerpf(0.88, 0.30, ru), lerpf(0.40, 0.06, ru), (1.0 - ru) * 0.78 * fade), lerpf(3.2, 1.0, ru))
+		for fl in _flamelets:
+			var fu: float = clampf(float(fl["age"]) / float(fl["life"]), 0.0, 1.0)
+			var fa: float = (1.0 - fu) * fade
+			var fx: float = float(fl["x"])
+			var fw: float = float(fl["w"]) * (1.0 - fu * 0.25)
+			var fh: float = float(fl["h"]) * (1.0 - fu * 0.38) * (0.88 + 0.12 * sin(_t * 24.0 + float(fl["ph"])))
+			var sway: float = sin(_t * 16.0 + float(fl["ph"])) * 0.14
+			_draw_ellipse(Vector2(fx, 2.0), fw * 0.95, 5.5, Color(1.0, 0.56, 0.12, 0.45 * fa), 10)
+			draw_set_transform(Vector2(fx, 2.0), sway, Vector2.ONE)
+			draw_texture_rect(TEX_FLAME_CLUMP, Rect2(-fw * 0.70, -fh, fw * 1.40, fh * 1.10), false, Color(1.0, lerpf(0.92, 0.46, fu), lerpf(0.62, 0.12, fu), 0.86 * fa))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# -- Layer 4: Fluid outward-scattering lava splashes + fan gravity flame blobs --
+		for cs in _crown_splashes:
+			var cu: float = clampf(float(cs["age"]) / float(cs["life"]), 0.0, 1.0)
+			var ca: float = (1.0 - cu * cu) * fade
+			var sx: float = float(cs["x"])
+			var sc: float = float(cs["scale"])
+			_draw_ellipse(Vector2(sx, 2.0), lerpf(26.0, 44.0, cu) * sc, 13.0 * sc * (1.0 - cu * 0.35), Color(1.0, 0.42, 0.08, 0.55 * ca), 14)
+			_draw_ellipse(Vector2(sx, 1.0), lerpf(15.0, 26.0, cu) * sc, 8.5 * sc * (1.0 - cu * 0.40), Color(1.0, 0.94, 0.58, 0.72 * ca), 12)
+			var lobes: Array = cs["lobes"]
+			for lb in lobes:
+				var lp: Vector2 = lb["pos"]
+				var lv: Vector2 = lb["vel"]
+				var lsz: float = float(lb["sz"]) * lerpf(0.85, 1.25, cu)
+				var lang: float = atan2(lv.y, lv.x) + PI * 0.5
+				var lflip: float = -1.0 if bool(lb["flip"]) else 1.0
+				draw_set_transform(lp, lang, Vector2(lflip, 1.0))
+				draw_texture_rect(TEX_FLAME_CLUMP, Rect2(-lsz * 0.5, -lsz * 0.5, lsz, lsz * (128.0 / 112.0)), false, Color(1.0, lerpf(0.92, 0.44, cu), lerpf(0.56, 0.12, cu), 0.88 * ca))
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				_draw_ellipse(lp + lv.normalized() * (lsz * 0.18), lsz * 0.16, lsz * 0.12, Color(1.0, 0.94, 0.56, 0.72 * ca), 8)
+		for b in _blobs:
+			var bu: float = clampf(float(b["age"]) / float(b["life"]), 0.0, 1.0)
+			var bp: Vector2 = b["pos"]
+			var br: float = float(b["r"]) * (1.0 - bu * 0.42)
+			draw_circle(bp, br * 1.18, Color(0.96, 0.28, 0.04, (1.0 - bu) * 0.72 * fade))
+			draw_circle(bp, br * 0.56, Color(1.0, 0.90, 0.48, (1.0 - bu) * 0.88 * fade))
+
+		# -- Layer 5: Curved parallel speed lines + molten orange-red piranhas + apex jaw flash --
+		for f in fish_list:
+			if not bool(f["active"]):
+				continue
+			var pos: Vector2 = f["pos"]
+			var vel: Vector2 = f["vel"]
+			var sz: float = float(f["size"])
+			var trail: Array[Vector2] = f["trail"]
+			var f_alpha: float = fade * clampf((pos.y * -1.0 + 18.0) / 28.0, 0.0, 1.0)
+			if f_alpha <= 0.02:
+				continue
+
+			# 3 short tapered curved motion speed lines hugging the tail
+			if trail.size() >= 2:
+				var vnorm: Vector2 = vel.normalized()
+				var side := Vector2(-vnorm.y, vnorm.x)
+				var offsets := [-sz * 0.20, 0.0, sz * 0.20]
+				for li in range(3):
+					for ti in range(trail.size() - 1):
+						var frac: float = 1.0 - float(ti) / float(trail.size())
+						var p_a: Vector2 = trail[ti] + side * (float(offsets[li]) * frac)
+						var frac_b: float = 1.0 - float(ti + 1) / float(trail.size())
+						var p_b: Vector2 = trail[ti + 1] + side * (float(offsets[li]) * frac_b)
+						if p_a.distance_to(p_b) > 42.0:
+							p_b = p_a + (p_b - p_a).normalized() * 42.0
+						var lcol: Color = Color(1.0, 0.92, 0.52, 0.44 * frac * f_alpha) if li == 1 else Color(1.0, 0.38, 0.06, 0.38 * frac * f_alpha)
+						draw_line(p_a, p_b, lcol, (1.8 if li == 1 else 1.2) * frac)
+
+			for ti in range(trail.size()):
+				var frac: float = 1.0 - float(ti) / float(maxi(1, trail.size()))
+				var pt: Vector2 = trail[ti]
+				var r_t: float = sz * 0.12 * frac
+				draw_circle(pt, r_t * 1.25, Color(0.92, 0.18, 0.03, 0.18 * frac * f_alpha))
+				draw_circle(pt, r_t * 0.72, Color(1.0, 0.52, 0.08, 0.22 * frac * f_alpha))
+
+			var flip_x: bool = vel.x < 0.0
+			var ang: float = atan2(vel.y, vel.x) - BASE_SPRITE_ANGLE if not flip_x else -(atan2(vel.y, absf(vel.x)) - BASE_SPRITE_ANGLE)
+			var apex_u: float = clampf(1.0 - absf(vel.y) / 180.0, 0.0, 1.0)
+			var sc_bite: float = 1.0 + 0.14 * apex_u
+			var w: float = sz * 1.18 * sc_bite
+			var h: float = w * (224.0 / 256.0)
+			var wag: float = sin(_t * 36.0 + float(f["phase"])) * 0.07
+			draw_set_transform(pos, ang + wag, Vector2(-1.0 if flip_x else 1.0, 1.0))
+			draw_texture_rect(TEX_MOLTEN_PIRANHA, Rect2(-w * 0.5, -h * 0.5, w, h), false, Color(1.0, 1.0, 1.0, f_alpha))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+			var mouth_local := Vector2((MOUTH_UV.x - 0.5) * w * (-1.0 if flip_x else 1.0), (MOUTH_UV.y - 0.5) * h)
+			var mouth_world := pos + mouth_local.rotated(ang + wag)
+			draw_circle(mouth_world, sz * (0.055 + 0.055 * apex_u), Color(1.0, 0.94, 0.54, (0.42 + 0.24 * apex_u) * f_alpha))
+
+		# -- Layer 6: Shards, droplets, and ember sparks --
+		for sh in _shards:
+			var sa: float = clampf(1.0 - float(sh["age"]) / float(sh["life"]), 0.0, 1.0) * fade
+			var sz_r: float = float(sh["sz"])
+			draw_set_transform(sh["pos"] as Vector2, float(sh["rot"]), Vector2.ONE)
+			_draw_ellipse(Vector2.ZERO, sz_r * 0.55, sz_r * 0.42, Color(0.16, 0.06, 0.05, sa), 8)
+			_draw_ellipse(Vector2(0.0, -sz_r * 0.14), sz_r * 0.34, sz_r * 0.18, Color(1.0, 0.46, 0.10, sa * 0.85), 8)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		for d in _droplets:
+			var du: float = clampf(float(d["age"]) / float(d["life"]), 0.0, 1.0)
+			var dp: Vector2 = d["pos"]
+			var dr: float = float(d["r"]) * (1.0 - du * 0.35)
+			draw_circle(dp, dr * 1.25, Color(1.0, 0.38, 0.06, (1.0 - du) * 0.58 * fade))
+			draw_circle(dp, dr * 0.55, Color(1.0, 0.92, 0.52, (1.0 - du) * 0.80 * fade))
+
+		for sp in _sparks:
+			var su: float = clampf(float(sp["age"]) / float(sp["life"]), 0.0, 1.0)
+			var sa: float = (1.0 - su) * fade
+			draw_circle(sp["pos"] as Vector2, float(sp["r"]) * (1.0 - 0.35 * su), Color(1.0, lerpf(0.92, 0.38, su), lerpf(0.45, 0.08, su), sa))
 
 
 class RyanPhantomCloneSlash extends Node2D:
@@ -1022,14 +1882,12 @@ class RyanFlyingBladeProj extends Node2D:
 	var owner_player: Node2D = null
 	var _vel: Vector2 = Vector2.RIGHT * 780.0
 	var _life: float = 1.15
-	var _pixel_blade: Node2D = null
 
 	func _ready() -> void:
 		z_index = 41
 		if is_instance_valid(target_node):
 			_vel = ((target_node.global_position + Vector2(0.0, -45.0)) - global_position).normalized() * 820.0
 		rotation = _vel.angle()
-		_pixel_blade = VfxManager.attach_looping_pixelfx(self, "fx_flying_blade", 1.15, Color(1.18, 1.06, 1.24, 1.0))
 
 	func _process(delta: float) -> void:
 		_life -= delta
@@ -1053,8 +1911,6 @@ class RyanFlyingBladeProj extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
-		if is_instance_valid(_pixel_blade):
-			return
 		var poly := PackedVector2Array([Vector2(18.0, 0.0), Vector2(-4.0, -5.0), Vector2(-14.0, 0.0), Vector2(-4.0, 5.0)])
 		draw_colored_polygon(poly, Color(1.0, 0.24, 0.64, 0.96))
 		draw_line(Vector2(-24.0, 0.0), Vector2(14.0, 0.0), Color.WHITE, 2.2, true)
@@ -1065,20 +1921,16 @@ class RyanJudgmentPillarVfx extends Node2D:
 	var owner_player: Node2D = null
 	var _t: float = 0.0
 	var _hit_done: bool = false
-	var _has_pixels: bool = false
 
 	func _ready() -> void:
 		z_index = 46
-		# 定位法阵负责前摇，金色火柱负责命中语义；原攻击位置与判定保持不变。
-		_has_pixels = VfxManager.spawn_pixelfx("fx_holy_judgment", global_position, 1.6, false, 0.0, Color(1.22, 1.15, 0.96, 1.0), 45) != null
-		VfxManager.spawn_pixelfx("skill_rising_pillar", global_position, 1.75, false, 0.0, Color(1.12, 1.14, 1.22, 1.0), 46)
 
 	func _process(delta: float) -> void:
 		_t += delta
 		if not _hit_done:
 			_hit_done = true
 			AudioSynth.play_sfx("parry_clash", 0.85, 0.95, -1.5)
-			VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0.0, -48.0), 1.1)
+			VfxManager.spawn_pixelfx("crit_burst", global_position + Vector2(0.0, -48.0), 2.5)
 			VfxManager.spawn_sparks(global_position + Vector2(0.0, -32.0), Color(1.0, 0.88, 0.24), 18, 1.35)
 			GameManager.request_shake(11.0, 0.20)
 			for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
@@ -1089,12 +1941,9 @@ class RyanJudgmentPillarVfx extends Node2D:
 		if _t >= 0.42:
 			queue_free()
 			return
-		if not _has_pixels:
-			queue_redraw()
+		queue_redraw()
 
 	func _draw() -> void:
-		if _has_pixels:
-			return
 		var a: float = clampf(1.0 - _t / 0.42, 0.0, 1.0)
 		var w: float = 54.0 * a
 		draw_rect(Rect2(-w, -460.0, w * 2.0, 470.0), Color(1.0, 0.82, 0.22, 0.38 * a), true)
@@ -1106,11 +1955,9 @@ class RyanWhirlwindRingVfx extends Node2D:
 	var owner_player: Node2D = null
 	var _t: float = 0.0
 	var _did_hit: bool = false
-	var _has_pixels: bool = false
 
 	func _ready() -> void:
 		z_index = 43
-		_has_pixels = VfxManager.spawn_pixelfx("fx_whirlwind", global_position, 1.7, false, 0.0, Color(1.20, 1.08, 1.22, 1.0), 42) != null
 
 	func _process(delta: float) -> void:
 		_t += delta
@@ -1131,12 +1978,9 @@ class RyanWhirlwindRingVfx extends Node2D:
 		if _t >= 0.30:
 			queue_free()
 			return
-		if not _has_pixels:
-			queue_redraw()
+		queue_redraw()
 
 	func _draw() -> void:
-		if _has_pixels:
-			return
 		var u: float = clampf(_t / 0.30, 0.0, 1.0)
 		var a: float = 1.0 - u
 		var r: float = lerpf(85.0, 168.0, u)
@@ -1148,23 +1992,18 @@ class RyanIaidoDashSlashVfx extends Node2D:
 	var p0: Vector2 = Vector2.ZERO
 	var p1: Vector2 = Vector2.ZERO
 	var _t: float = 0.0
-	var _has_pixels: bool = false
 
 	func _ready() -> void:
 		z_index = 44
-		_has_pixels = VfxManager.spawn_beam_pixelfx("fx_chain_arc_beam", p0, p1, 0.62, Color(1.24, 0.96, 1.18, 1.0)) != null
 
 	func _process(delta: float) -> void:
 		_t += delta
 		if _t >= 0.28:
 			queue_free()
 			return
-		if not _has_pixels:
-			queue_redraw()
+		queue_redraw()
 
 	func _draw() -> void:
-		if _has_pixels:
-			return
 		var a: float = clampf(1.0 - _t / 0.28, 0.0, 1.0)
 		draw_line(p0, p1, Color(1.0, 0.18, 0.56, 0.72 * a), 14.0 * a, true)
 		draw_line(p0, p1, Color(1.0, 0.92, 0.98, 0.98 * a), 4.2 * a, true)
@@ -1174,22 +2013,58 @@ class RyanIaidoDashSlashVfx extends Node2D:
 # 星野(女枪)专属卡片技能实体组 (微型追踪飞弹 / 浮游僚机 / 绝对零度冰爆 / 子母感电力场)
 # =========================================================================
 class HoshinoMicroMissile extends Node2D:
+	const MISSILE_TEX_PATH := "res://assets/sprites/hoshino/hoshino_homing_missile.png"
+	const DISPLAY_WIDTH := 58.0
+	# 原图 1959x456 中黑曜石弹体+弹头 x=555..1957 (长 1403 -> 缩放后 ~41.5px)，弹体中部 x=1256，中轴线 y=224.5
+	const ANCHOR_UV := Vector2(1256.0 / 1959.0, 224.5 / 456.0)
+	const NOZZLE_BACK_PX := 20.8
+	static var _cached_tex: Texture2D = null
+	static var _tex_checked: bool = false
+
 	var facing_dir: float = 1.0
 	var damage: int = 38
 	var launch_angle: float = -0.55
+	var belly_launch: bool = false
 	var owner_player: Node2D = null
+	var force_fallback_draw: bool = false
 	var _vel: Vector2 = Vector2.ZERO
 	var _target: Node2D = null
 	var _t: float = 0.0
 	var _exploded: bool = false
-	var _pixel_missile: Node2D = null
+	var _sp: Sprite2D = null
+
+	static func _get_missile_texture() -> Texture2D:
+		if not _tex_checked:
+			_tex_checked = true
+			if ResourceLoader.exists(MISSILE_TEX_PATH):
+				_cached_tex = load(MISSILE_TEX_PATH) as Texture2D
+		return _cached_tex
 
 	func _ready() -> void:
 		z_index = 42
-		_vel = Vector2(facing_dir * 320.0, -340.0).rotated(launch_angle)
+		if belly_launch:
+			_vel = Vector2(facing_dir * 380.0, 72.0).rotated(launch_angle)
+		else:
+			_vel = Vector2(facing_dir * 320.0, -340.0).rotated(launch_angle)
 		rotation = _vel.angle()
-		_pixel_missile = VfxManager.attach_looping_pixelfx(self, "fx_micro_missile", 1.0, Color(1.12, 1.14, 1.18, 1.0))
+		_setup_sprite()
 		AudioSynth.play_sfx("missile_launch", 1.15, 1.32, -8.0)
+
+	func _setup_sprite() -> void:
+		if force_fallback_draw:
+			return
+		var tex := _get_missile_texture()
+		if tex == null:
+			return
+		_sp = Sprite2D.new()
+		_sp.texture = tex
+		_sp.centered = false
+		_sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		var sc := DISPLAY_WIDTH / maxf(1.0, float(tex.get_width()))
+		_sp.scale = Vector2(sc, sc)
+		_sp.offset = Vector2(-float(tex.get_width()) * ANCHOR_UV.x, -float(tex.get_height()) * ANCHOR_UV.y)
+		_sp.set_meta("pixelfx_key", "fx_micro_missile")
+		add_child(_sp)
 
 	func _process(delta: float) -> void:
 		if _exploded:
@@ -1198,23 +2073,25 @@ class HoshinoMicroMissile extends Node2D:
 		if _t >= 1.65:
 			_detonate()
 			return
+		if is_instance_valid(_sp):
+			_sp.visible = not force_fallback_draw
 		if not is_instance_valid(_target) or _target.get("is_dead_ragdoll") == true:
 			var best_d := 780.0
-			for e in get_tree().get_nodes_in_group("enemies"):
+			for e in VfxManager.get_cached_enemies():
 				if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
 					var d := (e as Node2D).global_position.distance_to(global_position)
 					if d < best_d:
 						best_d = d
 						_target = e as Node2D
-		if _t >= 0.10 and is_instance_valid(_target):
+		if _t >= 0.08 and is_instance_valid(_target):
 			var goal := _target.global_position + Vector2(0.0, -45.0)
 			var desired := (goal - global_position).normalized() * 880.0
-			_vel = _vel.lerp(desired, 7.8 * delta)
+			_vel = _vel.lerp(desired, 8.2 * delta)
 		else:
 			_vel = _vel.lerp(Vector2(facing_dir * 640.0, -40.0), 3.0 * delta)
 		global_position += _vel * delta
 		rotation = _vel.angle()
-		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
+		for node in VfxManager.get_cached_combat_targets():
 			if is_instance_valid(node) and node is Node2D and node.has_method("take_damage"):
 				var np := (node as Node2D).global_position + Vector2(0.0, -42.0)
 				if np.distance_to(global_position) <= 40.0:
@@ -1224,8 +2101,8 @@ class HoshinoMicroMissile extends Node2D:
 
 	func _detonate() -> void:
 		_exploded = true
-		VfxManager.spawn_pixelfx("barrel_boom", global_position, 1.4)
-		VfxManager.spawn_sparks(global_position, Color(0.18, 0.94, 1.0), 12, 1.15)
+		VfxManager.spawn_pixelfx("hit_spark", global_position, 2.1)
+		VfxManager.spawn_sparks(global_position, Color(1.0, 0.36, 0.76), 12, 1.15)
 		AudioSynth.play_sfx("missile_hit", 1.15, 1.28, -7.0)
 		var hit_any := false
 		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
@@ -1240,144 +2117,183 @@ class HoshinoMicroMissile extends Node2D:
 		queue_free()
 
 	func _draw() -> void:
-		if is_instance_valid(_pixel_missile):
-			return
-		draw_rect(Rect2(-12.0, -2.5, 16.0, 5.0), Color(0.22, 0.92, 1.0), true)
-		draw_colored_polygon(PackedVector2Array([Vector2(4.0, -3.5), Vector2(12.0, 0.0), Vector2(4.0, 3.5)]), Color(1.0, 0.42, 0.72))
-		draw_circle(Vector2(-13.0, 0.0), 4.0, Color(1.0, 0.84, 0.28, 0.85))
+		# 紧贴喷口的短促锥形炽白-品红霓虹尾焰脉冲（与参考图一致，无长拖尾光带/烟雾/星芒）
+		if not force_fallback_draw and is_instance_valid(_sp) and _sp.texture != null:
+			var flick := 0.5 + 0.5 * sin(_t * 58.0)
+			var jitter_y := sin(_t * 73.0) * 0.45
+			draw_circle(Vector2(-NOZZLE_BACK_PX - 2.2, 0.0), 3.8 + flick * 0.7, Color(1.0, 0.18, 0.76, 0.22 + 0.08 * flick))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(-NOZZLE_BACK_PX, -2.7),
+				Vector2(-33.0 - flick * 2.2, jitter_y),
+				Vector2(-NOZZLE_BACK_PX, 2.7),
+			]), Color(0.96, 0.16, 0.82, 0.28))
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(-NOZZLE_BACK_PX, -1.3),
+				Vector2(-27.5 - flick * 1.6, jitter_y * 0.4),
+				Vector2(-NOZZLE_BACK_PX, 1.3),
+			]), Color(1.0, 0.88, 0.98, 0.42))
+		# 纹理缺失或测试降级时回退紧凑黑曜石品红导弹绘制
+		if force_fallback_draw or not is_instance_valid(_sp) or _sp.texture == null:
+			draw_colored_polygon(PackedVector2Array([Vector2(-24.0, 0.0), Vector2(-12.0, -3.2), Vector2(-12.0, 3.2)]), Color(0.86, 0.14, 0.76, 0.92))
+			draw_colored_polygon(PackedVector2Array([Vector2(-19.0, 0.0), Vector2(-12.0, -1.7), Vector2(-12.0, 1.7)]), Color(1.0, 0.42, 0.90, 0.95))
+			draw_colored_polygon(PackedVector2Array([Vector2(-12.0, -3.0), Vector2(8.0, -2.8), Vector2(18.0, 0.0), Vector2(8.0, 2.8), Vector2(-12.0, 3.0)]), Color(0.10, 0.11, 0.17))
+			draw_colored_polygon(PackedVector2Array([Vector2(-12.0, -3.0), Vector2(-16.0, -6.2), Vector2(-7.0, -2.6)]), Color(0.16, 0.12, 0.22))
+			draw_colored_polygon(PackedVector2Array([Vector2(-12.0, 3.0), Vector2(-16.0, 6.2), Vector2(-7.0, 2.6)]), Color(0.16, 0.12, 0.22))
+			draw_colored_polygon(PackedVector2Array([Vector2(9.0, -2.4), Vector2(19.0, 0.0), Vector2(9.0, 2.4)]), Color(1.0, 0.16, 0.72))
+			draw_circle(Vector2(6.5, 0.2), 1.4, Color(1.0, 0.12, 0.24, 0.95))
 
 
 class HoshinoOrbitDroneNode extends Node2D:
-	const FRIENDLY_FRAMES := preload("res://assets/sprites/enemies_forge/drone_forge/godot/drone_forge.tres")
+	const TEX_WINGMAN := preload("res://assets/sprites/hoshino/wingman_drone.png")
+	const TEX_WINGMAN_SALVO := preload("res://assets/sprites/hoshino/wingman_drone_salvo.png")
+	const DRONE_SCALE: float = 0.21
+	const SALVO_SCALE: float = 0.19 # 对齐 484x254 腹下齐射帧机身比例
+	# 图2裁剪后 (383x265) 机腹导弹发射口相对中心偏移 (143.5, 104.5) * 0.21 -> (30.1, 21.9)
+	const BELLY_MUZZLE_LOCAL := Vector2(30.0, 22.0)
+
 	var host_player: CharacterBody2D = null
 	var _t: float = 0.0
 	var _shoot_cd: float = 0.45
-	var _aim_dir := Vector2.RIGHT
-	var _lock_target: Vector2 = Vector2.ZERO
-	var _has_lock: bool = false
-	var _muzzle_flash: float = 0.0
-	var _recoil: float = 0.0
-	var _drone_sprite: AnimatedSprite2D = null
+	var _swarm_salvo_cd: float = 4.0
+	var _drone_hp: float = 80.0
+	var _redeploy_timer: float = 0.0
+	var _muzzle_flash_t: float = 0.0
+	var _salvo_pose_t: float = 0.0
+	var _sp: Sprite2D = null
 
 	func _ready() -> void:
-		z_index = 3
-		_drone_sprite = AnimatedSprite2D.new()
-		_drone_sprite.sprite_frames = FRIENDLY_FRAMES
-		_drone_sprite.centered = false
-		_drone_sprite.offset = Vector2(-240.0, -240.0)
-		_drone_sprite.scale = Vector2(0.20, 0.20)
-		_drone_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		_drone_sprite.modulate = Color(0.74, 1.12, 1.20, 1.0)
-		add_child(_drone_sprite)
-		_drone_sprite.play(&"hover")
+		z_index = 14
+		_sp = Sprite2D.new()
+		_sp.texture = TEX_WINGMAN
+		_sp.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_sp.scale = Vector2(DRONE_SCALE, DRONE_SCALE)
+		add_child(_sp)
+
+	func get_belly_muzzle_world(facing_dir: float) -> Vector2:
+		return global_position + Vector2(facing_dir * BELLY_MUZZLE_LOCAL.x, BELLY_MUZZLE_LOCAL.y)
+
+	func take_drone_damage(dmg: float) -> void:
+		if _redeploy_timer > 0.0 or not SaveManager.has_chip("hoshino_drone_swarm"):
+			return
+		_drone_hp -= dmg
+		if _drone_hp <= 0.0:
+			_redeploy_timer = 12.0
+			visible = false
+			VfxManager.spawn_pixelfx("plasma_boom", global_position, 1.5)
+			VfxManager.spawn_sparks(global_position, Color(1.0, 0.34, 0.72), 14, 1.1)
+			AudioSynth.play_sfx("explode", 1.15, 1.32, -6.0)
 
 	func _process(delta: float) -> void:
 		if not is_instance_valid(host_player):
 			return
-		var active: bool = str(host_player.get("char_id")) == "hoshino" and SaveManager.has_chip("hoshino_orbit_drone")
-		if visible != active:
-			visible = active
-		if not active:
-			_has_lock = false
+		var swarm_on: bool = SaveManager.has_chip("hoshino_drone_swarm")
+		var unlocked: bool = str(host_player.get("char_id")) == "hoshino" and (SaveManager.has_chip("hoshino_orbit_drone") or swarm_on)
+		if not unlocked:
+			visible = false
 			return
-		_t += delta * 4.5
-		_muzzle_flash = maxf(0.0, _muzzle_flash - delta)
-		_recoil = move_toward(_recoil, 0.0, 44.0 * delta)
+		if _redeploy_timer > 0.0:
+			_redeploy_timer = maxf(0.0, _redeploy_timer - delta)
+			visible = false
+			if _redeploy_timer <= 0.0:
+				_drone_hp = 80.0
+				_swarm_salvo_cd = 1.2
+				VfxManager.spawn_pixelfx("cyber_warp", global_position, 1.35)
+			return
+		visible = true
+		_t += delta * 4.2
+		if _muzzle_flash_t > 0.0:
+			_muzzle_flash_t = maxf(0.0, _muzzle_flash_t - delta)
+		if _salvo_pose_t > 0.0:
+			_salvo_pose_t = maxf(0.0, _salvo_pose_t - delta)
 		var f: float = float(host_player.get("facing"))
-		position = Vector2(-f * 46.0, -102.0 + sin(_t) * 6.0)
-		_has_lock = false
-		var best_d := 640.0
-		for e in get_tree().get_nodes_in_group("enemies"):
-			if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
-				var p: Vector2 = (e as Node2D).global_position + Vector2(0, -45)
-				var d := p.distance_to(global_position)
-				if d < best_d:
-					best_d = d
-					_lock_target = p
-					_has_lock = true
-		if _has_lock:
-			_aim_dir = (_lock_target - global_position).normalized()
-		else:
-			_aim_dir = Vector2(f, 0)
+		if f == 0.0:
+			f = 1.0
+		position = Vector2(-f * 54.0, -118.0 + sin(_t) * 6.0)
+		if is_instance_valid(_sp):
+			var want_tex: Texture2D = TEX_WINGMAN_SALVO if _salvo_pose_t > 0.0 else TEX_WINGMAN
+			if _sp.texture != want_tex:
+				_sp.texture = want_tex
+				var sc := SALVO_SCALE if _salvo_pose_t > 0.0 else DRONE_SCALE
+				_sp.scale = Vector2(sc, sc)
+			_sp.flip_h = f < 0.0
+			_sp.rotation = f * sin(_t * 0.85) * 0.05
+
+		if swarm_on:
+			# 敌方贴身碰撞损耗僚机耐久（仅蜂群协议开启时可被击毁，12s 后重部署）
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
+					if ((e as Node2D).global_position + Vector2(0.0, -40.0)).distance_to(global_position) < 42.0:
+						take_drone_damage(26.0 * delta)
+			_swarm_salvo_cd -= delta
+			if _swarm_salvo_cd <= 0.0:
+				var sc := VfxManager.get_canvas()
+				var muz := get_belly_muzzle_world(f)
+				if sc != null and not get_tree().get_nodes_in_group("enemies").is_empty():
+					_swarm_salvo_cd = 4.0
+					for ang in [-0.28, 0.0, 0.28]:
+						var sm := HoshinoMicroMissile.new()
+						sm.global_position = muz
+						sm.facing_dir = f
+						sm.belly_launch = true
+						sm.launch_angle = ang
+						sm.damage = int(34.0 * SaveManager.get_damage_multiplier() * (1.30 if SaveManager.has_archetype_synergy("蜂群召唤") else 1.0))
+						sm.owner_player = host_player
+						sc.add_child(sm)
+					_muzzle_flash_t = 0.22
+					_salvo_pose_t = 0.28
+					VfxManager.spawn_sparks(muz, Color(1.0, 0.34, 0.78), 10, 0.95)
+				else:
+					_swarm_salvo_cd = 0.4
+
 		_shoot_cd -= delta
 		if _shoot_cd <= 0.0:
 			var canvas := VfxManager.get_canvas()
+			var muzzle_world := get_belly_muzzle_world(f)
+			# 优先自动点破附近黄●可弹反光球，其次从机腹发射追踪微导弹!
 			var found := false
 			for orb in get_tree().get_nodes_in_group("parryables"):
 				if is_instance_valid(orb) and orb is Node2D and orb.has_method("trigger_parry"):
 					if (orb as Node2D).global_position.distance_to(global_position) <= 440.0:
 						orb.call("trigger_parry", host_player)
-						_muzzle_flash = 0.13
 						VfxManager.spawn_sparks((orb as Node2D).global_position, Color(0.18, 0.96, 1.0), 8, 0.9)
+						_muzzle_flash_t = 0.10
 						_shoot_cd = 0.42
 						found = true
 						break
-			if not found and _has_lock and canvas != null:
-				_muzzle_flash = 0.13
-				_recoil = 5.0
-				var b := PulseBullet.new()
-				b.global_position = global_position + _aim_dir * 26.0
-				b.direction = _aim_dir
-				b.weapon_mode = "DRONE"
-				b.speed = 1120.0
-				b.damage = int(19.0 * SaveManager.get_damage_multiplier())
-				b.stance_damage = 11.0
-				b.bypass_shield = true
-				b.owner_player = host_player
-				canvas.add_child(b)
-				VfxManager.spawn_pixelfx("muzzle_pulse", b.global_position, 0.34, false, _aim_dir.angle(), Color(0.76, 1.22, 1.34, 1.0), 48, 0.09)
-				AudioSynth.play_sfx("rifle_shot", 1.32, 1.44, -12.0)
-				_shoot_cd = 0.62
-			elif not found:
-				_shoot_cd = 0.25
-		if is_instance_valid(_drone_sprite):
-			_drone_sprite.flip_h = _aim_dir.x < 0.0
-			_drone_sprite.position = -_aim_dir * _recoil * 0.55
+			if not found:
+				var best_d := 720.0
+				var best_e: Node2D = null
+				for e in get_tree().get_nodes_in_group("enemies"):
+					if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
+						var d := (e as Node2D).global_position.distance_to(global_position)
+						if d < best_d:
+							best_d = d
+							best_e = e as Node2D
+				if best_e != null and canvas != null:
+					var m := HoshinoMicroMissile.new()
+					m.global_position = muzzle_world
+					m.facing_dir = f
+					m.belly_launch = true
+					m.launch_angle = randf_range(-0.12, 0.12)
+					m.damage = int(28.0 * SaveManager.get_damage_multiplier() * (1.30 if SaveManager.has_archetype_synergy("蜂群召唤") else 1.0))
+					m.owner_player = host_player
+					canvas.add_child(m)
+					_muzzle_flash_t = 0.14
+					VfxManager.spawn_sparks(muzzle_world, Color(1.0, 0.32, 0.78), 6, 0.75)
+					_shoot_cd = 0.62
+				else:
+					_shoot_cd = 0.25
 		queue_redraw()
 
 	func _draw() -> void:
-		var cyan := Color(0.14, 0.94, 1.0)
-		var dark := Color(0.035, 0.09, 0.16)
-		var steel := Color(0.45, 0.69, 0.79)
-		# 克制的目标锁定框，不盖住敌人的攻击读招。
-		if _has_lock:
-			var p := to_local(_lock_target)
-			var r := 18.0 + sin(_t * 2.0) * 2.0
-			for a in range(4):
-				var dir := Vector2.from_angle(a * PI * 0.5 + PI * 0.25)
-				var side := dir.orthogonal()
-				draw_line(p + dir * r, p + dir * (r - 7) + side * 3, Color(cyan.r, cyan.g, cyan.b, 0.56), 1.2, true)
-				draw_line(p + dir * r, p + dir * (r - 7) - side * 3, Color(cyan.r, cyan.g, cyan.b, 0.56), 1.2, true)
-		if is_instance_valid(_drone_sprite):
-			# 像素机身保留；索敌枪口独立于机身朝向。
-			draw_line(_aim_dir * 10, _aim_dir * (25 - _recoil), dark, 5, true)
-			draw_line(_aim_dir * 13, _aim_dir * (26 - _recoil), cyan, 2.0, true)
-			return
-		# 双推进器 + 后掠翼，保留参考图六边形核心的辨识点。
-		for s in [-1.0, 1.0]:
-			var y: float = s * 11.0
-			var flame := 10.0 + sin(_t * 7.0 + s) * 3.0
-			draw_colored_polygon(PackedVector2Array([Vector2(-16, y - 3), Vector2(-16 - flame, y), Vector2(-16, y + 3)]), Color(cyan.r, cyan.g, cyan.b, 0.42))
-			draw_line(Vector2(-16, y), Vector2(-20 - flame * 0.4, y), Color(0.77, 1.25, 1.40), 1.6, true)
-			draw_rect(Rect2(-16, y - 4, 12, 8), dark)
-			draw_rect(Rect2(-16, y - 4, 3, 8), steel)
-			draw_colored_polygon(PackedVector2Array([Vector2(-5, s * 4.0), Vector2(-13, s * 20.0), Vector2(6, s * 14.0), Vector2(11, s * 5.0)]), Color(0.12, 0.26, 0.36))
-			draw_line(Vector2(-12, s * 18), Vector2(7, s * 12), cyan, 1.4, true)
-		var hull := PackedVector2Array([Vector2(-17, 0), Vector2(-7, -13), Vector2(11, -11), Vector2(19, 0), Vector2(11, 11), Vector2(-7, 13)])
-		draw_colored_polygon(hull, dark)
-		draw_polyline(CyberUiTheme.close_poly(hull), cyan, 1.8, true)
-		draw_polyline(PackedVector2Array([Vector2(-8, -9), Vector2(8, -7), Vector2(13, -2)]), steel.lightened(0.2), 2.0, true)
-		draw_arc(Vector2(1, 0), 9, _t * 0.3, _t * 0.3 + PI * 1.65, 18, steel, 1.3, true)
-		draw_circle(Vector2(1, 0), 5.2, cyan.darkened(0.15))
-		draw_circle(Vector2(2, -1), 2.4, Color(1.2, 1.35, 1.4))
-		# 枪口沿真实索敌方向转动，弹体与后坐力共用同一方向。
-		draw_line(_aim_dir * 10, _aim_dir * (25 - _recoil), dark, 7, true)
-		draw_line(_aim_dir * 13, _aim_dir * (26 - _recoil), steel, 3.2, true)
-		if _muzzle_flash > 0.0:
-			var p := _aim_dir * 28.0
-			var n := _aim_dir.orthogonal()
-			draw_colored_polygon(PackedVector2Array([p - n * 5, p + _aim_dir * 16, p + n * 5, p - _aim_dir * 3]), Color(0.55, 1.18, 1.35, _muzzle_flash / 0.13))
-			draw_circle(p, 3.0, Color.WHITE)
+		if _muzzle_flash_t > 0.0 and is_instance_valid(host_player):
+			var f: float = float(host_player.get("facing"))
+			if f == 0.0:
+				f = 1.0
+			var m_local := Vector2(f * BELLY_MUZZLE_LOCAL.x, BELLY_MUZZLE_LOCAL.y)
+			var u := _muzzle_flash_t / 0.14
+			draw_circle(m_local, 9.5 * u, Color(1.0, 0.26, 0.74, 0.65 * u))
+			draw_circle(m_local, 4.5 * u, Color(1.0, 0.94, 0.98, 0.95 * u))
 
 
 class HoshinoCryoShatterVfx extends Node2D:
@@ -1385,17 +2301,16 @@ class HoshinoCryoShatterVfx extends Node2D:
 	var owner_player: Node2D = null
 	var _t: float = 0.0
 	var _hit: bool = false
-	var _has_pixels: bool = false
 
 	func _ready() -> void:
 		z_index = 45
-		_has_pixels = VfxManager.spawn_pixelfx("fx_cryo_shatter", global_position + Vector2(0.0, 28.0), 1.7, false, 0.0, Color(0.84, 1.16, 1.28, 1.0), 44) != null
 
 	func _process(delta: float) -> void:
 		_t += delta
 		if not _hit:
 			_hit = true
 			AudioSynth.play_sfx("stance_break", 1.15, 1.28, -5.0)
+			VfxManager.spawn_pixelfx("emp_nova", global_position, 2.2, false, 0.0, Color(0.45, 1.35, 1.65, 1.0))
 			VfxManager.spawn_sparks(global_position, Color(0.32, 0.96, 1.0), 18, 1.3)
 			for e in get_tree().get_nodes_in_group("enemies"):
 				if is_instance_valid(e) and e is Node2D and e.has_method("take_damage"):
@@ -1407,12 +2322,9 @@ class HoshinoCryoShatterVfx extends Node2D:
 		if _t >= 0.34:
 			queue_free()
 			return
-		if not _has_pixels:
-			queue_redraw()
+		queue_redraw()
 
 	func _draw() -> void:
-		if _has_pixels:
-			return
 		var u: float = clampf(_t / 0.34, 0.0, 1.0)
 		var a: float = 1.0 - u
 		var r: float = lerpf(24.0, 145.0, u)
@@ -1453,3 +2365,407 @@ class HoshinoEmpShockField extends Node2D:
 		var a: float = clampf((LIFE - _t) / 0.5, 0.0, 1.0)
 		draw_rect(Rect2(-140.0, -10.0, 280.0, 12.0), Color(0.06, 0.92, 1.0, 0.25 * a), true)
 		draw_line(Vector2(-140.0, -4.0), Vector2(140.0, -4.0), Color(0.28, 0.98, 1.0, 0.85 * a), 2.5, true)
+
+
+# =========================================================================
+# 新增 16 张武器卡专属战术实体（雷恩：双生旋涡/镇魂柱/残影居合/引力塌缩；星野：蜂群母机/自爆小机/酸雾/轨道炮）
+# =========================================================================
+class RyanCrimsonVortex extends Node2D:
+	var facing_dir: float = 1.0
+	var damage: int = 24
+	var phase_off: float = 0.0
+	var owner_player: Node2D = null
+	var _t: float = 0.0
+	var _tick_cd: float = 0.08
+	const LIFE: float = 2.5
+
+	func _ready() -> void:
+		z_index = 41
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= LIFE:
+			queue_free()
+			return
+		position.x += facing_dir * 265.0 * delta
+		position.y += sin(_t * 8.0 + phase_off) * 78.0 * delta
+		_tick_cd -= delta
+		if _tick_cd <= 0.0:
+			_tick_cd = 0.24
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e is Node2D and e.has_method("take_damage") and e.get("is_dead_ragdoll") != true:
+					var ep := (e as Node2D).global_position + Vector2(0.0, -42.0)
+					if ep.distance_to(global_position) <= 108.0:
+						if e.get("is_boss") != true:
+							(e as Node2D).global_position = (e as Node2D).global_position.lerp(global_position + Vector2(0.0, 42.0), 0.28)
+						e.take_damage(damage, Vector2(facing_dir * 85.0, -35.0), false, 0.08, 18.0, true, global_position.x)
+		queue_redraw()
+
+	func _draw() -> void:
+		var a: float = clampf((LIFE - _t) / 0.45, 0.0, 1.0)
+		var rot: float = _t * 14.0 + phase_off
+		# 外层绯红旋涡暗红光晕
+		draw_circle(Vector2.ZERO, 48.0, Color(0.86, 0.08, 0.22, 0.22 * a))
+		draw_circle(Vector2.ZERO, 26.0, Color(1.0, 0.16, 0.36, 0.26 * a))
+		# 双层反向旋转旋涡刀气弧线
+		for k in range(4):
+			var sa: float = rot + float(k) * (TAU / 4.0)
+			draw_arc(Vector2.ZERO, 40.0, sa, sa + 1.15, 14, Color(1.0, 0.18, 0.34, 0.92 * a), 4.8, true)
+			draw_arc(Vector2.ZERO, 26.0, -sa, -sa + 1.35, 12, Color(1.0, 0.72, 0.80, 0.88 * a), 2.8, true)
+		# 中央高速旋转交叉双太刀剪影（对齐卡面双生绯红旋涡）
+		draw_set_transform(Vector2.ZERO, rot * 0.85, Vector2.ONE)
+		for ang_b in [PI * 0.25, -PI * 0.25]:
+			var dir := Vector2.from_angle(ang_b)
+			var nrm := Vector2(-dir.y, dir.x)
+			draw_line(-dir * 34.0, dir * 34.0, Color(1.0, 0.26, 0.46, 0.92 * a), 5.0, true)
+			draw_line(-dir * 32.0, dir * 32.0, Color(1.0, 0.92, 0.96, 0.96 * a), 2.0, true)
+			draw_line(-dir * 16.0 - nrm * 6.0, -dir * 16.0 + nrm * 6.0, Color(1.0, 0.80, 0.28, 0.90 * a), 2.5, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+class RyanSoulPillarZone extends Node2D:
+	var damage: int = 28
+	var owner_player: Node2D = null
+	var _t: float = 0.0
+	var _tick_cd: float = 0.05
+	const LIFE: float = 2.0
+
+	func _ready() -> void:
+		z_index = 39
+		AudioSynth.play_sfx("emp_blast", 0.92, 1.04, -3.0)
+		VfxManager.spawn_sparks(global_position + Vector2(0.0, -40.0), Color(1.0, 0.84, 0.24), 16, 1.2)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= LIFE:
+			queue_free()
+			return
+		_tick_cd -= delta
+		if _tick_cd <= 0.0:
+			_tick_cd = 0.25
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e is Node2D and e.has_method("take_damage") and e.get("is_dead_ragdoll") != true:
+					var ep := (e as Node2D).global_position
+					if absf(ep.x - global_position.x) <= 95.0 and absf(ep.y - global_position.y) <= 220.0:
+						var is_b: bool = e.get("is_boss") == true
+						if not is_b:
+							e.set("stun_timer", maxf(float(e.get("stun_timer")), 0.34))
+						e.take_damage(damage, Vector2.ZERO, false, 0.30 if not is_b else 0.0, 63.0 if is_b else 28.0, true, global_position.x)
+		queue_redraw()
+
+	func _draw() -> void:
+		var a: float = clampf((LIFE - _t) / 0.35, 0.0, 1.0)
+		var pulse: float = 1.0 + 0.08 * sin(_t * 28.0)
+		# 三层金色镇魂光柱
+		draw_rect(Rect2(-68.0 * pulse, -420.0, 136.0 * pulse, 424.0), Color(1.0, 0.78, 0.16, 0.22 * a), true)
+		draw_rect(Rect2(-36.0 * pulse, -420.0, 72.0 * pulse, 424.0), Color(1.0, 0.90, 0.40, 0.46 * a), true)
+		draw_rect(Rect2(-12.0, -420.0, 24.0, 424.0), Color(1.2, 1.15, 0.90, 0.88 * a), true)
+		# 地面金色碎裂纹与震荡环
+		draw_arc(Vector2(0.0, -2.0), 86.0 * pulse, 0.0, TAU, 24, Color(1.0, 0.84, 0.24, 0.88 * a), 3.2, true)
+		for ci in range(6):
+			var ca := float(ci) * (TAU / 6.0) + 0.2
+			var cp := Vector2(cos(ca) * 76.0, sin(ca) * 16.0 - 2.0)
+			draw_line(Vector2(0.0, -2.0), cp, Color(1.0, 0.86, 0.28, 0.82 * a), 2.4, true)
+		# 中央镇压插地的金色巨剑剪影（对齐卡面天罚镇魂柱）
+		draw_colored_polygon(PackedVector2Array([Vector2(0.0, 0.0), Vector2(-10.0, -24.0), Vector2(-7.0, -148.0), Vector2(7.0, -148.0), Vector2(10.0, -24.0)]), Color(1.0, 0.94, 0.62, 0.96 * a))
+		draw_line(Vector2(0.0, -6.0), Vector2(0.0, -146.0), Color(1.0, 1.0, 0.95, 0.98 * a), 3.2, true)
+		draw_rect(Rect2(-24.0, -156.0, 48.0, 8.0), Color(1.0, 0.82, 0.20, 0.98 * a), true)
+		draw_rect(Rect2(-5.0, -196.0, 10.0, 40.0), Color(0.24, 0.14, 0.04, 0.95 * a), true)
+		draw_rect(Rect2(-7.0, -202.0, 14.0, 8.0), Color(1.0, 0.84, 0.22, 0.98 * a), true)
+		# 上升金色符文火花
+		for si in range(6):
+			var sy: float = -fmod(_t * 140.0 + float(si) * 68.0, 340.0) - 10.0
+			var sx: float = sin(_t * 6.0 + float(si) * 1.9) * 34.0
+			draw_rect(Rect2(sx - 2.5, sy - 2.5, 5.0, 5.0), Color(1.0, 0.96, 0.65, 0.88 * a), true)
+
+
+class RyanAfterimageSlash extends Node2D:
+	const TEX_RYAN_SIL := preload("res://assets/sprites/ryan/ryan_full.png")
+	var delay: float = 0.4
+	var damage: int = 58
+	var owner_player: Node2D = null
+	var _t: float = 0.0
+	var _slashed: bool = false
+	var _slash_p0: Vector2 = Vector2.ZERO
+	var _slash_p1: Vector2 = Vector2.ZERO
+
+	func _ready() -> void:
+		z_index = 38
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if not _slashed and _t >= delay:
+			_slashed = true
+			var best_d := 520.0
+			var target: Node2D = null
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
+					var d := (e as Node2D).global_position.distance_to(global_position)
+					if d < best_d:
+						best_d = d
+						target = e as Node2D
+			if target != null:
+				_slash_p0 = Vector2(0.0, -42.0)
+				_slash_p1 = (target.global_position + Vector2(0.0, -42.0)) - global_position
+				var final_dmg := int(float(damage) * (1.22 if SaveManager.has_archetype_synergy("残影居合") else 1.0))
+				target.take_damage(final_dmg, Vector2(signf(_slash_p1.x) * 200.0, -100.0), true, 0.16, 36.0, true, global_position.x)
+				VfxManager.spawn_pixelfx("crit_burst", target.global_position + Vector2(0.0, -42.0), 1.65)
+				AudioSynth.play_sfx("sword_slash_2", 1.18, 1.32, -6.5)
+		if _t >= delay + 0.22:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var a: float = 1.0 - clampf((_t - delay) / 0.22, 0.0, 1.0)
+		if not _slashed:
+			# 暗紫全息雷恩残影剪影 + 紫色护目镜光点（取代原火柴人矩形）
+			draw_circle(Vector2(0.0, -48.0), 36.0, Color(0.76, 0.24, 1.0, 0.18))
+			draw_texture_rect(TEX_RYAN_SIL, Rect2(-40.0, -106.0, 80.0, 106.0), false, Color(0.78, 0.28, 1.0, 0.62))
+			draw_circle(Vector2(8.0, -76.0), 3.0, Color(1.0, 0.85, 1.0, 0.92))
+		elif _slash_p1 != Vector2.ZERO:
+			draw_texture_rect(TEX_RYAN_SIL, Rect2(-40.0, -106.0, 80.0, 106.0), false, Color(0.88, 0.42, 1.0, 0.45 * a))
+			draw_line(_slash_p0, _slash_p1, Color(0.84, 0.30, 1.0, 0.90 * a), 10.0 * a, true)
+			draw_line(_slash_p0, _slash_p1, Color(1.0, 0.94, 1.0, 0.98 * a), 3.2 * a, true)
+
+
+class RyanGravityCollapseVfx extends Node2D:
+	var damage: int = 68
+	var owner_player: Node2D = null
+	var _t: float = 0.0
+	var _hit: bool = false
+
+	func _ready() -> void:
+		z_index = 44
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if not _hit:
+			_hit = true
+			AudioSynth.play_sfx("stance_break", 0.78, 0.90, -2.5)
+			GameManager.request_shake(12.0, 0.24)
+			VfxManager.spawn_pixelfx("emp_nova", global_position, 2.7, false, 0.0, Color(0.85, 0.35, 1.65, 1.0))
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e is Node2D and e.has_method("take_damage") and e.get("is_dead_ragdoll") != true:
+					if e.get("is_boss") != true:
+						(e as Node2D).global_position = Vector2(global_position.x + randf_range(-42.0, 42.0), minf((e as Node2D).global_position.y, global_position.y + 42.0))
+						e.set("stun_timer", maxf(float(e.get("stun_timer")), 0.80))
+					e.take_damage(damage, Vector2(0.0, -90.0), true, 0.80 if e.get("is_boss") != true else 0.0, 55.0, true, global_position.x)
+		if _t >= 0.42:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		var u: float = clampf(_t / 0.42, 0.0, 1.0)
+		var r: float = lerpf(220.0, 18.0, u)
+		draw_circle(Vector2.ZERO, r * 0.42, Color(0.28, 0.04, 0.48, 0.55 * (1.0 - u)))
+		draw_arc(Vector2.ZERO, r, 0.0, TAU, 28, Color(0.82, 0.36, 1.0, 0.92 * (1.0 - u)), 5.0, true)
+		draw_arc(Vector2.ZERO, r * 0.65, 0.0, TAU, 20, Color(1.0, 0.92, 1.0, 0.85 * (1.0 - u)), 2.5, true)
+
+
+class HoshinoMiniSeekerDrone extends Node2D:
+	var damage: int = 68
+	var owner_player: Node2D = null
+	var _t: float = 0.0
+	var _target: Node2D = null
+	var _vel: Vector2 = Vector2.ZERO
+	var _exploded: bool = false
+
+	func _ready() -> void:
+		z_index = 41
+		_vel = Vector2(randf_range(-160.0, 160.0), -220.0)
+
+	func _process(delta: float) -> void:
+		if _exploded:
+			return
+		_t += delta
+		if _t >= 3.2:
+			_boom()
+			return
+		if not is_instance_valid(_target) or _target.get("is_dead_ragdoll") == true:
+			var best_d := 900.0
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
+					var d := (e as Node2D).global_position.distance_to(global_position)
+					if d < best_d:
+						best_d = d
+						_target = e as Node2D
+		if is_instance_valid(_target):
+			var des := ((_target.global_position + Vector2(0.0, -40.0)) - global_position).normalized() * 640.0
+			_vel = _vel.lerp(des, 7.5 * delta)
+		global_position += _vel * delta
+		if is_instance_valid(_target) and (_target.global_position + Vector2(0.0, -40.0)).distance_to(global_position) <= 34.0:
+			_boom()
+			return
+		queue_redraw()
+
+	func _boom() -> void:
+		_exploded = true
+		VfxManager.spawn_pixelfx("plasma_boom", global_position, 1.55)
+		VfxManager.spawn_sparks(global_position, Color(0.24, 0.94, 1.0), 10, 1.0)
+		AudioSynth.play_sfx("missile_hit", 1.25, 1.38, -8.5)
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(e) and e is Node2D and e.has_method("take_damage"):
+				if ((e as Node2D).global_position + Vector2(0.0, -40.0)).distance_to(global_position) <= 105.0:
+					e.take_damage(damage, _vel.normalized() * 140.0, true, 0.12, 32.0, true, global_position.x)
+		queue_free()
+
+	func _draw() -> void:
+		draw_circle(Vector2.ZERO, 7.5, Color(0.08, 0.22, 0.34))
+		draw_arc(Vector2.ZERO, 8.5, 0.0, TAU, 10, Color(0.18, 0.96, 1.0), 2.0, true)
+		draw_circle(Vector2.ZERO, 3.2, Color(1.0, 0.32, 0.78))
+
+
+class HoshinoMothershipNode extends Node2D:
+	const TEX_MOTHERSHIP := preload("res://assets/sprites/hoshino/mothership_wingman.png")
+	const MOTHERSHIP_SCALE: float = 0.165 # ~87x61 px，匹配角色比例并与战术浮游炮协调
+	const CANNON_MUZZLE_LOCAL := Vector2(21.0, 23.0) # 机腹脉冲炮口相对中心偏移 (127.0, 139.5) * 0.165
+
+	var host_player: CharacterBody2D = null
+	var _t: float = 0.0
+	var _spawn_cd: float = 2.4
+	var _muzzle_flash_t: float = 0.0
+	var _sp: Sprite2D = null
+
+	func _ready() -> void:
+		z_index = 15
+		_sp = Sprite2D.new()
+		_sp.texture = TEX_MOTHERSHIP
+		_sp.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_sp.scale = Vector2(MOTHERSHIP_SCALE, MOTHERSHIP_SCALE)
+		add_child(_sp)
+
+	func _process(delta: float) -> void:
+		if not is_instance_valid(host_player):
+			return
+		var active: bool = str(host_player.get("char_id")) == "hoshino" and SaveManager.has_chip("hoshino_mothership_swarm")
+		if visible != active:
+			visible = active
+		if not active:
+			return
+		_t += delta * 2.8
+		if _muzzle_flash_t > 0.0:
+			_muzzle_flash_t = maxf(0.0, _muzzle_flash_t - delta)
+		var f: float = float(host_player.get("facing"))
+		if f == 0.0:
+			f = 1.0
+		position = Vector2(-f * 90.0, -150.0 + sin(_t) * 6.5)
+		if is_instance_valid(_sp):
+			_sp.flip_h = f < 0.0
+			_sp.rotation = f * sin(_t * 0.85) * 0.045
+		_spawn_cd -= delta
+		if _spawn_cd <= 0.0:
+			var canvas := VfxManager.get_canvas()
+			if canvas != null and not get_tree().get_nodes_in_group("enemies").is_empty():
+				_spawn_cd = 3.2
+				var muz := global_position + Vector2(f * CANNON_MUZZLE_LOCAL.x, CANNON_MUZZLE_LOCAL.y)
+				var seeker := HoshinoMiniSeekerDrone.new()
+				seeker.global_position = muz
+				seeker.damage = int(68.0 * SaveManager.get_damage_multiplier() * (1.30 if SaveManager.has_archetype_synergy("蜂群召唤") else 1.0))
+				seeker.owner_player = host_player
+				canvas.add_child(seeker)
+				_muzzle_flash_t = 0.16
+				VfxManager.spawn_sparks(muz, Color(0.24, 0.94, 1.0), 6, 0.75)
+			else:
+				_spawn_cd = 0.4
+		queue_redraw()
+
+	func _draw() -> void:
+		if _muzzle_flash_t > 0.0 and is_instance_valid(host_player):
+			var f: float = float(host_player.get("facing"))
+			if f == 0.0:
+				f = 1.0
+			var m_local := Vector2(f * CANNON_MUZZLE_LOCAL.x, CANNON_MUZZLE_LOCAL.y)
+			var u := _muzzle_flash_t / 0.16
+			draw_circle(m_local, 9.0 * u, Color(0.16, 0.94, 1.0, 0.65 * u))
+			draw_circle(m_local, 4.2 * u, Color(1.0, 0.98, 1.0, 0.95 * u))
+
+
+class HoshinoAcidCloudVfx extends Node2D:
+	var spread_stacks: int = 2
+	var damage: int = 16
+	var owner_player: Node2D = null
+	var _t: float = 0.0
+	var _tick_cd: float = 0.05
+	const LIFE: float = 2.8
+
+	func _ready() -> void:
+		z_index = 26
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= LIFE:
+			queue_free()
+			return
+		_tick_cd -= delta
+		if _tick_cd <= 0.0:
+			_tick_cd = 0.45
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e is Node2D and e.has_method("take_damage") and e.get("is_dead_ragdoll") != true:
+					if ((e as Node2D).global_position + Vector2(0.0, -40.0)).distance_to(global_position) <= 135.0:
+						if e.has_method("apply_acid"):
+							e.call("apply_acid", maxi(1, spread_stacks / 2))
+						var acid_dmg := int(float(damage) * (1.20 if SaveManager.has_archetype_synergy("弹幕爆破") else 1.0))
+						e.take_damage(acid_dmg, Vector2.ZERO, false, 0.0, 4.0, true, global_position.x)
+		queue_redraw()
+
+	func _draw() -> void:
+		var a: float = clampf((LIFE - _t) / 0.6, 0.0, 1.0)
+		draw_circle(Vector2.ZERO, 96.0, Color(0.36, 0.95, 0.18, 0.18 * a))
+		draw_circle(Vector2(-30.0, -10.0), 52.0, Color(0.56, 0.22, 0.92, 0.14 * a))
+		draw_arc(Vector2.ZERO, 96.0, 0.0, TAU, 24, Color(0.46, 1.0, 0.24, 0.55 * a), 2.2, true)
+
+
+class HoshinoOrbitalStrikeNode extends Node2D:
+	var tracked_boss: Node2D = null
+	var damage: int = 195
+	var owner_player: Node2D = null
+	var _t: float = 0.0
+	var _fired: bool = false
+	const DELAY: float = 2.0
+	const BEAM_DUR: float = 0.65
+
+	func _ready() -> void:
+		z_index = 46
+		AudioSynth.play_sfx("ui_hover", 0.75, 0.88, -3.0)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if is_instance_valid(tracked_boss) and tracked_boss.get("is_dead_ragdoll") != true:
+			global_position = Vector2(tracked_boss.global_position.x, tracked_boss.global_position.y)
+		if not _fired and _t >= DELAY:
+			_fired = true
+			AudioSynth.play_sfx("emp_blast", 0.72, 0.84, 0.0)
+			GameManager.request_shake(18.0, 0.36)
+			VfxManager.spawn_pixelfx("emp_nova", global_position + Vector2(0.0, -40.0), 2.9, false, 0.0, Color(0.42, 0.92, 1.65, 1.0))
+			for e in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
+				if is_instance_valid(e) and e is Node2D and e.has_method("take_damage"):
+					if absf((e as Node2D).global_position.x - global_position.x) <= 135.0:
+						e.take_damage(damage, Vector2(0.0, -280.0), true, 0.35, 120.0, true, global_position.x)
+		if _t >= DELAY + BEAM_DUR:
+			queue_free()
+			return
+		queue_redraw()
+
+	func _draw() -> void:
+		if not _fired:
+			var u: float = _t / DELAY
+			var r: float = lerpf(110.0, 28.0, u)
+			draw_arc(Vector2(0.0, -4.0), r, 0.0, TAU, 24, Color(1.0, 0.24, 0.68, 0.88), 2.6, true)
+			# 双层旋转卫星锁定准星
+			var rot_s := _t * 3.8
+			for k in range(4):
+				var sa := rot_s + float(k) * (PI * 0.5)
+				draw_arc(Vector2(0.0, -4.0), r * 0.68, sa, sa + 0.55, 8, Color(0.24, 0.96, 1.0, 0.92), 2.2, true)
+			draw_line(Vector2(0.0, -680.0), Vector2(0.0, -4.0), Color(0.24, 0.94, 1.0, 0.28 + 0.48 * u), 2.0 + 4.5 * u, true)
+			draw_circle(Vector2(0.0, -4.0), 8.5, Color(1.0, 0.28, 0.68, 0.95))
+		else:
+			var a: float = clampf(1.0 - (_t - DELAY) / BEAM_DUR, 0.0, 1.0)
+			draw_rect(Rect2(-98.0 * a, -760.0, 196.0 * a, 770.0), Color(0.18, 0.82, 1.0, 0.46 * a), true)
+			draw_rect(Rect2(-48.0 * a, -760.0, 96.0 * a, 770.0), Color(0.92, 0.32, 1.0, 0.70 * a), true)
+			draw_rect(Rect2(-20.0 * a, -760.0, 40.0 * a, 770.0), Color(1.4, 1.4, 1.5, 0.98 * a), true)
+			# 地面青品红双色冲击扩散环
+			var ring_r := lerpf(42.0, 168.0, 1.0 - a)
+			draw_arc(Vector2(0.0, -4.0), ring_r, 0.0, TAU, 28, Color(0.24, 0.96, 1.0, 0.90 * a), 4.0 * a, true)
+			draw_arc(Vector2(0.0, -4.0), ring_r * 0.72, 0.0, TAU, 24, Color(1.0, 0.30, 0.78, 0.85 * a), 3.0 * a, true)

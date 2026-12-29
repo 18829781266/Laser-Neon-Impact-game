@@ -161,19 +161,19 @@
     ]
   },
   "proj_sword_beam": {
-    "fps": 30,
+    "fps": 36,
     "frames": 24,
     "cols": 3,
     "rows": 8,
     "pivot": [
-      146,
-      15
+      86,
+      64
     ],
     "loop": true,
-    "content_scale": 0.75,
+    "content_scale": 0.92,
     "frame_size": [
-      158,
-      35
+      128,
+      128
     ]
   },
   "neon_custom": {
@@ -562,19 +562,19 @@
     ]
   },
   "fx_flying_blade": {
-    "fps": 30,
+    "fps": 36,
     "frames": 24,
     "cols": 3,
     "rows": 8,
     "pivot": [
-      120,
-      15
+      72,
+      24
     ],
     "loop": true,
-    "content_scale": 0.45,
+    "content_scale": 0.68,
     "frame_size": [
-      133,
-      35
+      96,
+      48
     ]
   },
   "fx_micro_missile": {

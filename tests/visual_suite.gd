@@ -139,10 +139,10 @@ func _character_animation_suite() -> void:
 	await _clear_enemies(stage)
 	var player := stage.player as PlayerController
 	var clips: Array[StringName] = [&"idle", &"run", &"jump", &"dash", &"attack_1", &"attack_2", &"attack_3", &"skill_e"]
-	var expected_counts := {"ryan": 25, "hoshino": 28}
-	var expected_atlases := {"ryan": "db16624b3203c13813f2744c548c605dd8f8c0921fff6413bb554932d0ce53dc", "hoshino": "1b7103e9c59a0f0388de467e4e23ec5978e3db5d42fd23164e834e530772e50e"}
+	var expected_counts := {"ryan": 33, "hoshino": 28}
+	var expected_atlases := {"ryan": "852333edc48a48f7883c3059817569ecf621cbaa54d3e0697b701f6b075e1249", "hoshino": "1b7103e9c59a0f0388de467e4e23ec5978e3db5d42fd23164e834e530772e50e"}
 	# PCK 原 PNG 路径会 remap；发行版核对不透明像素，源码版同时要求原 PNG 字节不变。
-	var expected_pixels := {"ryan": "16eed7988d9a7823cb098bff9c20e20cf7d91d9d215972107374624eeccbd388", "hoshino": "67f33fcf06694e02115486e8a758790afb3ef424ee4c1a938c3c05399c9306a7"}
+	var expected_pixels := {"ryan": "183f61c447f14b0b1d378e00accbef7c5734da44820e0981ba9ef97f2654326c", "hoshino": "67f33fcf06694e02115486e8a758790afb3ef424ee4c1a938c3c05399c9306a7"}
 	for char_id in ["ryan", "hoshino"]:
 		var frames := load("res://assets/sprites/%s_forge/godot/%s_forge.tres" % [char_id, char_id]) as SpriteFrames
 		_check(frames != null, char_id + " 上一版 SpriteFrames 可加载")
@@ -320,8 +320,8 @@ func _gunner_suite() -> void:
 		_check(flash_sprite != null and is_equal_approx(flash_sprite.offset.y, -26.0), "枪口焰使用枪管高度而非脚底枢轴")
 		var bullet_visual := bullet.get_node_or_null("HoshinoPulseLance") as HoshinoPulseLanceVisual
 		var bullet_sprite := bullet_visual.get("_sprite") as Sprite2D if bullet_visual != null else null
-		_check(bullet_visual != null and bullet_sprite != null and bullet_sprite.texture == lance_texture and bullet_visual.scale.x >= 0.64, "图2尖梭弹体适度放大且使用独立模型")
-		_check(bullet_sprite != null and bullet_sprite.offset == Vector2(-120.0, -20.0), "弹体菱形亮芯与飞行弹道同轴")
+		_check(bullet_visual != null and bullet_sprite != null and bullet_sprite.texture == lance_texture and is_equal_approx(bullet_visual.scale.y, HoshinoPulseLanceVisual.BASE_SCALE), "图2尖梭弹体统一规格且使用独立模型")
+		_check(bullet_sprite != null and bullet_sprite.offset == HoshinoPulseLanceVisual.SPRITE_OFFSET, "弹体居中对齐碰撞箱不向后穿入枪口")
 		var collision := bullet.get_child(0) as CollisionShape2D
 		var rect := collision.shape as RectangleShape2D
 		_check(rect != null and rect.size == Vector2(30.0, 14.0), "弹体放大不改变原碰撞范围")
@@ -752,12 +752,10 @@ func _vfx_suite() -> void:
 			effect.queue_free()
 	await _wait(0.06)
 
-	var mode_keys := {"": "proj_pulse", "S": "proj_scatter", "E": "proj_arc", "DRONE": "proj_drone", "R": "proj_rocket"}
+	var gun_modes := ["", "S", "E", "DRONE"]
 	var bullets: Array[PulseBullet] = []
 	var index := 0
-	for mode_var in mode_keys.keys():
-		var mode := str(mode_var)
-		var fx_key := str(mode_keys[mode])
+	for mode in ["", "S", "E", "DRONE", "R"]:
 		var bullet := PulseBullet.new()
 		bullet.weapon_mode = mode
 		bullet.speed = 0.0
@@ -765,10 +763,15 @@ func _vfx_suite() -> void:
 		bullet.direction = Vector2.RIGHT
 		canvas.add_child(bullet)
 		bullet.set_physics_process(false)
-		var attached := _pixel_children(bullet, fx_key)
-		var model_ok := bullet.get_node_or_null("HoshinoPulseLance") is HoshinoPulseLanceVisual if mode.is_empty() else (attached.size() == 1 and attached[0] is VfxManager.PixelFxSpritePlayer)
-		_check(model_ok, (mode if not mode.is_empty() else "普通弹") + " 使用对应弹体模型")
-		_check(not bullet.get("_use_sleek_lance") and not (mode == "R" and is_instance_valid(bullet.get("_plume_rect"))), fx_key + " 无重复旧矢量弹体或喷焰")
+		var model_ok := false
+		if mode in gun_modes:
+			var lance := bullet.get_node_or_null("HoshinoPulseLance") as HoshinoPulseLanceVisual
+			model_ok = lance != null and is_equal_approx(lance.scale.y, HoshinoPulseLanceVisual.BASE_SCALE)
+		else:
+			var attached := _pixel_children(bullet, "proj_rocket")
+			model_ok = attached.size() == 1 and attached[0] is VfxManager.PixelFxSpritePlayer
+		_check(model_ok, (mode if not mode.is_empty() else "普通弹") + " 使用对应统一弹体模型")
+		_check(not bullet.get("_use_sleek_lance") and not (mode == "R" and is_instance_valid(bullet.get("_plume_rect"))), mode + " 无重复旧矢量弹体或喷焰")
 		bullets.append(bullet)
 		index += 1
 	await _wait(0.17)
@@ -1019,7 +1022,7 @@ func _boss_rhythm_suite() -> void:
 	chronos._tick_anti_corner_coil(0.40)
 	_check(is_equal_approx(player.hp, player.max_hp), "固定落点再次确认前摇无伤害")
 	chronos._tick_anti_corner_coil(0.70)
-	_check(player.hp == player.max_hp - 42.0, "停留危险区仅在预警结束后受到原四十二点伤害")
+	_check(is_equal_approx(player.hp, maxf(0.0, player.max_hp - 42.0 * chronos.atk_mult * PlayerController.INCOMING_DMG_MULT)), "停留危险区仅在预警结束后受到强化后落雷伤害")
 
 	stage = await _load_stage("S25", true)
 	await _wait(2.65)
@@ -1033,8 +1036,12 @@ func _boss_rhythm_suite() -> void:
 		return
 	player = stage.player as PlayerController
 	player.apply_character("hoshino", true)
+	player.max_hp = 200.0 # 测试裸血承受强化后落雷伤害，避免零护盾提前结算暂停
 	player.set_physics_process(false)
 	serpent.set_physics_process(false)
+	for pr in get_tree().get_nodes_in_group("enemy_projectiles"):
+		if is_instance_valid(pr):
+			pr.queue_free()
 	player.hp = player.max_hp
 	player.shield = 0.0
 	player.invuln_timer = 0.0
@@ -1046,7 +1053,7 @@ func _boss_rhythm_suite() -> void:
 	serpent.queue_redraw()
 	await _capture("boss-lightning-outer-warning.png")
 	serpent._ai_tick(0.20)
-	_check(player.hp == player.max_hp - 52.0, "外环雷到时保留原五十二点伤害")
+	_check(is_equal_approx(player.hp, maxf(0.0, player.max_hp - 52.0 * serpent.atk_mult * PlayerController.INCOMING_DMG_MULT)), "外环雷到时造成强化后全额伤害")
 	player.hp = player.max_hp
 	player.shield = 0.0
 	player.invuln_timer = 0.0
@@ -1075,7 +1082,7 @@ func _boss_rhythm_suite() -> void:
 	for i in range(strikes.size()):
 		var strike := strikes[i]
 		var expected_delay := 0.0 if i % 2 == 0 else BossesTier5.BossOuroborosPrime.CHECKER_SECOND_WAVE_DELAY
-		timing_ok = timing_ok and strike.damage == 46.0 and is_equal_approx(float(strike.get("_wave_delay")), expected_delay)
+		timing_ok = timing_ok and is_equal_approx(strike.damage, 46.0 * serpent.atk_mult) and is_equal_approx(float(strike.get("_wave_delay")), expected_delay)
 		timing_ok = timing_ok and is_equal_approx(strike.global_position.x, serpent._get_checker_strike_x(i)) and bool(strike.get("_checker_telegraph"))
 	if strikes.size() == 5:
 		safe_gap = strikes[1].global_position.x - strikes[0].global_position.x - 148.0
@@ -1096,7 +1103,7 @@ func _boss_rhythm_suite() -> void:
 	await _wait(0.78)
 	_check(is_equal_approx(player.hp, player.max_hp), "第一波轰炸落点倒计时期间不扣血")
 	await _wait(0.18)
-	_check(player.hp == player.max_hp - 46.0, "第一波落点到时保留原四十六点伤害")
+	_check(is_equal_approx(player.hp, maxf(0.0, player.max_hp - 46.0 * serpent.atk_mult * PlayerController.INCOMING_DMG_MULT)), "第一波落点到时造成强化后全额伤害")
 	await _wait(0.80)
 
 func _whale_suite() -> void:

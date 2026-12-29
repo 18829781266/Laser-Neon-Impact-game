@@ -17,6 +17,11 @@ var bypass_shield: bool = false
 var trigger_leech: bool = false
 var trigger_cryo: bool = false
 var distance_damage_boost: bool = false
+var shotgun_falloff: bool = false
+var acid_bullet: bool = false
+var chrono_slow: bool = false
+var weakpoint_scope: bool = false
+var rail_charge_boom: bool = false
 var owner_player: Node2D = null
 
 var _spawn_pos: Vector2 = Vector2.ZERO
@@ -42,7 +47,14 @@ func _ready() -> void:
 
 	var shape := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
-	rect.size = Vector2(46.0, 38.0) if weapon_mode == "SWORD_BEAM" else (Vector2(38.0, 20.0) if weapon_mode == "R" else Vector2(30.0, 14.0))
+	if weapon_mode == "SWORD_BEAM":
+		rect.size = Vector2(46.0, 38.0)
+	elif weapon_mode == "FLAME_BLADE":
+		rect.size = Vector2(44.0, 86.0)
+	elif weapon_mode == "R":
+		rect.size = Vector2(38.0, 20.0)
+	else:
+		rect.size = Vector2(30.0, 14.0)
 	shape.shape = rect
 	add_child(shape)
 
@@ -58,51 +70,34 @@ func _exit_tree() -> void:
 		_rocket_trail.detach_from_rocket()
 
 func _attach_pixel_projectile_sprite() -> void:
-	# 图2同款普通尖梭弹：只替换星野基础子弹，其他弹药与无人机保持原样。
-	if weapon_mode.is_empty():
-		_use_sleek_lance = false
-		var pulse_visual := HoshinoPulseLanceVisual.new()
-		pulse_visual.is_crit = is_crit
-		add_child(pulse_visual)
-		return
 	match weapon_mode:
 		"R":
 			_use_sleek_lance = false
 			_is_thermal_rocket = true
 			_life = 1.45
-			_rocket_cur_speed = 500.0
-			_rocket_max_speed = maxf(1360.0, speed * 1.18)
+			_rocket_cur_speed = 540.0
+			_rocket_max_speed = maxf(1380.0, speed * 1.20)
 			_rocket_wobble_seed = randf_range(0.0, TAU)
-			VfxManager.attach_looping_pixelfx(self, "proj_rocket", 1.0, Color(1.16, 1.12, 1.08, 1.0))
+			VfxManager.attach_looping_pixelfx(self, "proj_rocket", 1.08, Color(1.22, 1.10, 1.02, 1.0))
 			_setup_realistic_thermal_rocket()
 		"SWORD_BEAM":
 			_use_sleek_lance = false
-			# 雷恩挥剑发射旋转火焰齿轮；火箭与单发 FLAME_BLADE 不共用此视觉。
+			# 雷恩三连发发射旋转火焰齿轮。
 			add_child(SwordGearVisual.new())
 		"FLAME_BLADE":
 			_use_sleek_lance = false
-			VfxManager.attach_looping_pixelfx(self, "proj_sword_beam", 2.45, Color(1.65, 0.72, 0.24, 1.0))
+			# 重新设计的霓虹发魂斩新月剑气（无火箭！）。
+			VfxManager.attach_looping_pixelfx(self, "proj_sword_beam", 1.18, Color(1.24, 1.04, 1.22, 1.0))
 		_:
-			var fx_key := "proj_pulse"
-			# 青蓝白芯激光弹：只放大视觉精灵，碰撞与伤害判定保持原样。
-			var fx_scale := 0.64
-			var tint := Color(0.88, 1.20, 1.32, 1.0)
-			match weapon_mode:
-				"S":
-					fx_key = "proj_scatter"
-					fx_scale = 0.52
-					tint = Color(1.24, 0.92, 1.10, 1.0)
-				"E":
-					fx_key = "proj_arc"
-					fx_scale = 0.46
-					tint = Color(1.02, 1.08, 1.34, 1.0)
-				"DRONE":
-					fx_key = "proj_drone"
-					fx_scale = 0.44
-			if is_crit:
-				tint = Color(1.38, 1.26, 0.86, 1.0)
-			# 素材丢失时才保留旧矢量弹体，不让新旧两层弹道叠在一起。
-			_use_sleek_lance = VfxManager.attach_looping_pixelfx(self, fx_key, fx_scale, tint) == null
+			# 所有枪械子弹（普通 / S散射分裂 / E电弧 / DRONE僚机）统一为完全相同的尖梭弹体大小与形状。
+			_use_sleek_lance = false
+			var pulse_visual := HoshinoPulseLanceVisual.new()
+			pulse_visual.is_crit = is_crit
+			if weapon_mode == "E":
+				pulse_visual.mode_tint = Color(0.95, 1.04, 1.14, 1.0)
+			elif weapon_mode == "DRONE":
+				pulse_visual.mode_tint = Color(0.90, 1.06, 1.10, 1.0)
+			add_child(pulse_visual)
 
 func _setup_realistic_thermal_rocket() -> void:
 	# pixelfx 已包含火箭弹体与喷焰时，不再叠加旧的 GPU 尾焰。
@@ -163,13 +158,23 @@ func _physics_process(delta: float) -> void:
 
 	global_position += direction * speed * delta
 	rotation = direction.angle()
-	if _use_sleek_lance:
+	if _use_sleek_lance or weapon_mode == "FLAME_BLADE":
 		queue_redraw()
 
 func _draw() -> void:
 	if _is_thermal_rocket:
 		if not VfxManager.has_pixelfx("proj_rocket"):
 			_draw_thermal_rocket_body()
+		return
+	if weapon_mode == "FLAME_BLADE":
+		# 轻量发魂斩尾迹弧光，强化新月魂刃破空速度感（无任何烟球/火箭元素）。
+		var shimmer := 0.78 + 0.22 * sin(_t * 42.0)
+		for k in range(2):
+			var ox := -18.0 - float(k) * 18.0
+			var rad := 48.0 - float(k) * 7.0
+			var alpha := (0.42 - float(k) * 0.16) * shimmer
+			var col := Color(1.0, 0.24, 0.68, alpha) if k == 0 else Color(0.42, 0.92, 1.0, alpha)
+			draw_arc(Vector2(ox - 24.0, 0.0), rad, -0.92, 0.92, 18, col, 3.2 - float(k), true)
 		return
 	if not _use_sleek_lance:
 		return
@@ -278,11 +283,11 @@ func _on_target_hit(target: Node) -> void:
 
 	if weapon_mode == "FLAME_BLADE":
 		var fpos := global_position
-		VfxManager.spawn_pixelfx("plasma_boom", fpos, 2.35, false, 0.0, Color(1.45, 0.75, 0.35, 1.0))
-		VfxManager.spawn_sparks(fpos, Color(1.0, 0.48, 0.16), 16, 1.35, true)
-		AudioSynth.play_sfx("missile_hit", 0.92, 1.04, -3.5)
+		VfxManager.spawn_pixelfx("crit_burst", fpos, 2.15, direction.x < 0.0, 0.0, Color(1.35, 0.55, 1.25, 1.0))
+		VfxManager.spawn_sparks(fpos, Color(1.0, 0.24, 0.68), 16, 1.35, true)
+		AudioSynth.play_sfx("sword_hit_heavy", 0.94, 1.06, -2.5)
 		GameManager.request_shake(7.5, 0.14)
-		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
+		for node in VfxManager.get_cached_combat_targets():
 			if is_instance_valid(node) and node is Node2D and node.has_method("take_damage"):
 				if (node as Node2D).global_position.distance_to(fpos) <= 130.0:
 					node.take_damage(damage, direction * 280.0 + Vector2(0.0, -180.0), true, 0.22, stance_damage, true, fpos.x)
@@ -314,13 +319,40 @@ func _on_target_hit(target: Node) -> void:
 				return
 
 	var eff_dmg: int = damage
+	var travel_d: float = global_position.distance_to(_spawn_pos)
+	if shotgun_falloff:
+		var s_mult: float = 2.0 if travel_d <= 220.0 else lerpf(1.0, 0.55, clampf((travel_d - 220.0) / 300.0, 0.0, 1.0))
+		eff_dmg = int(roundf(float(eff_dmg) * s_mult))
 	if distance_damage_boost:
-		var travel_d: float = global_position.distance_to(_spawn_pos)
 		var dist_mult: float = 1.0 + clampf(travel_d / 750.0, 0.0, 0.45)
-		eff_dmg = int(roundf(float(damage) * dist_mult))
+		eff_dmg = int(roundf(float(eff_dmg) * dist_mult))
+
+	var eff_crit: bool = is_crit
+	var eff_bypass: bool = bypass_shield
+	if weakpoint_scope and not target.is_in_group("destructibles") and is_instance_valid(owner_player) and owner_player.has_method("consume_weakpoint_hit"):
+		if bool(owner_player.call("consume_weakpoint_hit", target.get_instance_id(), (target as Node2D).global_position)):
+			eff_crit = true
+			eff_bypass = true
+			eff_dmg = int(roundf(float(eff_dmg) * 1.65))
 
 	var knock := direction * (220.0 if weapon_mode == "SWORD_BEAM" else 135.0) + Vector2(0.0, -35.0)
-	target.take_damage(eff_dmg, knock, is_crit, 0.05, stance_damage, bypass_shield, global_position.x)
+	target.take_damage(eff_dmg, knock, eff_crit, 0.05, stance_damage, eff_bypass, global_position.x)
+
+	if not target.is_in_group("destructibles"):
+		if acid_bullet and target.has_method("apply_acid"):
+			target.call("apply_acid", 1)
+		if chrono_slow and target.has_method("apply_slow"):
+			target.call("apply_slow", 0.70, 2.2)
+
+	if rail_charge_boom and not target.is_in_group("destructibles"):
+		var bpos: Vector2 = (target as Node2D).global_position + Vector2(0.0, -42.0)
+		VfxManager.spawn_pixelfx("emp_nova", bpos, 2.1, false, 0.0, Color(0.28, 1.15, 1.65, 1.0))
+		VfxManager.spawn_sparks(bpos, Color(0.24, 0.94, 1.0), 16, 1.25)
+		AudioSynth.play_sfx("emp_blast", 1.12, 1.25, -4.0)
+		for en in VfxManager.get_cached_enemies():
+			if is_instance_valid(en) and en != target and en is Node2D and en.has_method("take_damage"):
+				if ((en as Node2D).global_position + Vector2(0.0, -42.0)).distance_to(bpos) <= 145.0:
+					en.take_damage(int(roundf(float(eff_dmg) * 0.65)), direction * 180.0, true, 0.16, 36.0, true, bpos.x)
 
 	# 仅当子弹实际命中敌人（非场景木箱/油桶）时，才为角色积攒大招能量!
 	if not target.is_in_group("destructibles") and is_instance_valid(owner_player) and owner_player.has_method("add_energy"):
@@ -378,14 +410,20 @@ func _on_target_hit(target: Node) -> void:
 		queue_free()
 
 func _explode_rocket() -> void:
-	VfxManager.spawn_pixelfx("plasma_boom", global_position, 2.7)
-	VfxManager.spawn_pixelfx("neon_custom", global_position, 1.85)
-	VfxManager.spawn_sparks(global_position, Color(1.0, 0.45, 0.15), 20, 1.4, true)
+	var canvas := VfxManager.get_canvas()
+	if canvas != null:
+		var blast := RocketImpactBlastVfx.new()
+		blast.global_position = global_position
+		blast.blast_radius = 128.0
+		canvas.add_child(blast)
+	VfxManager.spawn_pixelfx("barrel_boom", global_position, 2.35, false, 0.0, Color(1.30, 1.08, 0.88, 1.0), 47)
+	VfxManager.spawn_pixelfx("shatter_debris", global_position, 1.65, false, 0.0, Color(1.25, 0.92, 0.72, 1.0), 46)
+	VfxManager.spawn_sparks(global_position, Color(1.0, 0.56, 0.18), 18, 1.45, true)
 	AudioSynth.play_sfx("missile_hit", 0.84, 0.96, -1.8)
 	GameManager.request_shake(8.5, 0.16)
 	var hit_enemy: bool = false
 	var rkt_mult: float = 1.30 if SaveManager.has_chip("hoshino_heavy_arsenal") else 1.0
-	for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
+	for node in VfxManager.get_cached_combat_targets():
 		if is_instance_valid(node) and node is Node2D and node.has_method("take_damage"):
 			var d := (node as Node2D).global_position.distance_to(global_position)
 			if d <= 155.0:
@@ -399,7 +437,7 @@ func _explode_rocket() -> void:
 func _trigger_chain_lightning(first_target: Node) -> void:
 	var chained: int = 0
 	var origin := global_position
-	for node in get_tree().get_nodes_in_group("enemies"):
+	for node in VfxManager.get_cached_enemies():
 		if chained >= 2 or not is_instance_valid(node) or node == first_target or not (node is Node2D):
 			continue
 		var npos: Vector2 = (node as Node2D).global_position + Vector2(0, -50)
@@ -488,158 +526,194 @@ func _draw_thermal_rocket_body() -> void:
 
 
 # =========================================================================
-# 世界空间独立滞留热熔火箭浓烟尾迹 + 火光内照烟团 + 物理抛物线炽热熔渣火星
-# (火箭爆炸销毁后仍会在空中自然翻卷上升、膨胀、冷却并消散，告别僵硬“烟棍”!)
+# 导弹连续超音速等离子尾流 + 马赫激波环 + 精炼火花（彻底告别褐色散点圆圈！）
 # =========================================================================
 class ThermalRocketTrailVfx extends Node2D:
-	var _puffs: Array[Dictionary] = []
-	var _embers: Array[Dictionary] = []
-	var _backblast_ring: Dictionary = {}
+	const MAX_POINTS: int = 20
+	var _pts: Array[Vector2] = []
+	var _ember_pos := PackedVector2Array()
+	var _ember_vel := PackedVector2Array()
+	var _ember_age: Array[float] = []
+	var _ember_max: Array[float] = []
+	var _last_dir: Vector2 = Vector2.RIGHT
+	var _backblast_age: float = -1.0
+	var _backblast_pos: Vector2 = Vector2.ZERO
+	var _backblast_dir: Vector2 = Vector2.RIGHT
 	var _detached: bool = false
-	var _puff_accum: float = 0.0
+	var _fade_after_detach: float = 0.0
 	var _ember_accum: float = 0.0
+	var _speed_u: float = 0.0
+	var _t: float = 0.0
 
 	func _ready() -> void:
 		z_index = 39
 
 	func detach_from_rocket() -> void:
 		_detached = true
+		_fade_after_detach = 0.24
 
 	func emit_launch_backblast(origin: Vector2, dir: Vector2) -> void:
-		_backblast_ring = {
-			"pos": origin,
-			"dir": dir.normalized(),
-			"age": 0.0,
-			"dur": 0.16,
-		}
-		# 发射瞬间喷出的一簇炽热后坐燃气白灰烟与金橙点火火星
-		for i in range(6):
-			var back_v := (-dir.normalized()).rotated(randf_range(-0.65, 0.65)) * randf_range(55.0, 145.0)
-			_puffs.append({
-				"pos": origin + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0)),
-				"vel": back_v + Vector2(0.0, randf_range(-28.0, -6.0)),
-				"r0": randf_range(5.0, 8.5),
-				"r1": randf_range(20.0, 32.0),
-				"age": 0.0,
-				"max": randf_range(0.38, 0.65),
-				"fire_lit": 1.0,
-				"shade": randf_range(0.75, 1.0),
-			})
-		for j in range(10):
-			var sp_v := (-dir.normalized()).rotated(randf_range(-0.85, 0.85)) * randf_range(120.0, 310.0)
-			_embers.append({
-				"pos": origin,
-				"vel": sp_v,
-				"age": 0.0,
-				"max": randf_range(0.18, 0.36),
-				"sz": randf_range(1.6, 2.8),
-			})
+		_backblast_pos = origin
+		_backblast_dir = dir.normalized()
+		_last_dir = _backblast_dir
+		_backblast_age = 0.0
+		_pts.append(origin)
+		for _j in range(6):
+			var sp_v := (-_backblast_dir).rotated(randf_range(-0.62, 0.62)) * randf_range(120.0, 290.0)
+			_ember_pos.append(origin)
+			_ember_vel.append(sp_v)
+			_ember_age.append(0.0)
+			_ember_max.append(randf_range(0.14, 0.28))
 
 	func push_rocket_sample(nozzle_world: Vector2, fly_dir: Vector2, speed_u: float, delta: float) -> void:
-		var nrm := Vector2(-fly_dir.y, fly_dir.x)
-		_puff_accum += delta
-		var puff_iv: float = lerpf(0.016, 0.011, speed_u)
-		while _puff_accum >= puff_iv:
-			_puff_accum -= puff_iv
-			var side_jit: float = randf_range(-3.2, 3.2)
-			var back_spd: float = randf_range(35.0, 95.0)
-			_puffs.append({
-				"pos": nozzle_world + nrm * side_jit,
-				"vel": -fly_dir * back_spd + nrm * randf_range(-24.0, 24.0) + Vector2(0.0, randf_range(-22.0, -6.0)),
-				"r0": randf_range(4.2, 6.8),
-				"r1": randf_range(18.0, 30.0),
-				"age": 0.0,
-				"max": randf_range(0.55, 0.92),
-				"fire_lit": lerpf(0.85, 1.15, speed_u),
-				"shade": randf_range(0.72, 1.0),
-			})
+		_last_dir = fly_dir
+		_speed_u = speed_u
+		if _pts.is_empty() or _pts[0].distance_to(nozzle_world) >= 6.0:
+			_pts.push_front(nozzle_world)
+			if _pts.size() > MAX_POINTS:
+				_pts.resize(MAX_POINTS)
+		else:
+			_pts[0] = nozzle_world
 
 		_ember_accum += delta
-		if _ember_accum >= 0.015:
+		if _ember_accum >= 0.024 and _ember_pos.size() < 14:
 			_ember_accum = 0.0
-			for _k in range(2):
-				var eject_dir := (-fly_dir).rotated(randf_range(-0.48, 0.48))
-				_embers.append({
-					"pos": nozzle_world + nrm * randf_range(-4.0, 4.0),
-					"vel": eject_dir * randf_range(130.0, 340.0) + Vector2(0.0, randf_range(-35.0, 35.0)),
-					"age": 0.0,
-					"max": randf_range(0.16, 0.38),
-					"sz": randf_range(1.3, 2.5),
-				})
+			var eject_dir := (-fly_dir).rotated(randf_range(-0.32, 0.32))
+			_ember_pos.append(nozzle_world)
+			_ember_vel.append(eject_dir * randf_range(140.0, 320.0))
+			_ember_age.append(0.0)
+			_ember_max.append(randf_range(0.12, 0.24))
 
 	func _process(delta: float) -> void:
-		if not _backblast_ring.is_empty():
-			_backblast_ring["age"] = float(_backblast_ring["age"]) + delta
-			if float(_backblast_ring["age"]) >= float(_backblast_ring["dur"]):
-				_backblast_ring.clear()
+		_t += delta
+		if _backblast_age >= 0.0:
+			_backblast_age += delta
+			if _backblast_age >= 0.20:
+				_backblast_age = -1.0
 
-		var kept_p: Array[Dictionary] = []
-		for p in _puffs:
-			p["age"] = float(p["age"]) + delta
-			if float(p["age"]) < float(p["max"]):
-				var pv: Vector2 = (p["vel"] as Vector2) * (1.0 - 3.6 * delta) + Vector2(0.0, -24.0 * delta)
-				p["vel"] = pv
-				p["pos"] = (p["pos"] as Vector2) + pv * delta
-				kept_p.append(p)
-		_puffs = kept_p
+		var i := _ember_pos.size() - 1
+		while i >= 0:
+			var age := _ember_age[i] + delta
+			if age >= _ember_max[i]:
+				_ember_pos.remove_at(i)
+				_ember_vel.remove_at(i)
+				_ember_age.remove_at(i)
+				_ember_max.remove_at(i)
+			else:
+				_ember_age[i] = age
+				var v := _ember_vel[i] * (1.0 - 3.2 * delta)
+				_ember_vel[i] = v
+				_ember_pos[i] = _ember_pos[i] + v * delta
+			i -= 1
 
-		var kept_e: Array[Dictionary] = []
-		for e in _embers:
-			e["age"] = float(e["age"]) + delta
-			if float(e["age"]) < float(e["max"]):
-				var ev: Vector2 = (e["vel"] as Vector2) * (1.0 - 2.8 * delta) + Vector2(0.0, 260.0 * delta)
-				e["vel"] = ev
-				e["pos"] = (e["pos"] as Vector2) + ev * delta
-				kept_e.append(e)
-		_embers = kept_e
+		if _detached:
+			_fade_after_detach -= delta
+			if _fade_after_detach <= 0.0 and _ember_pos.is_empty() and _backblast_age < 0.0:
+				queue_free()
+				return
+		queue_redraw()
 
-		if _detached and _puffs.is_empty() and _embers.is_empty() and _backblast_ring.is_empty():
+	func _draw() -> void:
+		var life_mult := clampf(_fade_after_detach / 0.24, 0.0, 1.0) if _detached else 1.0
+		var cnt := _pts.size()
+		if cnt >= 2 and life_mult > 0.02:
+			for i in range(cnt - 1):
+				var u0 := float(i) / float(cnt - 1)
+				var u1 := float(i + 1) / float(cnt - 1)
+				var fade := (1.0 - u0) * life_mult
+				var p0 := _pts[i]
+				var p1 := _pts[i + 1]
+				# 1. 外层超音速青金气动尾流带
+				var w_outer := lerpf(16.0, 2.0, u0)
+				draw_line(p0, p1, Color(1.0, 0.44, 0.14, 0.22 * fade), w_outer, true)
+				# 2. 中层炽烈橙红推进火焰带
+				var w_mid := lerpf(9.5, 1.4, u0)
+				draw_line(p0, p1, Color(1.18, 0.50, 0.12, 0.78 * fade * fade), w_mid, true)
+				# 3. 内层炽白金核心尾焰（紧贴喷口前 45% 路段）
+				if u1 <= 0.52:
+					var core_f := clampf(1.0 - u0 / 0.52, 0.0, 1.0) * life_mult
+					draw_line(p0, p1, Color(1.45, 1.32, 0.88, 0.94 * core_f), lerpf(4.8, 1.2, u0 * 1.9), true)
+
+			# 喷口马赫钻锥辉光与菱形激波节
+			if not _detached:
+				var tip := _pts[0]
+				var pulse := 0.88 + 0.12 * sin(_t * 70.0)
+				draw_circle(tip, 8.5 * pulse, Color(1.30, 0.72, 0.22, 0.48))
+				draw_circle(tip, 4.2 * pulse, Color(1.45, 1.40, 1.05, 0.92))
+				var nrm := _last_dir.orthogonal()
+				for m in range(2):
+					var mp := tip - _last_dir * (14.0 + float(m) * 14.0)
+					var ms := (4.2 - float(m) * 1.2) * pulse
+					var diamond := PackedVector2Array([mp + _last_dir * (ms * 1.5), mp + nrm * ms, mp - _last_dir * (ms * 1.5), mp - nrm * ms])
+					draw_colored_polygon(diamond, Color(1.35, 1.20, 0.75, 0.55 - float(m) * 0.20))
+
+		# 发射瞬间的 3D 透视点火冲击波圆环
+		if _backblast_age >= 0.0:
+			var bu := clampf(_backblast_age / 0.20, 0.0, 1.0)
+			var ba := 1.0 - bu
+			var ry := lerpf(9.0, 34.0, 1.0 - pow(1.0 - bu, 2.4))
+			draw_set_transform(_backblast_pos, _backblast_dir.angle(), Vector2(0.36, 1.0))
+			draw_arc(Vector2.ZERO, ry, 0.0, TAU, 24, Color(1.25, 0.74, 0.24, 0.75 * ba), 3.6 * ba + 0.9, true)
+			draw_arc(Vector2.ZERO, ry * 0.76, 0.0, TAU, 20, Color(0.55, 1.25, 1.45, 0.65 * ba), 1.8 * ba + 0.5, true)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# 锐利高能火星拉丝
+		for j in range(_ember_pos.size()):
+			var eu := clampf(_ember_age[j] / _ember_max[j], 0.0, 1.0)
+			var ea := 1.0 - eu
+			var ep := _ember_pos[j]
+			var ev := _ember_vel[j]
+			var tail := ep - ev.normalized() * clampf(ev.length() * 0.04 * ea, 4.0, 16.0)
+			draw_line(tail, ep, Color(1.22, 0.44, 0.10, 0.85 * ea), 2.4 * ea + 0.6, true)
+			draw_line(ep.lerp(tail, 0.45), ep, Color(1.45, 1.32, 0.82, 0.96 * ea), 1.2, true)
+
+
+# =========================================================================
+# 导弹击中分层冲击波爆轰 VFX（白热闪光 + 1:1 范围超音速激波环 + 锐利火刺）
+# =========================================================================
+class RocketImpactBlastVfx extends Node2D:
+	const DURATION: float = 0.36
+	var blast_radius: float = 128.0
+	var _t: float = 0.0
+	var _angles: PackedFloat32Array = PackedFloat32Array()
+
+	func _ready() -> void:
+		z_index = 48
+		for i in range(10):
+			_angles.append(float(i) * (TAU / 10.0) + randf_range(-0.18, 0.18))
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= DURATION:
 			queue_free()
 			return
 		queue_redraw()
 
 	func _draw() -> void:
-		# 1. 体积滚动烟团 (先画暗灰阴影底，再画迎光银白柔烟，新鲜烟团内部被尾焰照亮为灼热金橙!)
-		for p in _puffs:
-			var u: float = clampf(float(p["age"]) / float(p["max"]), 0.0, 1.0)
-			var ease_r: float = 1.0 - pow(1.0 - u, 1.8)
-			var rad: float = lerpf(float(p["r0"]), float(p["r1"]), ease_r)
-			var fade_a: float = sin(PI * clampf(u * 4.5, 0.0, 0.5)) * pow(1.0 - u, 1.35)
-			var pos: Vector2 = p["pos"] as Vector2
-			var sh: float = float(p["shade"])
+		var u := clampf(_t / DURATION, 0.0, 1.0)
+		var ease_out := 1.0 - pow(1.0 - u, 3.0)
+		var fade := 1.0 - u
 
-			# 暗冷烟雾阴影核 (增强赛博夜景下的真实烟云体积感!)
-			var smoke_dark := Color(0.18 * sh, 0.20 * sh, 0.26 * sh, 0.46 * fade_a)
-			var smoke_hi := Color(0.68 * sh, 0.72 * sh, 0.80 * sh, 0.42 * fade_a)
-			draw_circle(pos + Vector2(0.0, rad * 0.14), rad * 1.06, smoke_dark)
-			draw_circle(pos + Vector2(0.0, -rad * 0.16), rad * 0.82, smoke_hi)
+		# 1. 初瞬白热核心闪光 + 四向战术星芒（0.00~0.11s）
+		if _t < 0.11:
+			var fu := 1.0 - (_t / 0.11)
+			draw_circle(Vector2.ZERO, blast_radius * 0.46 * fu, Color(1.38, 0.92, 0.34, 0.55 * fu))
+			draw_circle(Vector2.ZERO, blast_radius * 0.24 * fu, Color(1.45, 1.42, 1.25, 0.92 * fu))
+			var star_r := blast_radius * lerpf(0.28, 0.72, 1.0 - fu)
+			for s in range(4):
+				var sd := Vector2.from_angle(float(s) * PI * 0.5)
+				draw_line(-sd * star_r, sd * star_r, Color(1.45, 1.28, 0.78, 0.85 * fu), 3.2 * fu, true)
 
-			# 新鲜排气烟团 (< 0.22 生命周期) 内部被火箭尾焰照透的炽热橙红辉光 (Fire-in-Smoke!)
-			var fire_u: float = clampf(1.0 - u / 0.24, 0.0, 1.0) * float(p["fire_lit"])
-			if fire_u > 0.02:
-				draw_circle(pos, rad * 0.78, Color(1.25, 0.46, 0.08, 0.62 * fire_u))
-				draw_circle(pos, rad * 0.42, Color(1.45, 1.15, 0.55, 0.75 * fire_u * fire_u))
+		# 2. 超音速膨胀激波环（外橙金压浪 + 内青白真空激波面）
+		var ring_r := lerpf(blast_radius * 0.15, blast_radius, ease_out)
+		draw_arc(Vector2.ZERO, ring_r, 0.0, TAU, 36, Color(1.28, 0.58, 0.16, 0.88 * fade), 7.5 * fade + 1.4, true)
+		draw_arc(Vector2.ZERO, ring_r * 0.88, 0.0, TAU, 32, Color(1.42, 1.26, 0.74, 0.90 * fade * fade), 3.0 * fade + 0.8, true)
+		draw_arc(Vector2.ZERO, ring_r * 1.05, 0.0, TAU, 32, Color(0.45, 1.18, 1.40, 0.42 * fade), 1.6, true)
 
-		# 2. 发射瞬间的 3D 透视点火冲击波圆环
-		if not _backblast_ring.is_empty():
-			var bu: float = clampf(float(_backblast_ring["age"]) / float(_backblast_ring["dur"]), 0.0, 1.0)
-			var ba: float = 1.0 - bu
-			var bpos: Vector2 = _backblast_ring["pos"] as Vector2
-			var bdir: Vector2 = _backblast_ring["dir"] as Vector2
-			var ry: float = lerpf(8.0, 32.0, 1.0 - pow(1.0 - bu, 2.2))
-			draw_set_transform(bpos, bdir.angle(), Vector2(0.36, 1.0))
-			draw_arc(Vector2.ZERO, ry, 0.0, TAU, 28, Color(1.25, 0.68, 0.20, 0.72 * ba), 4.5 * ba + 1.0, true)
-			draw_arc(Vector2.ZERO, ry * 0.78, 0.0, TAU, 24, Color(1.4, 1.32, 1.05, 0.85 * ba), 2.0 * ba + 0.6, true)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-		# 3. 随气流剥离飞溅的物理抛物线炽热熔渣火星 (白黄核心 -> 橙红拉丝冷却尾迹!)
-		for e in _embers:
-			var eu: float = clampf(float(e["age"]) / float(e["max"]), 0.0, 1.0)
-			var ea: float = 1.0 - eu
-			var epos: Vector2 = e["pos"] as Vector2
-			var evel: Vector2 = e["vel"] as Vector2
-			var tail_len: float = clampf(evel.length() * 0.036 * ea, 3.5, 16.0)
-			var etail: Vector2 = epos - evel.normalized() * tail_len
-			var sz: float = float(e["sz"])
-			draw_line(etail, epos, Color(1.15, 0.36, 0.06, 0.82 * ea), sz * 1.1, true)
-			draw_line(epos.lerp(etail, 0.42), epos, Color(1.45, 1.28, 0.72, 0.96 * ea), sz * 0.65, true)
+		# 3. 10 道放射马赫火焰破片刺线
+		for ang in _angles:
+			var dvec := Vector2.from_angle(ang)
+			var r0 := blast_radius * lerpf(0.18, 0.56, ease_out)
+			var r1 := blast_radius * lerpf(0.48, 1.08, ease_out)
+			draw_line(dvec * r0, dvec * r1, Color(1.30, 0.62, 0.18, 0.85 * fade), 3.6 * fade + 0.8, true)
+			draw_line(dvec * lerpf(r0, r1, 0.35), dvec * r1, Color(1.45, 1.38, 0.92, 0.92 * fade), 1.4, true)

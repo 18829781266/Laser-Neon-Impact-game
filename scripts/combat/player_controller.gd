@@ -16,30 +16,30 @@ const EMP_WINDUP_SEC: float = 0.04 # 抬臂蓄力前摇时长 (s)
 const EMP_THROW_ANIM_SEC: float = 0.20 # 挥臂投掷动作显示总时长 (s)
 const EMP_GROUND_SPEED: float = 560.0 # EMP手雷贴地高速滚行水平速度 (px/s)
 
-enum EmpState { IDLE, WINDUP, COOLDOWN } # 手雷有限状态机：待机/前摇/冷却
+enum EmpState { IDLE, WINDUP, FLYING, EXPLODING, COOLDOWN } # 手雷有限状态机：待机/前摇/滚行/引爆/冷却
 # sprite-gen 3x 高清三渲二/赛璐璐画布 576x528, anchor_px = [288, 480] (按 1/3 缩放还原 ~92-94px 精密碰撞尺寸!)
 const FORGE_SPRITE_SCALE := Vector2(1.0 / 3.0, 1.0 / 3.0)
 const FORGE_SPRITE_OFFSET := Vector2(-288.0, -480.0)
 const RYAN_FRAMES_PATH := "res://assets/sprites/ryan_forge/godot/ryan_forge.tres"
 const HOSHINO_FRAMES_PATH := "res://assets/sprites/hoshino_forge/godot/hoshino_forge.tres"
-const HOSHINO_MUZZLE_PATH := "res://assets/sprites/hoshino_forge/muzzle_offsets.json"
-# 新主角精灵（银白亮甲版）：512 画布、脚底 y=496，0.25 缩放约 96px 高。
-# 改 false 整体切回旧 forge 外观；新资源缺失时自动回退旧图集。
-const USE_NEW_HERO_SPRITES := false
-const NEW_RYAN_FRAMES_PATH := "res://assets/sprites/heroes_new/ryan_frames.tres"
-const NEW_HOSHINO_FRAMES_PATH := "res://assets/sprites/heroes_new/hoshino_frames.tres"
-const NEW_HOSHINO_MUZZLE_PATH := "res://assets/sprites/heroes_new/hoshino_muzzle_offsets.json"
-const NEW_SPRITE_SCALE := Vector2(0.25, 0.25)
-const NEW_SPRITE_OFFSET := Vector2(-256.0, -496.0)
 const SHADER_ARC_OVERLOAD_BEAM := preload("res://assets/shaders/arc_overload_beam.gdshader")
 
+const BASE_HP_RYAN: float = 96.0 # 原 140.0 (-31%)
+const BASE_SHIELD_RYAN: float = 36.0 # 原 60.0 (-40%)
+const BASE_HP_HOSHINO: float = 80.0 # 原 105.0 (-24%)
+const BASE_SHIELD_HOSHINO: float = 28.0 # 原 50.0 (-44%)
+const INCOMING_DMG_MULT: float = 1.25 # 全局怪物/领主伤害强化倍率 (+25%)
+const SHIELD_ABSORB_RATIO: float = 0.45 # 原 0.60 -> 护盾吸收上限降至 45%，55% 穿透直扣血条
+
 var char_id: String = "ryan"
-var max_hp: float = 100.0
-var hp: float = 100.0
-var max_shield: float = 50.0
-var shield: float = 50.0
+var max_hp: float = BASE_HP_HOSHINO
+var hp: float = BASE_HP_HOSHINO
+var max_shield: float = BASE_SHIELD_HOSHINO
+var shield: float = BASE_SHIELD_HOSHINO
 var shield_regen_delay: float = 0.0
 
+const BASE_START_ENERGY: float = 0.0
+const ULT_ENERGY_GAIN_MULT: float = 0.31
 var max_energy: float = 100.0
 var energy: float = 50.0
 
@@ -99,7 +99,9 @@ var emp_chain_cd: float = 0.0
 var _ryan_skill_cd: float = 0.0
 var emp_windup_timer: float = 0.0
 var emp_throw_anim_timer: float = 0.0
+var emp_explode_timer: float = 0.0
 var emp_state_watchdog: float = 0.0
+var active_emp_grenade: TacticalProjectiles.EmpGrenadeNode = null
 var _pending_emp_dmg: int = 56
 var siege_cannon_timer: float = 0.0
 var siege_recoil_jitter: float = 0.0
@@ -122,47 +124,43 @@ var muzzle_anchor: Marker2D
 var _arc_aura_node: Node2D = null
 var _orbit_blades: TacticalProjectiles.RyanOrbitingBladesController = null
 var _orbit_drone: TacticalProjectiles.HoshinoOrbitDroneNode = null
+var _mothership: TacticalProjectiles.HoshinoMothershipNode = null
 var _active_arc_beam_fx: ArcOverloadPulseVfx = null # 当前激活中的星野 [E] 电弧激光实例，用于零延迟跟踪枪口并在连射时无缝替换
 var _active_muzzle_pulse: Node2D = null # 当前激活中的常规/散弹/火箭枪口焰，每帧随枪口位移同步
+var _thunder_counter_charges: int = 0
+var _thunder_counter_target: Node2D = null
+var _blade_element: String = "ice"
+var _gravity_charge_t: float = 0.0
+var _wp_target_id: int = 0
+var _wp_stacks: int = 0
+var _rail_charge: float = 0.0
+var _chrono_bullet_time: float = 0.0
+var _dash_reset_combo_done: bool = false
+var _last_parried_enemy: Node2D = null
 
 var _sprite_frames_bank: Dictionary = {}
-var _sprite_is_new: Dictionary = {}
-var _hoshino_muzzle_frames: Dictionary = {}
 
 func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 8
 	_load_forge_sprite_frames()
 	_build_forge_sprite_rig()
-	energy = clampf(20.0 + SaveManager.get_bonus_start_energy(), 0.0, max_energy)
+	if GameManager.carry_ult_energy >= 0.0:
+		energy = clampf(GameManager.carry_ult_energy, 0.0, max_energy)
+		GameManager.carry_ult_energy = -1.0
+	else:
+		energy = clampf(BASE_START_ENERGY + SaveManager.get_bonus_start_energy(), 0.0, max_energy)
 	apply_character(GameManager.selected_char, true)
 	GameManager.enemy_killed.connect(_on_enemy_killed)
 
 func _load_forge_sprite_frames() -> void:
-	var paths := {"ryan": RYAN_FRAMES_PATH, "hoshino": HOSHINO_FRAMES_PATH}
-	var new_paths := {"ryan": NEW_RYAN_FRAMES_PATH, "hoshino": NEW_HOSHINO_FRAMES_PATH}
-	for cid in paths:
-		var use_new: bool = USE_NEW_HERO_SPRITES and ResourceLoader.exists(new_paths[cid])
-		var sf := load(new_paths[cid] if use_new else paths[cid]) as SpriteFrames
-		if sf == null and use_new:
-			use_new = false
-			sf = load(paths[cid]) as SpriteFrames
-		if sf != null:
-			_sprite_frames_bank[cid] = sf
-			_sprite_is_new[cid] = use_new
-	var ryan_sf: SpriteFrames = _sprite_frames_bank.get("ryan")
-	var hoshino_sf: SpriteFrames = _sprite_frames_bank.get("hoshino")
-	_hoshino_muzzle_frames.clear()
-	var muzzle_path := NEW_HOSHINO_MUZZLE_PATH if bool(_sprite_is_new.get("hoshino", false)) else HOSHINO_MUZZLE_PATH
-	if FileAccess.file_exists(muzzle_path):
-		var parser := JSON.new()
-		if parser.parse(FileAccess.get_file_as_string(muzzle_path)) == OK and parser.data is Dictionary:
-			var clips: Dictionary = parser.data.get("clips", {})
-			for clip_name in clips:
-				var points: Variant = clips[clip_name]
-				if points is Array and not points.is_empty():
-					_hoshino_muzzle_frames[StringName(str(clip_name))] = points
-	print("PlayerController: loaded mini SpriteFrames ryan=%s hoshino=%s muzzleClips=%d" % [str(ryan_sf != null), str(hoshino_sf != null), _hoshino_muzzle_frames.size()])
+	var ryan_sf := load(RYAN_FRAMES_PATH) as SpriteFrames
+	var hoshino_sf := load(HOSHINO_FRAMES_PATH) as SpriteFrames
+	if ryan_sf != null:
+		_sprite_frames_bank["ryan"] = ryan_sf
+	if hoshino_sf != null:
+		_sprite_frames_bank["hoshino"] = hoshino_sf
+	print("PlayerController: loaded mini SpriteFrames ryan=%s hoshino=%s" % [str(ryan_sf != null), str(hoshino_sf != null)])
 
 func _build_forge_sprite_rig() -> void:
 	var col := CollisionShape2D.new()
@@ -184,6 +182,10 @@ func _build_forge_sprite_rig() -> void:
 	_orbit_drone = TacticalProjectiles.HoshinoOrbitDroneNode.new()
 	_orbit_drone.host_player = self
 	add_child(_orbit_drone)
+
+	_mothership = TacticalProjectiles.HoshinoMothershipNode.new()
+	_mothership.host_player = self
+	add_child(_mothership)
 
 	visual_root = Node2D.new()
 	visual_root.name = "VisualRoot"
@@ -246,28 +248,23 @@ func apply_character(new_char_id: String, reset_vitals: bool = false) -> void:
 
 	if _sprite_frames_bank.has(char_id):
 		anim_sprite.sprite_frames = _sprite_frames_bank[char_id] as SpriteFrames
-		if bool(_sprite_is_new.get(char_id, false)):
-			anim_sprite.offset = NEW_SPRITE_OFFSET
-			anim_sprite.scale = NEW_SPRITE_SCALE
-			anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		else:
-			anim_sprite.offset = FORGE_SPRITE_OFFSET
-			anim_sprite.scale = FORGE_SPRITE_SCALE
-			anim_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		anim_sprite.play(&"idle")
 
 	var bonus_hp := SaveManager.get_bonus_hp()
 	var bonus_sh := SaveManager.get_bonus_shield()
 
 	if char_id == "ryan":
-		max_hp = 140.0 + bonus_hp
-		max_shield = 60.0 + bonus_sh
+		max_hp = (BASE_HP_RYAN + bonus_hp) * (0.80 if SaveManager.has_chip("ryan_thorn_blood_pact") else 1.0)
+		max_shield = BASE_SHIELD_RYAN + bonus_sh + (25.0 if SaveManager.has_archetype_synergy("深渊血契") else 0.0)
 	else:
 		muzzle_anchor.position = Vector2(34.50, -68.00)
-		max_hp = 105.0 + bonus_hp
-		max_shield = 50.0 + bonus_sh + (40.0 if SaveManager.has_chip("hoshino_nano_barrier") else 0.0)
+		max_hp = BASE_HP_HOSHINO + bonus_hp
+		max_shield = BASE_SHIELD_HOSHINO + bonus_sh + (40.0 if SaveManager.has_chip("hoshino_nano_barrier") else 0.0)
 
-	max_ammo = 46 if SaveManager.has_chip("hoshino_prism_split") else 30
+	var base_mag: int = 46 if SaveManager.has_chip("hoshino_prism_split") else 30
+	if SaveManager.has_archetype_synergy("弹幕爆破"):
+		base_mag = int(roundf(float(base_mag) * 1.25))
+	max_ammo = maxi(6, int(roundf(float(base_mag) * 0.60))) if SaveManager.has_chip("hoshino_scatter_shotgun") else base_mag
 
 	if reset_vitals:
 		hp = max_hp
@@ -290,10 +287,21 @@ func apply_character(new_char_id: String, reset_vitals: bool = false) -> void:
 	GameManager.overdrive_changed.emit(overdrive_mode, overdrive_charges, overdrive_max_charges)
 
 func refresh_chip_bonuses() -> void:
-	max_ammo = 46 if SaveManager.has_chip("hoshino_prism_split") else 30
+	var base_mag: int = 46 if SaveManager.has_chip("hoshino_prism_split") else 30
+	if SaveManager.has_archetype_synergy("弹幕爆破"):
+		base_mag = int(roundf(float(base_mag) * 1.25))
+	max_ammo = maxi(6, int(roundf(float(base_mag) * 0.60))) if SaveManager.has_chip("hoshino_scatter_shotgun") else base_mag
 	ammo = max_ammo
+	if char_id == "ryan":
+		max_hp = (BASE_HP_RYAN + SaveManager.get_bonus_hp()) * (0.80 if SaveManager.has_chip("ryan_thorn_blood_pact") else 1.0)
+		max_shield = BASE_SHIELD_RYAN + SaveManager.get_bonus_shield() + (25.0 if SaveManager.has_archetype_synergy("深渊血契") else 0.0)
+		hp = minf(hp, max_hp)
+		GameManager.hp_changed.emit(hp, max_hp, shield, max_shield)
 	if char_id == "hoshino":
-		max_shield = 50.0 + SaveManager.get_bonus_shield() + (40.0 if SaveManager.has_chip("hoshino_nano_barrier") else 0.0)
+		max_hp = BASE_HP_HOSHINO + SaveManager.get_bonus_hp()
+		max_shield = BASE_SHIELD_HOSHINO + SaveManager.get_bonus_shield() + (40.0 if SaveManager.has_chip("hoshino_nano_barrier") else 0.0)
+		hp = minf(hp, max_hp)
+		GameManager.hp_changed.emit(hp, max_hp, shield, max_shield)
 
 	if SaveManager.has_chip("hoshino_nano_barrier") and not _applied_instant_chips.has("hoshino_nano_barrier"):
 		_applied_instant_chips["hoshino_nano_barrier"] = true
@@ -362,11 +370,25 @@ func on_hoshino_bullet_hit() -> void:
 			shield = minf(max_shield, shield + 6.0)
 			GameManager.hp_changed.emit(hp, max_hp, shield, max_shield)
 
+func consume_weakpoint_hit(target_id: int, target_pos: Vector2) -> bool:
+	if target_id != _wp_target_id:
+		_wp_target_id = target_id
+		_wp_stacks = 1
+		return false
+	_wp_stacks += 1
+	if _wp_stacks >= 5:
+		_wp_stacks = 0
+		VfxManager.spawn_pixelfx("crit_burst", target_pos + Vector2(0.0, -48.0), 2.15, facing < 0.0, 0.0, Color(1.5, 0.38, 0.52, 1.0))
+		AudioSynth.play_sfx("sword_hit_heavy", 1.18, 1.28, -4.0)
+		return true
+	return false
+
 func apply_leech_heal(amount: float) -> void:
+	var eff_amt: float = amount * (2.0 if (char_id == "ryan" and SaveManager.has_chip("ryan_thorn_blood_pact")) else 1.0)
 	if hp < max_hp:
-		hp = minf(max_hp, hp + amount)
+		hp = minf(max_hp, hp + eff_amt)
 	else:
-		shield = minf(max_shield, shield + amount)
+		shield = minf(max_shield, shield + eff_amt)
 	if _leech_vfx_cd <= 0.0:
 		_leech_vfx_cd = 0.22
 		VfxManager.spawn_pixelfx("fx_leech_heal", global_position, 1.65)
@@ -446,13 +468,22 @@ func _physics_process(delta: float) -> void:
 			# 雷恩近战劈砍需先施加突进速度，故在 move_and_slide() 之前执行
 			_process_ryan_melee(delta)
 		elif _can_hoshino_fire_gun_now():
-			# 星野射击先预锁本帧后坐力与开火动作计时器，待 move_and_slide() 与动画刷新后再取精确枪口坐标生成激光/弹道
-			pending_hoshino_shot_cd = _compute_next_hoshino_fire_cooldown()
-			recoil_offset = 3.0 if (overdrive_charges > 0 and overdrive_mode == "R") else 2.0
-			_gun_anim_duration = maxf(0.11, pending_hoshino_shot_cd)
-			_gun_anim_timer = _gun_anim_duration
-			if emp_state != EmpState.WINDUP:
-				emp_throw_anim_timer = 0.0
+			if SaveManager.has_chip("hoshino_charge_railgun") and overdrive_charges <= 0:
+				_rail_charge = minf(1.0, _rail_charge + delta / 0.85)
+			else:
+				# 星野射击先预锁本帧后坐力与开火动作计时器，待 move_and_slide() 与动画刷新后再取精确枪口坐标生成激光/弹道
+				pending_hoshino_shot_cd = _compute_next_hoshino_fire_cooldown()
+				recoil_offset = 3.0 if (overdrive_charges > 0 and overdrive_mode == "R") else 2.0
+				_gun_anim_duration = maxf(0.11, pending_hoshino_shot_cd)
+				_gun_anim_timer = _gun_anim_duration
+				if emp_state != EmpState.WINDUP:
+					emp_throw_anim_timer = 0.0
+		elif char_id == "hoshino" and _rail_charge > 0.0:
+			var rc_val := _rail_charge
+			_rail_charge = 0.0
+			var c_rg := VfxManager.get_canvas()
+			if c_rg != null:
+				_fire_hoshino_rail_or_tap(c_rg, rc_val)
 
 	external_gravity_y = 0.0
 	under_gravity_anchor = false
@@ -513,6 +544,8 @@ func _update_timers(delta: float) -> void:
 		ult_buff_timer -= delta
 	if _cryo_dash_buff_t > 0.0:
 		_cryo_dash_buff_t -= delta
+	if _chrono_bullet_time > 0.0:
+		_chrono_bullet_time = maxf(0.0, _chrono_bullet_time - delta)
 	if invuln_timer > 0.0:
 		invuln_timer -= delta
 	if fire_cooldown > 0.0:
@@ -527,6 +560,13 @@ func _update_timers(delta: float) -> void:
 			ammo = max_ammo
 			if SaveManager.has_chip("hoshino_quick_magazine"):
 				_quick_mag_crits = 6
+			if char_id == "hoshino" and SaveManager.has_chip("hoshino_scatter_shotgun"):
+				VfxManager.spawn_sparks(global_position + Vector2(facing * 48.0, -48.0), Color(1.0, 0.56, 0.22), 12, 1.0)
+				for en in get_tree().get_nodes_in_group("enemies"):
+					if is_instance_valid(en) and en is Node2D and en.has_method("take_damage"):
+						var dx_r: float = ((en as Node2D).global_position.x - global_position.x) * facing
+						if dx_r >= -20.0 and dx_r <= 210.0 and absf((en as Node2D).global_position.y - global_position.y) <= 120.0:
+							en.take_damage(int(18.0 * _get_total_dmg_mult()), Vector2(facing * 420.0, -140.0), false, 0.24, 26.0, true, global_position.x)
 	if shield_regen_delay > 0.0:
 		shield_regen_delay -= delta
 	elif shield < max_shield and hp > 0.0:
@@ -537,6 +577,10 @@ func _get_total_dmg_mult() -> float:
 	var m := SaveManager.get_damage_multiplier()
 	if ult_buff_timer > 0.0:
 		m *= 1.30
+	if char_id == "ryan" and SaveManager.has_chip("ryan_thorn_blood_pact"):
+		m *= 1.35
+	if char_id == "ryan" and SaveManager.has_archetype_synergy("深渊血契"):
+		m *= 1.15
 	return m
 
 func _roll_crit(base_chance: float) -> bool:
@@ -558,16 +602,27 @@ func _activate_signature_skill() -> void:
 		AudioSynth.play_sfx("player_sword_swing", 0.80, 0.92, -1.0)
 		AudioSynth.play_sfx("emp_blast", 1.15, 1.28, -4.0)
 
+		var has_soul_pillar: bool = SaveManager.has_chip("ryan_soul_judgment_pillar")
+		var has_magma_chip: bool = SaveManager.has_chip("ryan_magma_fissure")
+
 		var slash := PlasmaSlashVfx.new()
 		slash.facing = facing
 		slash.combo_stage = 2
 		slash.radius = 155.0
+		if not has_soul_pillar:
+			slash.element_mode = "fire"
 		slash.global_position = global_position + Vector2(facing * 24.0, -58.0)
 		if canvas:
 			canvas.add_child(slash)
-		VfxManager.spawn_pixelfx("skill_ground_slam", global_position, 1.95, facing < 0.0)
-		VfxManager.spawn_pixelfx("skill_rising_pillar", global_position + Vector2(facing * 36.0, 4.0), 2.15, facing < 0.0)
-		VfxManager.spawn_pixelfx("ryan_uppercut", global_position, 2.5, facing < 0.0)
+		if not has_soul_pillar:
+			var magma_hdr := Color(1.42, 0.46, 0.14, 0.96)
+			VfxManager.spawn_pixelfx("skill_ground_slam", global_position, 1.95, facing < 0.0, 0.0, magma_hdr)
+			VfxManager.spawn_pixelfx("ryan_uppercut", global_position, 2.5, facing < 0.0, 0.0, magma_hdr)
+			AudioSynth.play_sfx("explode", 0.68, 0.78, -4.5)
+		else:
+			VfxManager.spawn_pixelfx("skill_ground_slam", global_position, 1.95, facing < 0.0)
+			VfxManager.spawn_pixelfx("skill_rising_pillar", global_position + Vector2(facing * 36.0, 4.0), 2.15, facing < 0.0)
+			VfxManager.spawn_pixelfx("ryan_uppercut", global_position, 2.5, facing < 0.0)
 
 		var box := Rect2(
 			global_position.x + (-30.0 if facing > 0.0 else -205.0),
@@ -577,12 +632,15 @@ func _activate_signature_skill() -> void:
 		)
 		var parry_grow: float = 72.0 if SaveManager.has_chip("ryan_parry_judgment") else 38.0
 		var did_parry: bool = _sweep_active_parry(box.grow(parry_grow))
+		if did_parry and SaveManager.has_chip("ryan_thunder_counter_flash"):
+			_thunder_counter_charges = 3
+			_thunder_counter_target = _last_parried_enemy
 		if did_parry and SaveManager.has_chip("ryan_parry_judgment"):
 			skill_cooldown = 0.0
 			if canvas:
 				TacticalProjectiles.spawn_ryan_judgment_pillar(canvas, global_position + Vector2(facing * 105.0, 0.0), int(115.0 * _get_total_dmg_mult()), self)
 
-		var dmg := int(92.0 * _get_total_dmg_mult())
+		var dmg := int(145.0 * _get_total_dmg_mult())
 		var hit_any := false
 		var hit_enemy := false
 		for node in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
@@ -590,14 +648,20 @@ func _activate_signature_skill() -> void:
 				var raw_p := (node as Node2D).global_position
 				var p := raw_p + Vector2(0, -45)
 				if box.has_point(p) or box.has_point(raw_p):
-					node.take_damage(dmg, Vector2(facing * 180.0, -500.0), true, 0.42, 140.0, true, global_position.x)
+					node.take_damage(dmg, Vector2(facing * 180.0, -500.0), true, 0.42, 165.0, true, global_position.x)
 					hit_any = true
 					if not node.is_in_group("destructibles"):
 						hit_enemy = true
 					if SaveManager.has_chip("ryan_blood_thirst") and not node.is_in_group("destructibles"):
 						apply_leech_heal(5.0)
-		if canvas and SaveManager.has_chip("ryan_magma_fissure"):
-			TacticalProjectiles.spawn_ryan_magma_eruption(canvas, global_position, facing, int(44.0 * _get_total_dmg_mult()), self)
+		if canvas:
+			if has_soul_pillar:
+				TacticalProjectiles.spawn_ryan_soul_pillar(canvas, global_position + Vector2(facing * 120.0, 0.0), int(28.0 * _get_total_dmg_mult()), self)
+			else:
+				var zone_dmg: int = int(82.0 * _get_total_dmg_mult()) if has_magma_chip else int(48.0 * _get_total_dmg_mult())
+				TacticalProjectiles.spawn_ryan_magma_eruption(canvas, global_position, facing, zone_dmg, self, has_magma_chip)
+				GameManager.trigger_hitstop(0.08, 0.03)
+				GameManager.request_shake(14.5, 0.25)
 		if canvas and SaveManager.has_chip("ryan_phantom_clone"):
 			TacticalProjectiles.spawn_ryan_phantom_clone(canvas, global_position, facing, int(74.0 * _get_total_dmg_mult()), 210.0, self)
 		if hit_enemy:
@@ -609,11 +673,30 @@ func _activate_signature_skill() -> void:
 		emp_charges = maxi(0, emp_charges - 1)
 		emp_chain_cd = EMP_CHAIN_INTERVAL
 		if emp_charges <= 0:
-			# 4颗连续扔完后进入较慢的 8.5s 恢复冷却
-			skill_cooldown = EMP_RELOAD_COOLDOWN
-			emp_reload_timer = EMP_RELOAD_COOLDOWN
+			# 4颗连续扔完后进入较慢的 8.5s 恢复冷却（时空轨道 2件共鸣 -20%）
+			var emp_cd: float = EMP_RELOAD_COOLDOWN * (0.80 if SaveManager.has_archetype_synergy("时空轨道") else 1.0)
+			skill_cooldown = emp_cd
+			emp_reload_timer = emp_cd
 		else:
 			skill_cooldown = 0.0
+		if SaveManager.has_chip("hoshino_orbital_beacon") and canvas != null:
+			var best_b: Node2D = null
+			var best_e: Node2D = null
+			var best_d := 900.0
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
+					if e.get("is_boss") == true:
+						best_b = e as Node2D
+						break
+					var d := (e as Node2D).global_position.distance_to(global_position)
+					if d < best_d:
+						best_d = d
+						best_e = e as Node2D
+			var target_node: Node2D = best_b if best_b != null else best_e
+			var strike_pos: Vector2 = target_node.global_position if target_node != null else (global_position + Vector2(facing * 260.0, 0.0))
+			TacticalProjectiles.spawn_hoshino_orbital_beacon(canvas, strike_pos, best_b, int(195.0 * _get_total_dmg_mult()), self)
+			emp_throw_anim_timer = EMP_THROW_ANIM_SEC
+			return
 		invuln_timer = maxf(invuln_timer, 0.22)
 		emp_state = EmpState.WINDUP
 		emp_windup_timer = EMP_WINDUP_SEC
@@ -682,8 +765,17 @@ func _release_pending_emp_grenade() -> void:
 		if is_instance_valid(g) and on_ground:
 			g.grounded = true
 			g._current_surface_y = ground_y
+		active_emp_grenade = g
 
 	emp_state = EmpState.COOLDOWN if emp_charges <= 0 else EmpState.IDLE
+
+
+func _on_emp_grenade_detonated(_world_pos: Vector2) -> void:
+	pass
+
+
+func _on_emp_explosion_finished() -> void:
+	pass
 
 func _start_dash() -> void:
 	var canvas := VfxManager.get_canvas()
@@ -696,16 +788,27 @@ func _start_dash() -> void:
 			ammo = max_ammo
 			reload_timer = 0.0
 			_quick_mag_crits = 6
+		if SaveManager.has_chip("hoshino_chrono_circuit"):
+			_chrono_bullet_time = 2.2
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e.has_method("apply_slow"):
+					e.call("apply_slow", 0.50, 2.0)
+	elif char_id == "ryan" and SaveManager.has_chip("ryan_triple_afterimage") and canvas:
+		for ai_i in range(3):
+			TacticalProjectiles.spawn_ryan_afterimage_slash(canvas, global_position + Vector2(facing * float(ai_i) * 34.0, 0.0), 0.40 + float(ai_i) * 0.08, int(58.0 * _get_total_dmg_mult()), self)
 
 	is_dashing = true
 	dash_timer = 0.17
 	_dash_start_pos = global_position
+	_dash_reset_combo_done = false
 	_ryan_iaido_hit_ids.clear()
 	var base_cd := 0.48 if char_id == "hoshino" else 0.62
 	if char_id == "hoshino" and SaveManager.has_chip("hoshino_dash_mines"):
 		base_cd *= 0.70
 	elif char_id == "ryan" and SaveManager.has_chip("ryan_iaido_flash"):
 		base_cd *= 0.75
+	if char_id == "ryan" and SaveManager.has_archetype_synergy("残影居合"):
+		base_cd *= 0.85
 	dash_cooldown = base_cd
 	invuln_timer = maxf(invuln_timer, 0.25) # 取较大值：冲刺不得砍短大招/登场等长无敌
 	melee_state = 0
@@ -725,6 +828,13 @@ func _process_dash(delta: float) -> void:
 		dash_ghost_accum = 0.0
 		var tint := Color(0.0, 0.94, 1.0, 0.58) if char_id == "hoshino" else Color(1.0, 0.18, 0.58, 0.58)
 		VfxManager.spawn_afterimage(_get_rig_sprites(), tint)
+	if char_id == "ryan" and SaveManager.has_chip("ryan_triple_afterimage") and not _dash_reset_combo_done:
+		for e in get_tree().get_nodes_in_group("enemies"):
+			if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
+				if (e as Node2D).global_position.distance_to(global_position) <= 84.0:
+					combo_step = 0
+					_dash_reset_combo_done = true
+					break
 	if char_id == "ryan" and SaveManager.has_chip("ryan_iaido_flash"):
 		for e in get_tree().get_nodes_in_group("enemies") + get_tree().get_nodes_in_group("destructibles"):
 			if is_instance_valid(e) and e is Node2D and e.has_method("take_damage"):
@@ -784,9 +894,16 @@ func _process_movement(delta: float) -> void:
 
 	var input_x := Input.get_axis("move_left", "move_right")
 	var move_spd: float = (445.0 if _cryo_dash_buff_t > 0.0 else 360.0) if char_id == "hoshino" else 300.0
+	if char_id == "hoshino" and _rail_charge > 0.01:
+		move_spd *= 0.50
 
 	if char_id == "ryan" and melee_state != 0:
-		velocity.x = move_toward(velocity.x, input_x * 120.0, 1200.0 * delta)
+		if absf(input_x) > 0.05:
+			if melee_state == 1:
+				facing = signf(input_x)
+			velocity.x = move_toward(velocity.x, input_x * move_spd, 2500.0 * delta)
+		else:
+			velocity.x = 0.0
 	else:
 		if absf(input_x) > 0.05:
 			velocity.x = move_toward(velocity.x, input_x * move_spd, 2500.0 * delta)
@@ -800,11 +917,39 @@ func _process_movement(delta: float) -> void:
 		if absf(mouse_dx) > 12.0:
 			facing = signf(mouse_dx)
 
+func _process_combat(delta: float) -> void:
+	if char_id == "ryan":
+		_process_ryan_melee(delta)
+	else:
+		_process_hoshino_gun(delta)
+
 func _process_ryan_melee(delta: float) -> void:
-	var spd_factor: float = (0.70 if SaveManager.has_chip("ryan_whirlwind_slash") else 1.0) * (0.78 if ult_buff_timer > 0.0 else 1.0)
+	var low_hp_blood: bool = SaveManager.has_chip("ryan_thorn_blood_pact") and (hp / maxf(1.0, max_hp)) < 0.30
+	var spd_factor: float = (0.70 if SaveManager.has_chip("ryan_whirlwind_slash") else 1.0) * (0.78 if ult_buff_timer > 0.0 else 1.0) * (0.714 if low_hp_blood else 1.0)
+	if melee_state == 0 and SaveManager.has_chip("ryan_gravity_collapse"):
+		if Input.is_action_pressed("attack"):
+			_gravity_charge_t += delta
+			if _gravity_charge_t >= 0.20:
+				is_super_armor = true
+			return
+		elif _gravity_charge_t > 0.0:
+			var held_t := _gravity_charge_t
+			_gravity_charge_t = 0.0
+			is_super_armor = false
+			if held_t >= 0.36:
+				var cg := VfxManager.get_canvas()
+				if cg != null:
+					TacticalProjectiles.spawn_ryan_gravity_collapse(cg, global_position + Vector2(facing * 88.0, -44.0), int(68.0 * _get_total_dmg_mult()), self)
+				return
+			_dash_attack_buffer = 0.08
 	if melee_state == 0:
 		if _dash_attack_buffer > 0.0 or Input.is_action_just_pressed("attack") or Input.is_action_pressed("attack"):
 			_dash_attack_buffer = 0.0
+			var melee_in_x := Input.get_axis("move_left", "move_right")
+			if absf(melee_in_x) > 0.05:
+				facing = signf(melee_in_x)
+			else:
+				velocity.x = 0.0
 			combo_step = (combo_step % 3) + 1
 			combo_reset_timer = 1.1
 			melee_state = 1
@@ -827,20 +972,58 @@ func _process_ryan_melee(delta: float) -> void:
 			is_super_armor = false
 
 func _execute_ryan_slash() -> void:
-	velocity.x = facing * (270.0 if combo_step < 3 else 400.0)
-	VfxManager.spawn_afterimage(_get_rig_sprites(), Color(1.0, 0.15, 0.55, 0.65))
+	var low_hp_blood: bool = SaveManager.has_chip("ryan_thorn_blood_pact") and (hp / maxf(1.0, max_hp)) < 0.30
+	var size_mult: float = 1.30 if low_hp_blood else 1.0
+	var thunder_flash_now: bool = false
+	if SaveManager.has_chip("ryan_thunder_counter_flash") and _thunder_counter_charges > 0:
+		var t_node: Node2D = _thunder_counter_target if (is_instance_valid(_thunder_counter_target) and _thunder_counter_target.get("is_dead_ragdoll") != true) else null
+		if t_node == null:
+			var bd := 640.0
+			for e in get_tree().get_nodes_in_group("enemies"):
+				if is_instance_valid(e) and e is Node2D and e.get("is_dead_ragdoll") != true:
+					var dd := (e as Node2D).global_position.distance_to(global_position)
+					if dd < bd:
+						bd = dd
+						t_node = e as Node2D
+		if t_node != null:
+			_thunder_counter_charges -= 1
+			thunder_flash_now = true
+			invuln_timer = maxf(invuln_timer, 0.16)
+			var old_pos := global_position
+			var behind_dir := 1.0 if t_node.global_position.x >= old_pos.x else -1.0
+			global_position = Vector2(t_node.global_position.x + behind_dir * 72.0, t_node.global_position.y)
+			facing = -behind_dir
+			var ct := VfxManager.get_canvas()
+			if ct:
+				TacticalProjectiles.spawn_ryan_iaido_trace(ct, old_pos + Vector2(0.0, -44.0), global_position + Vector2(0.0, -44.0))
+			VfxManager.spawn_pixelfx("chain_zap", t_node.global_position + Vector2(0.0, -44.0), 2.1)
+
+	if absf(Input.get_axis("move_left", "move_right")) <= 0.05:
+		velocity.x = 0.0
+	if absf(velocity.x) > 5.0 or thunder_flash_now:
+		VfxManager.spawn_afterimage(_get_rig_sprites(), Color(1.0, 0.08, 0.24, 0.72) if low_hp_blood else Color(1.0, 0.15, 0.55, 0.65))
+
+	var frostfire_on: bool = SaveManager.has_chip("ryan_frostfire_blades")
+	var cur_elem: String = _blade_element if frostfire_on else ""
+	if frostfire_on:
+		_blade_element = "fire" if _blade_element == "ice" else "ice"
 
 	var canvas := VfxManager.get_canvas()
 	var slash := PlasmaSlashVfx.new()
 	slash.facing = facing
 	slash.combo_stage = combo_step
-	slash.radius = 110.0 if combo_step < 3 else 148.0
+	slash.element_mode = cur_elem
+	slash.radius = (110.0 if combo_step < 3 else 148.0) * size_mult
 	slash.global_position = global_position + Vector2(facing * 18.0, -52.0)
 	if canvas:
 		canvas.add_child(slash)
 
-	# 三段刀光统一由 PlasmaSlashVfx 播放，避免同一动作叠放两遍图集。
-	if combo_step == 3:
+	if combo_step == 1:
+		VfxManager.spawn_pixelfx("ryan_slash_1", global_position, 2.35, facing < 0.0)
+	elif combo_step == 2:
+		VfxManager.spawn_pixelfx("ryan_slash_2", global_position, 2.45, facing < 0.0)
+	else:
+		VfxManager.spawn_pixelfx("ryan_cleave", global_position, 2.35, facing < 0.0)
 		VfxManager.spawn_pixelfx("skill_ground_slam", global_position + Vector2(facing * 72.0, 4.0), 1.85, facing < 0.0)
 		VfxManager.spawn_pixelfx("neon_custom", global_position + Vector2(facing * 82.0, -52.0), 1.9, facing < 0.0)
 
@@ -868,8 +1051,10 @@ func _execute_ryan_slash() -> void:
 		cw.owner_player = self
 		canvas.add_child(cw)
 
-	# 3. 疾风回天剑舞 & 残影双生剑魂：第3段重劈附加 360° 旋风斩与延迟剑魂重劈
+	# 3. 疾风回天剑舞 & 残影双生剑魂 & 双生绯红旋涡：第3段重劈附加派生特效
 	if combo_step == 3 and canvas:
+		if SaveManager.has_chip("ryan_twin_crimson_vortex"):
+			TacticalProjectiles.spawn_ryan_twin_vortex(canvas, global_position, facing, int(24.0 * _get_total_dmg_mult()), self)
 		if SaveManager.has_chip("ryan_whirlwind_slash"):
 			TacticalProjectiles.spawn_ryan_whirlwind(canvas, global_position + Vector2(0.0, -48.0), int(58.0 * _get_total_dmg_mult()), self)
 		if SaveManager.has_chip("ryan_phantom_clone"):
@@ -879,15 +1064,19 @@ func _execute_ryan_slash() -> void:
 		_fire_ryan_overdrive_wave(canvas)
 		_consume_overdrive(2)
 
-	var reach_x: float = 158.0 if combo_step < 3 else 215.0
+	var reach_x: float = (158.0 if combo_step < 3 else 215.0) * size_mult
 	var hit_box := Rect2(
 		global_position.x + (-22.0 if facing > 0.0 else -reach_x),
-		global_position.y - 148.0,
+		global_position.y - 148.0 * size_mult,
 		reach_x + 22.0,
-		164.0
+		164.0 * size_mult
 	)
 	var p_grow: float = 68.0 if SaveManager.has_chip("ryan_parry_judgment") else 36.0
-	if _sweep_active_parry(hit_box.grow(p_grow)) and SaveManager.has_chip("ryan_parry_judgment"):
+	var parried_slash: bool = _sweep_active_parry(hit_box.grow(p_grow))
+	if parried_slash and SaveManager.has_chip("ryan_thunder_counter_flash"):
+		_thunder_counter_charges = 3
+		_thunder_counter_target = _last_parried_enemy
+	if parried_slash and SaveManager.has_chip("ryan_parry_judgment"):
 		skill_cooldown = 0.0
 		if canvas:
 			TacticalProjectiles.spawn_ryan_judgment_pillar(canvas, global_position + Vector2(facing * 100.0, 0.0), int(115.0 * _get_total_dmg_mult()), self)
@@ -895,7 +1084,7 @@ func _execute_ryan_slash() -> void:
 	var base_dmg: float = (44.0 if combo_step == 1 else (56.0 if combo_step == 2 else 94.0)) * _get_total_dmg_mult()
 	if SaveManager.has_chip("ryan_blood_thirst") and (hp / maxf(1.0, max_hp)) < 0.60:
 		base_dmg *= 1.25
-	var stance_dmg: float = (38.0 if combo_step < 3 else 72.0) * (1.35 if SaveManager.has_chip("ryan_aegis_thorns") else 1.0)
+	var stance_dmg: float = (38.0 if combo_step < 3 else 72.0) * (1.35 if SaveManager.has_chip("ryan_aegis_thorns") else 1.0) * (1.25 if SaveManager.has_archetype_synergy("天罚弹反") else 1.0)
 	var hit_any: bool = false
 	var any_crit: bool = false
 
@@ -906,7 +1095,7 @@ func _execute_ryan_slash() -> void:
 		var epos: Vector2 = raw_epos + Vector2(0.0, -44.0)
 		if (hit_box.has_point(epos) or hit_box.has_point(raw_epos)) and node.has_method("take_damage"):
 			var crit_bonus := 0.25 if SaveManager.has_chip("ryan_gravity_vortex") else 0.0
-			var crit := _roll_crit((0.32 if combo_step == 3 else 0.20) + crit_bonus)
+			var crit := true if thunder_flash_now else _roll_crit((0.32 if combo_step == 3 else 0.20) + crit_bonus)
 			if crit:
 				any_crit = true
 			var exec_mult := 1.0
@@ -917,9 +1106,21 @@ func _execute_ryan_slash() -> void:
 					exec_mult = 2.35
 					crit = true
 					any_crit = true
-			var final_dmg := int(base_dmg * (1.65 if crit else 1.0) * exec_mult)
+			var crit_mult := 1.65 + (0.25 if SaveManager.has_archetype_synergy("绯红连斩") else 0.0)
+			var final_dmg := int(base_dmg * (1.85 if thunder_flash_now else (crit_mult if crit else 1.0)) * exec_mult)
 			var knock := Vector2(facing * (340.0 if combo_step < 3 else 560.0), -190.0 if combo_step >= 2 else -95.0)
 			node.take_damage(final_dmg, knock, crit, 0.24, stance_dmg, true, global_position.x)
+			if frostfire_on and not node.is_in_group("destructibles"):
+				if cur_elem == "ice" and node.has_method("apply_frost_stack"):
+					node.call("apply_frost_stack")
+				elif cur_elem == "fire" and int(node.get("frost_stacks")) > 0:
+					node.set("frost_stacks", 0)
+					VfxManager.spawn_pixelfx("plasma_boom", epos, 2.0, false, 0.0, Color(1.5, 0.65, 0.25, 1.0))
+					AudioSynth.play_sfx("missile_hit", 0.96, 1.1, -4.0)
+					for fe in get_tree().get_nodes_in_group("enemies"):
+						if is_instance_valid(fe) and fe is Node2D and fe.has_method("take_damage"):
+							if ((fe as Node2D).global_position + Vector2(0.0, -44.0)).distance_to(epos) <= 115.0:
+								fe.take_damage(int(85.0 * _get_total_dmg_mult()), Vector2(facing * 260.0, -160.0), true, 0.20, 48.0, true, epos.x)
 			hit_any = true
 			if not node.is_in_group("destructibles"):
 				add_energy(9.0)
@@ -966,13 +1167,8 @@ func _fire_ryan_overdrive_wave(canvas: Node2D) -> void:
 			b.owner_player = self
 			canvas.add_child(b)
 
-## 优先使用与透明图集共同生成的逐帧枪口坐标；旧表仅在资源缺失时兜底。
+## 按 hoshino_forge 图集各帧逐像素实测偏移 (offset=[-288,-480], scale=1/3)，返回当前动画帧的精确枪口孔局部坐标
 func _get_hoshino_frame_muzzle_local(anim_name: StringName, frame_idx: int) -> Vector2:
-	if _hoshino_muzzle_frames.has(anim_name):
-		var points: Array = _hoshino_muzzle_frames[anim_name]
-		var point: Variant = points[clampi(frame_idx, 0, points.size() - 1)]
-		if point is Array and point.size() >= 2:
-			return Vector2(float(point[0]), float(point[1]))
 	match anim_name:
 		&"idle":
 			return Vector2(34.50, -68.00)
@@ -1045,7 +1241,7 @@ func _sync_active_gun_vfx_to_muzzle() -> void:
 		_active_arc_beam_fx.sync_to_host_muzzle()
 	if is_instance_valid(_active_muzzle_pulse):
 		_active_muzzle_pulse.global_position = muz_w
-		_active_muzzle_pulse.scale = Vector2((-1.0 if facing < 0.0 else 1.0) * 0.92, 0.92)
+		_active_muzzle_pulse.scale = Vector2((-1.0 if facing < 0.0 else 1.0) * 0.60, 0.60)
 
 
 ## 判定本物理帧是否满足星野开火条件（装弹中非过载、左键悬停UI时不触发、冷却已就绪）
@@ -1070,7 +1266,38 @@ func _compute_next_hoshino_fire_cooldown() -> float:
 	var cd: float = 0.095
 	if SaveManager.has_chip("hoshino_nano_barrier") and shield > 0.0:
 		cd *= 0.80
+	if SaveManager.has_chip("hoshino_mothership_swarm"):
+		cd *= 0.85
+	if _chrono_bullet_time > 0.0:
+		cd *= 0.625
 	return cd
+
+func _fire_hoshino_rail_or_tap(canvas: Node2D, rc: float) -> void:
+	var muz := get_muzzle_world_position()
+	var dmg_mult := _get_total_dmg_mult()
+	if rc < 0.25:
+		_spawn_hoshino_bullet(canvas, muz, randf_range(-1.5, 1.5), "", int(18.0 * dmg_mult), 0, false, 8.0)
+		AudioSynth.play_sfx("rifle_shot", 0.95, 1.08, -6.5)
+		return
+	var b := PulseBullet.new()
+	b.global_position = muz
+	b.direction = Vector2(facing, 0.0)
+	b.speed = 1520.0
+	b.pierce_left = 2 + int(roundf(rc * 6.0))
+	b.bypass_shield = true
+	b.is_crit = rc >= 0.72
+	var rail_syn := 1.25 if SaveManager.has_archetype_synergy("磁轨狙杀") else 1.0
+	b.damage = int(roundf(lerpf(1.4, 4.2, rc) * 28.0 * dmg_mult * rail_syn))
+	b.stance_damage = lerpf(24.0, 96.0, rc)
+	b.rail_charge_boom = rc >= 0.92
+	b.acid_bullet = SaveManager.has_chip("hoshino_acid_rounds")
+	b.chrono_slow = SaveManager.has_chip("hoshino_chrono_circuit")
+	b.weakpoint_scope = SaveManager.has_chip("hoshino_weakpoint_scope")
+	b.owner_player = self
+	canvas.add_child(b)
+	VfxManager.spawn_pixelfx("muzzle_pulse", muz, 1.35 + rc * 0.65, facing < 0.0, 0.0, Color(0.28, 1.25, 1.65, 1.0), 44, 0.12)
+	AudioSynth.play_sfx("emp_blast", 0.92 + rc * 0.25, 1.15, -3.5)
+	GameManager.request_shake(4.5 + rc * 6.5, 0.14)
 
 
 ## 执行星野本次射击判定：提前锁定 shot_mode，在最新枪口世界坐标生成电弧激光或实体弹道并同步音效震屏
@@ -1100,7 +1327,11 @@ func _execute_hoshino_gun_shot(shot_cd: float) -> void:
 		if ammo <= 0:
 			reload_timer = 0.24 if SaveManager.has_chip("hoshino_quick_magazine") else 0.62
 		if canvas:
-			_spawn_hoshino_bullet(canvas, muzzle_world, randf_range(-1.5, 1.5), "", int(18.0 * dmg_mult), 0, false, 8.0)
+			if SaveManager.has_chip("hoshino_scatter_shotgun"):
+				for sg_ang in [-14.0, -7.0, 0.0, 7.0, 14.0]:
+					_spawn_hoshino_bullet(canvas, muzzle_world, sg_ang, "S", int(14.0 * dmg_mult), 0, false, 9.0, true)
+			else:
+				_spawn_hoshino_bullet(canvas, muzzle_world, randf_range(-1.5, 1.5), "", int(18.0 * dmg_mult), 0, false, 8.0)
 			if SaveManager.has_chip("hoshino_prism_split"):
 				_spawn_hoshino_bullet(canvas, muzzle_world, -9.0, "S", int(14.0 * dmg_mult), 1, false, 8.0)
 				_spawn_hoshino_bullet(canvas, muzzle_world, 9.0, "S", int(14.0 * dmg_mult), 1, false, 8.0)
@@ -1117,7 +1348,7 @@ func _execute_hoshino_gun_shot(shot_cd: float) -> void:
 			_active_muzzle_pulse.visible = false
 			_active_muzzle_pulse.queue_free()
 			_active_muzzle_pulse = null
-		_active_muzzle_pulse = VfxManager.spawn_pixelfx("muzzle_pulse", muzzle_world, 0.92, facing < 0.0, 0.0, Color(0.55, 1.25, 1.45, 1.0), 44, 0.09)
+		_active_muzzle_pulse = VfxManager.spawn_pixelfx("muzzle_pulse", muzzle_world, 0.60, facing < 0.0, 0.0, Color(0.55, 1.25, 1.45, 1.0), 44, 0.065)
 		# 保存发射当帧坐标；后续后坐动画只跟随新枪口，不回移已出膛弹体。
 		_active_muzzle_pulse.set_meta("shot_muzzle_world", muzzle_world)
 	GameManager.request_shake(3.0 if shot_mode == "R" else 2.0, 0.05)
@@ -1128,7 +1359,21 @@ func _execute_hoshino_gun_shot(shot_cd: float) -> void:
 	# 空枪射击绝不回复大招能量！仅在 PulseBullet 实际命中敌人时回复能量!
 
 
-func _spawn_hoshino_bullet(canvas: Node2D, pos: Vector2, deg_off: float, mode: String, base_dmg: int, pierce: int, bypass: bool, s_dmg: float) -> void:
+## 兼容旧调用入口的星野单帧开火封装（用于非物理主循环直接触发场景）
+func _process_hoshino_gun(_delta: float) -> void:
+	if _can_hoshino_fire_gun_now():
+		var shot_cd: float = _compute_next_hoshino_fire_cooldown()
+		recoil_offset = 3.0 if (overdrive_charges > 0 and overdrive_mode == "R") else 2.0
+		_gun_anim_duration = maxf(0.11, shot_cd)
+		_gun_anim_timer = _gun_anim_duration
+		if emp_state != EmpState.WINDUP:
+			emp_throw_anim_timer = 0.0
+		_update_forge_sprite_animation(0.0)
+		_sync_hoshino_muzzle_anchor()
+		_execute_hoshino_gun_shot(shot_cd)
+		_sync_active_gun_vfx_to_muzzle()
+
+func _spawn_hoshino_bullet(canvas: Node2D, pos: Vector2, deg_off: float, mode: String, base_dmg: int, pierce: int, bypass: bool, s_dmg: float, is_shotgun: bool = false) -> void:
 	var bullet := PulseBullet.new()
 	bullet.global_position = pos
 	bullet.direction = Vector2(facing, 0.0).rotated(deg_to_rad(deg_off))
@@ -1137,6 +1382,10 @@ func _spawn_hoshino_bullet(canvas: Node2D, pos: Vector2, deg_off: float, mode: S
 	bullet.pierce_left = pierce + (2 if (rail_on and mode == "") else 0)
 	bullet.bypass_shield = bypass or rail_on
 	bullet.distance_damage_boost = rail_on
+	bullet.shotgun_falloff = is_shotgun
+	bullet.acid_bullet = SaveManager.has_chip("hoshino_acid_rounds")
+	bullet.chrono_slow = SaveManager.has_chip("hoshino_chrono_circuit")
+	bullet.weakpoint_scope = SaveManager.has_chip("hoshino_weakpoint_scope")
 	bullet.trigger_cryo = SaveManager.has_chip("hoshino_cryo_rounds")
 	var quick_crit := _quick_mag_crits > 0
 	if quick_crit:
@@ -1144,7 +1393,8 @@ func _spawn_hoshino_bullet(canvas: Node2D, pos: Vector2, deg_off: float, mode: S
 	bullet.stance_damage = s_dmg * (1.5 if SaveManager.has_chip("hoshino_arc_conductor") else 1.0) * (1.5 if quick_crit else 1.0)
 	var crit := true if quick_crit else _roll_crit(0.24)
 	bullet.is_crit = crit
-	bullet.damage = int(float(base_dmg) * (1.65 if crit else 1.0))
+	var h_crit_mult := 1.65 + (0.25 if SaveManager.has_archetype_synergy("磁轨狙杀") else 0.0)
+	bullet.damage = int(float(base_dmg) * (h_crit_mult if crit else 1.0))
 	bullet.owner_player = self
 	canvas.add_child(bullet)
 
@@ -1209,10 +1459,10 @@ func _update_forge_sprite_animation(delta: float) -> void:
 	if speed_x > 16.0:
 		if not _was_running:
 			_was_running = true
-			_run_phase = 1.0 # 起步瞬间立刻迈腿而非停在帧0
+			_run_phase = 3.0 if char_id == "ryan" else 1.0 # 雷恩起步切入交叉迈腿帧，爆发感更利落
 			_last_run_step_half = -1
 		var run_fc: int = maxi(1, anim_sprite.sprite_frames.get_frame_count(&"run"))
-		var stride_px: float = 21.5 if char_id == "ryan" else 25.2
+		var stride_px: float = 11.8 if char_id == "ryan" else 25.2 # 雷恩 16 帧 @ ~24fps
 		var smooth_spd: float = lerpf(185.0, speed_x, 0.85)
 		_run_phase = fmod(_run_phase + (smooth_spd / stride_px) * delta, float(run_fc))
 		var f_run: int = int(_run_phase) % run_fc
@@ -1274,6 +1524,7 @@ func _sweep_active_parry(parry_box: Rect2) -> bool:
 			var ep := (enemy as Node2D).global_position + Vector2(0.0, -56.0)
 			if parry_box.grow(28.0).has_point(ep) or parry_box.grow(28.0).has_point((enemy as Node2D).global_position):
 				if bool(enemy.call("try_parry_melee", self)):
+					_last_parried_enemy = enemy as Node2D
 					parried_any = true
 	return parried_any
 
@@ -1290,8 +1541,9 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ignore_armor:
 		rising_dragon_timer = 0.0
 		VfxManager.spawn_sparks(global_position + Vector2(0, -48), TelegraphBus.COL_PUR, 16, 1.25)
 
+	var scaled_amt: float = amount * INCOMING_DMG_MULT
 	var thorns_on: bool = char_id == "ryan" and SaveManager.has_chip("ryan_aegis_thorns")
-	var actual := amount * ((0.45 if thorns_on else 0.65) if armor_active else 1.0)
+	var actual := scaled_amt * ((0.45 if thorns_on else 0.65) if armor_active else 1.0)
 	if thorns_on and armor_active:
 		VfxManager.spawn_pixelfx("emp_nova", global_position + Vector2(0, -48), 2.1, false, 0.0, Color(1.45, 0.35, 0.65, 1.0))
 		VfxManager.spawn_sparks(global_position + Vector2(0, -48), Color(1.0, 0.25, 0.62), 14, 1.25)
@@ -1307,9 +1559,9 @@ func take_damage(amount: float, knockback: Vector2 = Vector2.ZERO, ignore_armor:
 	if shield > 0.0:
 		if ignore_armor:
 			# 破防投技额外削减护盾
-			shield = maxf(0.0, shield - minf(shield, amount * 0.5))
-		# 护盾最多吸收 60% 伤害，其余 40% 必然穿透扣血，保证每次受击血量都有可见下降!
-		var absorbed := minf(shield, actual * 0.6)
+			shield = maxf(0.0, shield - minf(shield, scaled_amt * 0.5))
+		# 护盾最多吸收 45% 伤害，其余 55% 穿透直扣血条
+		var absorbed := minf(shield, actual * SHIELD_ABSORB_RATIO)
 		shield -= absorbed
 		actual -= absorbed
 	hp = maxf(0.0, hp - actual)
@@ -1333,7 +1585,8 @@ func add_energy(amount: float, allow_during_ult: bool = false) -> void:
 	if (siege_cannon_timer > 0.0 or abyss_ult_timer > 0.0 or GameManager.is_ult_active) and not allow_during_ult:
 		return
 	var energy_chip: bool = SaveManager.has_chip("ryan_abyss_resonance") if char_id == "ryan" else SaveManager.has_chip("hoshino_cannon_overclock")
-	var gain_mult: float = (1.55 if energy_chip else 1.0) * 0.46
+	var chrono_syn: float = 1.25 if (char_id == "hoshino" and SaveManager.has_archetype_synergy("时空轨道")) else 1.0
+	var gain_mult: float = (1.55 if energy_chip else 1.0) * chrono_syn * ULT_ENERGY_GAIN_MULT
 	var prev := energy
 	energy = clampf(energy + amount * gain_mult, 0.0, max_energy)
 	if energy != prev:
@@ -1341,6 +1594,8 @@ func add_energy(amount: float, allow_during_ult: bool = false) -> void:
 
 func _on_enemy_killed(is_elite: bool) -> void:
 	add_energy(15.0 if is_elite else 6.5)
+	if char_id == "ryan" and SaveManager.has_chip("ryan_thorn_blood_pact"):
+		apply_leech_heal(6.0) # apply_leech_heal doubles for thorn_blood_pact -> 12.0 total kill heal
 	if char_id == "ryan" and SaveManager.has_chip("ryan_execution_guillotine"):
 		skill_cooldown = maxf(0.0, skill_cooldown - 2.5)
 

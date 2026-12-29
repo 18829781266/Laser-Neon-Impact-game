@@ -406,7 +406,7 @@ static func apply_post_ready_scaling(e: EnemyBase) -> void:
 	if not is_instance_valid(e) or e.is_boss:
 		return
 	var mult := float(e.get_meta("hp_scale_mult", 1.0))
-	e.atk_mult = maxf(1.0, 1.0 + (mult - 1.0) * 0.80)
+	e.atk_mult = 1.12 * maxf(1.0, 1.0 + (mult - 1.0) * 0.90)
 	if absf(mult - 1.0) > 0.01:
 		e.max_hp = maxi(20, int(roundf(float(e.max_hp) * mult)))
 		e.hp = e.max_hp
@@ -433,5 +433,6 @@ static func instantiate_boss(boss_id: String) -> EnemyBase:
 		_:
 			boss = BossTitanMech.new()
 	boss.set_meta("art_code", boss_id)
+	boss.preapply_boss_scale(boss_id)
 	NeonArtUpgrade.attach_boss(boss, boss_id)
 	return boss

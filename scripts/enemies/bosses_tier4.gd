@@ -48,7 +48,8 @@ class BossKageroZero extends EnemyBase:
 		PUR_THROAT_LUNGE,
 		WHIFF_STAGGER,
 		IAI_FLOOR_SWEEP,
-		CRESCENT_WAVE
+		CRESCENT_WAVE,
+		RECOVER
 	}
 
 	var floor_y: float = 620.0
@@ -74,7 +75,7 @@ class BossKageroZero extends EnemyBase:
 	func _ready() -> void:
 		super._ready()
 		max_hp = 2750
-		hp = max_hp
+		apply_boss_big_config("B05")
 		is_elite = true
 		is_boss = true
 		uses_gravity = true
@@ -101,6 +102,7 @@ class BossKageroZero extends EnemyBase:
 			sprite_node = vis
 
 		scabbard_part = BossTitanMech.BossWeaponPart.new()
+		scabbard_part.hide_bar_when_full = boss_sprite_active()
 		scabbard_part.setup("超导居合刀鞘", null, 280, Vector2(24.0, -72.0), Vector2(84.0, 74.0))
 		scabbard_part.bar_color = TelegraphBus.COL_PUR.lightened(0.25)
 		scabbard_part.vuln_mult = 0.75
@@ -115,12 +117,17 @@ class BossKageroZero extends EnemyBase:
 			_shatter_zanshin_stance(true)
 
 	func on_parry_orb_reflected_hit(_hit_node: Node2D, _orb: ParryOrbNode) -> void:
-		BossesTier4.trigger_noir_impact_flash(get_tree(), 0.09)
-		phase = Phase.WHIFF_STAGGER
-		phase_timer = 1.6
+		BossesTier4.trigger_noir_impact_flash(get_tree(), 0.06)
+		EnemyBulletVfx.BossRadialWaveVfx.spawn(VfxManager.get_canvas(), global_position + Vector2(0, -76), "purple", 160.0, 0.34)
+		if phase in [Phase.ZANSHIN_PREPOSE, Phase.ZANSHIN_GUARD]:
+			phase = Phase.IDLE_STALK
+			phase_timer = 0.18
 
 	func take_damage(amount: int, knockback: Vector2, is_crit: bool = false, hit_stun: float = 0.05, stance_dmg: float = 14.0, bypass_frontal_shield: bool = false, source_x: float = -99999.0) -> void:
 		if hp <= 0:
+			return
+		if boss_bar_invuln_timer > 0.0:
+			super.take_damage(amount, knockback, is_crit, hit_stun, stance_dmg, bypass_frontal_shield, source_x)
 			return
 		# 1. 见切起手 0.55s 宽限期：正常吃伤但绝不触发反击惩罚!
 		if phase == Phase.ZANSHIN_PREPOSE:
@@ -146,18 +153,22 @@ class BossKageroZero extends EnemyBase:
 		super.take_damage(int(roundf(float(amount) * mult)), Vector2.ZERO, is_crit or phase == Phase.WHIFF_STAGGER, hit_stun, stance_dmg, true, source_x)
 
 	func _shatter_zanshin_stance(deal_bonus: bool) -> void:
-		phase = Phase.WHIFF_STAGGER
-		phase_timer = 1.85
-		BossesTier4.trigger_noir_impact_flash(get_tree(), 0.08)
+		phase = Phase.IDLE_STALK
+		phase_timer = 0.18
+		BossesTier4.trigger_noir_impact_flash(get_tree(), 0.06)
 		AudioSynth.play_sfx("stance_break", 1.08, 1.16, 0.5)
-		GameManager.request_shake(15.0, 0.24)
+		GameManager.request_shake(12.0, 0.18)
 		VfxManager.spawn_pixelfx("chain_zap", global_position + Vector2(0, -86), 2.5)
+		EnemyBulletVfx.BossRadialWaveVfx.spawn(VfxManager.get_canvas(), global_position + Vector2(0, -76), "purple", 190.0, 0.36)
 		if deal_bonus:
-			hp = maxi(1, hp - 125)
+			var lost := apply_boss_self_damage(125)
 			stance = maxf(0.0, stance - 130.0)
-			VfxManager.spawn_damage_number(global_position + Vector2(0, -135), 125, true, TelegraphBus.COL_MIRROR)
+			VfxManager.spawn_damage_number(global_position + Vector2(0, -135), lost if lost > 0 else 125, true, TelegraphBus.COL_MIRROR)
 			if stance <= 0.0:
 				_on_stance_broken()
+
+	func is_boss_downtime_phase() -> bool:
+		return phase in [Phase.IDLE_STALK, Phase.RECOVER]
 
 	func _trigger_zanshin_counter() -> void:
 		phase = Phase.COUNTER_SLASH
@@ -170,20 +181,18 @@ class BossKageroZero extends EnemyBase:
 		_slash_line_a = start_p
 		_slash_line_b = end_p
 		_slash_flash_t = 0.25
+		if is_instance_valid(_boss_sprite):
+			VfxManager.spawn_afterimage([_boss_sprite], Color(0.96, 0.24, 0.62, 0.60))
+		VfxManager.spawn_pixelfx("fx_enemy_slash", global_position + Vector2(facing * 56.0, -74.0), 2.5, facing < 0.0)
 		VfxManager.spawn_sparks(start_p + Vector2(facing * 90.0, 0), TelegraphBus.COL_MIRROR, 22, 1.4, true)
 		if is_instance_valid(target_player):
 			var p_c := target_player.global_position + Vector2(0, -48)
 			if signf(p_c.x - global_position.x) == facing and absf(p_c.x - global_position.x) <= 265.0 and absf(p_c.y - start_p.y) <= 75.0:
-				target_player.take_damage(48.0, Vector2(facing * 380.0, -210.0))
+				target_player.take_damage(48.0 * atk_mult, Vector2(facing * 380.0, -210.0))
 
 	func _on_stance_broken() -> void:
 		super._on_stance_broken()
-		BossesTier4.trigger_noir_impact_flash(get_tree(), 0.09)
-		stance_broken_timer = 3.2
-		stun_timer = 3.2
-		phase = Phase.IDLE_STALK
-		phase_timer = 1.1
-		_clone_positions.clear()
+		BossesTier4.trigger_noir_impact_flash(get_tree(), 0.06)
 
 	func _physics_process(delta: float) -> void:
 		if not _bounds_init and global_position.x > 10.0:
@@ -206,7 +215,6 @@ class BossKageroZero extends EnemyBase:
 			_emit_hud(true)
 
 	func _ai_tick(delta: float) -> void:
-		update_boss_sprite(phase in [Phase.COUNTER_SLASH, Phase.SIG_CLONE_1, Phase.SIG_CLONE_2, Phase.SIG_FINAL_CRESCENT, Phase.PUR_THROAT_GRAB_AIM, Phase.PUR_THROAT_LUNGE, Phase.IAI_FLOOR_SWEEP, Phase.CRESCENT_WAVE], phase == Phase.WHIFF_STAGGER)
 		_anim_t += delta
 		if not is_on_floor():
 			velocity.y = minf(velocity.y + 1450.0 * delta, 900.0)
@@ -278,21 +286,23 @@ class BossKageroZero extends EnemyBase:
 			Phase.PUR_THROAT_LUNGE:
 				phase_timer -= delta
 				velocity.x = facing * 1060.0
+				if fmod(_anim_t, 0.06) < delta and is_instance_valid(_boss_sprite):
+					VfxManager.spawn_afterimage([_boss_sprite], Color(0.92, 0.22, 0.88, 0.56))
 				if not _grab_landed and is_instance_valid(target_player):
 					var p_c := target_player.global_position + Vector2(0, -48)
 					if p_c.distance_to(global_position + Vector2(facing * 32.0, -78.0)) <= 62.0:
 						_grab_landed = true
 						# 紫◆[破] 破霸体锁喉斩!
-						target_player.take_damage(54.0, Vector2(facing * 380.0, -260.0), true)
+						target_player.take_damage(54.0 * atk_mult, Vector2(facing * 380.0, -260.0), true)
 						VfxManager.spawn_pixelfx("chain_zap", p_c, 2.5)
+						VfxManager.spawn_pixelfx("fx_enemy_slash", p_c, 2.4, facing < 0.0)
 						AudioSynth.play_sfx("parry_clash", 0.76, 0.84, 0.5)
 						phase_timer = 0.04
 				if phase_timer <= 0.0:
 					velocity.x = 0.0
 					if not _grab_landed:
-						# 闪避紫光抓投成功 -> 1.85s 纳刀卡壳破绽 + 刀鞘 1.65x 弱点暴露!
-						phase = Phase.WHIFF_STAGGER
-						phase_timer = 1.85
+						phase = Phase.RECOVER
+						phase_timer = 0.36
 						AudioSynth.play_sfx("shield_clang", 0.80, 0.88, -1.5)
 					else:
 						phase = Phase.IDLE_STALK
@@ -303,16 +313,16 @@ class BossKageroZero extends EnemyBase:
 				phase_timer -= delta
 				if phase_timer <= 0.0:
 					_execute_iai_floor_sweep()
-					phase = Phase.IDLE_STALK
-					phase_timer = 1.15
+					phase = Phase.RECOVER
+					phase_timer = 0.56
 
 			Phase.CRESCENT_WAVE:
 				velocity.x = 0.0
 				phase_timer -= delta
 				if phase_timer <= 0.0:
 					_fire_crescent_parry_orb(175, 145.0)
-					phase = Phase.IDLE_STALK
-					phase_timer = 1.10
+					phase = Phase.RECOVER
+					phase_timer = 0.52
 
 			Phase.SIG_CLONE_1:
 				velocity.x = 0.0
@@ -338,8 +348,41 @@ class BossKageroZero extends EnemyBase:
 				phase_timer -= delta
 				if phase_timer <= 0.0:
 					_fire_crescent_parry_orb(210, 185.0)
+					phase = Phase.RECOVER
+					phase_timer = 0.58
+
+			Phase.RECOVER:
+				velocity.x = move_toward(velocity.x, 0.0, 950.0 * delta)
+				phase_timer -= delta
+				if phase_timer <= 0.0:
 					phase = Phase.IDLE_STALK
-					phase_timer = 1.35
+					phase_timer = 0.92
+
+		_sync_kagero_sprite()
+
+	func _sync_kagero_sprite() -> void:
+		if not boss_sprite_active():
+			return
+		var clip: StringName = &"idle"
+		var spd := 1.0
+		var rev := false
+		match phase:
+			Phase.IDLE_STALK:
+				if absf(velocity.x) > 16.0:
+					clip = &"walk"
+					spd = clampf(absf(velocity.x) / 220.0, 0.72, 1.35)
+					rev = (velocity.x * facing) < 0.0
+			Phase.ZANSHIN_PREPOSE, Phase.ZANSHIN_GUARD:
+				clip = &"zanshin_guard"
+			Phase.IAI_FLOOR_SWEEP, Phase.CRESCENT_WAVE, Phase.PUR_THROAT_GRAB_AIM, Phase.SIG_FINAL_CRESCENT:
+				clip = &"iai_windup"
+			Phase.SIG_CLONE_1, Phase.COUNTER_SLASH:
+				clip = &"attack"
+			Phase.PUR_THROAT_LUNGE, Phase.SIG_CLONE_2:
+				clip = &"dash_lunge"
+			Phase.RECOVER:
+				clip = &"attack" if phase_timer > 0.26 else &"recover"
+		play_boss_clip(clip, phase == Phase.WHIFF_STAGGER, spd, rev)
 
 	func _pick_next_move(iai_slow: float) -> void:
 		_cycle_idx += 1
@@ -379,16 +422,21 @@ class BossKageroZero extends EnemyBase:
 
 	func _do_dimension_dash_cut() -> void:
 		var old_pos := global_position + Vector2(0, -76)
+		if is_instance_valid(_boss_sprite):
+			VfxManager.spawn_afterimage([_boss_sprite], Color(0.86, 0.24, 1.0, 0.65))
 		var dest_x := clampf(global_position.x + facing * 420.0, arena_min_x + 85.0, arena_max_x - 85.0)
 		if is_instance_valid(target_player):
 			dest_x = clampf(target_player.global_position.x + facing * 130.0, arena_min_x + 85.0, arena_max_x - 85.0)
 		global_position.x = dest_x
 		var new_pos := global_position + Vector2(0, -76)
+		if is_instance_valid(_boss_sprite):
+			VfxManager.spawn_afterimage([_boss_sprite], Color(0.86, 0.24, 1.0, 0.65))
 		_slash_line_a = old_pos
 		_slash_line_b = new_pos
 		_slash_flash_t = 0.24
 		AudioSynth.play_sfx("dash", 1.25, 1.35, 0.0)
 		VfxManager.spawn_pixelfx("cyber_warp", new_pos, 1.9)
+		VfxManager.spawn_beam_pixelfx("fx_chain_arc_beam", old_pos, new_pos, 1.15, Color(1.35, 0.35, 1.45, 1.0))
 		if is_instance_valid(target_player):
 			var p_c := target_player.global_position + Vector2(0, -46)
 			var seg := new_pos - old_pos
@@ -397,21 +445,26 @@ class BossKageroZero extends EnemyBase:
 				var d := seg / len_s
 				var proj := (p_c - old_pos).dot(d)
 				if proj >= -20.0 and proj <= len_s + 20.0 and absf((p_c - old_pos).cross(d)) <= 42.0:
-					target_player.take_damage(45.0, Vector2(facing * 320.0, -210.0))
+					target_player.take_damage(45.0 * atk_mult, Vector2(facing * 320.0, -210.0))
 			facing = signf(target_player.global_position.x - global_position.x) if absf(target_player.global_position.x - global_position.x) > 8.0 else facing
 
 	func _execute_iai_floor_sweep() -> void:
 		var a := Vector2(maxf(arena_min_x, global_position.x - 520.0), floor_y - 42.0)
 		var b := Vector2(minf(arena_max_x, global_position.x + 520.0), floor_y - 42.0)
+		var vfx_c := VfxManager.get_canvas()
 		_slash_line_a = a
 		_slash_line_b = b
 		_slash_flash_t = 0.26
 		AudioSynth.play_sfx("heavy_laser", 1.35, 1.45, -0.5)
 		GameManager.request_shake(13.0, 0.20)
+		VfxManager.spawn_pixelfx("fx_enemy_slash", global_position + Vector2(facing * 56.0, -54.0), 2.8, facing < 0.0)
+		EnemyBulletVfx.BossRadialWaveVfx.spawn(vfx_c, global_position, "purple", 280.0, 0.44)
+		EnemyBulletVfx.BossEnergyBoltNode.spawn(vfx_c, global_position + Vector2(0, -34), Vector2(-700.0, 0.0), 36.0 * atk_mult, "red", target_player, "CRESCENT", 64.0)
+		EnemyBulletVfx.BossEnergyBoltNode.spawn(vfx_c, global_position + Vector2(0, -34), Vector2(700.0, 0.0), 36.0 * atk_mult, "red", target_player, "CRESCENT", 64.0)
 		if is_instance_valid(target_player):
 			var p := target_player.global_position
 			if p.x >= a.x and p.x <= b.x and p.y > floor_y - 78.0:
-				target_player.take_damage(48.0, Vector2(facing * 340.0, -240.0))
+				target_player.take_damage(48.0 * atk_mult, Vector2(facing * 340.0, -240.0))
 
 	func _fire_crescent_parry_orb(ref_dmg: int, ref_stance: float) -> void:
 		if get_parent() == null:
@@ -426,12 +479,16 @@ class BossKageroZero extends EnemyBase:
 		orb.visual_style = "CRESCENT"
 		orb.speed = 680.0
 		orb.velocity_vec = aim * orb.speed
-		orb.player_damage = 44.0
+		orb.player_damage = 44.0 * atk_mult
 		orb.reflect_damage = ref_dmg
 		orb.reflect_stance_damage = ref_stance
 		orb.source_boss = self
 		orb.target_player = target_player
 		get_parent().add_child(orb)
+		if is_p2:
+			var vfx_c := VfxManager.get_canvas()
+			for fang in [-0.35, 0.35]:
+				EnemyBulletVfx.BossEnergyBoltNode.spawn(vfx_c, muzzle, aim.rotated(float(fang)) * 620.0, 36.0 * atk_mult, "purple", target_player, "CRESCENT", 58.0)
 
 	func _on_scabbard_destroyed() -> void:
 		scabbard_broken = true
@@ -439,7 +496,7 @@ class BossKageroZero extends EnemyBase:
 		VfxManager.spawn_sparks(global_position + Vector2(-facing * 22.0, -72.0), TelegraphBus.COL_PUR, 28, 1.6, true)
 		AudioSynth.play_sfx("explode", 0.88, 0.96, 0.5)
 		GameManager.request_shake(16.0, 0.28)
-		take_damage(230, Vector2.ZERO, true, 0.25, 145.0, true, global_position.x)
+		take_damage(230, Vector2.ZERO, true, 0.0, 145.0, true, global_position.x)
 
 	func _on_boss_defeated() -> void:
 		remove_from_group("enemies")
@@ -459,6 +516,8 @@ class BossKageroZero extends EnemyBase:
 		queue_free()
 
 	func _emit_hud(vis: bool) -> void:
+		if vis:
+			sync_boss_hud_meta()
 		var title := "KAGERO-ZERO 影流剑圣·零式 [鬼面解放]" if hat_shattered else "KAGERO-ZERO 影流剑圣·零式 // 雨夜拔刀浪人"
 		GameManager.boss_status_updated.emit(vis, title, maxi(0, hp), max_hp, stance, max_stance, stance_broken_timer > 0.0)
 		if not vis:
@@ -542,12 +601,11 @@ class BossKageroZero extends EnemyBase:
 			draw_polyline(CyberUiTheme.close_poly(hex), TelegraphBus.COL_MIRROR, 3.2 if phase == Phase.ZANSHIN_GUARD else 1.8, true)
 			draw_line(sc + Vector2(-12, -22), sc + Vector2(12, 22), TelegraphBus.COL_PUR, 2.8, true)
 
-		# 拔刀斩痕闪光
+		# 拔刀斩痕分层紫光束与端点能量球
 		if _slash_flash_t > 0.0:
 			var la := to_local(_slash_line_a)
 			var lb := to_local(_slash_line_b)
-			draw_line(la, lb, Color(0.88, 0.25, 1.0, _slash_flash_t * 3.5), 22.0, true)
-			draw_line(la, lb, Color.WHITE, 6.0, true)
+			EnemyBulletVfx.draw_orb_beam(self, la, lb, Color(0.76, 0.24, 1.0), Color(0.94, 0.80, 1.0), 13.0, "purple", 20.0, _anim_t, clampf(_slash_flash_t * 3.5, 0.0, 1.0), 3)
 
 		# 1:1 危险走廊与地面框
 		if phase == Phase.PUR_THROAT_GRAB_AIM:
@@ -555,9 +613,14 @@ class BossKageroZero extends EnemyBase:
 			TelegraphBus.draw_corridor(self, Vector2(facing * 20.0, -78.0), Vector2(facing, 0.0), 340.0, 34.0, 1.0 - phase_timer / dur, TelegraphBus.SEM_PUR)
 		elif phase == Phase.IAI_FLOOR_SWEEP:
 			var dur := 0.75 + (0.18 if scabbard_broken else 0.0)
-			var left_x := maxf(arena_min_x, global_position.x - 520.0) - global_position.x
-			var right_x := minf(arena_max_x, global_position.x + 520.0) - global_position.x
-			TelegraphBus.draw_aoe_box(self, Rect2(left_x, -74.0, right_x - left_x, 76.0), 1.0 - phase_timer / dur, TelegraphBus.SEM_RED, _anim_t)
+			var left_w := maxf(arena_min_x, global_position.x - 520.0)
+			var right_w := minf(arena_max_x, global_position.x + 520.0)
+			begin_world_draw()
+			TelegraphBus.draw_aoe_box(self, Rect2(left_w, floor_y - 74.0, right_w - left_w, 76.0), 1.0 - phase_timer / dur, TelegraphBus.SEM_RED, _anim_t)
+			end_world_draw()
+		elif phase in [Phase.CRESCENT_WAVE, Phase.SIG_FINAL_CRESCENT]:
+			var cdur := (0.72 if phase == Phase.CRESCENT_WAVE else 0.74) + (0.18 if scabbard_broken else 0.0)
+			EnemyBulletVfx.draw_charge_orb(self, Vector2(-facing * 22.0, -72.0), "purple", 26.0, clampf(1.0 - phase_timer / cdur, 0.0, 1.0), _anim_t)
 		elif phase in [Phase.SIG_CLONE_1, Phase.SIG_CLONE_2]:
 			TelegraphBus.draw_corridor(self, Vector2(0, -76), Vector2(facing, 0.0), 440.0, 38.0, clampf(1.0 - phase_timer / 0.72, 0.0, 1.0), TelegraphBus.SEM_RED)
 
@@ -567,7 +630,7 @@ class BossKageroZero extends EnemyBase:
 class BossChronosArbiter extends EnemyBase:
 	signal boss_defeated
 
-	enum Phase { IDLE_ORBIT, SIG_GRAV_WARN, SIG_GRAV_ACTIVE, CLOCK_HOVER_ORB, TIME_DOME_SPEAR, CLOCK_HAND_CHARGE, CLOCK_HAND_SWEEP }
+	enum Phase { IDLE_ORBIT, SIG_GRAV_WARN, SIG_GRAV_ACTIVE, CLOCK_HOVER_ORB, TIME_DOME_SPEAR, CLOCK_HAND_CHARGE, CLOCK_HAND_SWEEP, RECOVER }
 
 	var floor_y: float = 620.0
 
@@ -596,7 +659,7 @@ class BossChronosArbiter extends EnemyBase:
 	func _ready() -> void:
 		super._ready()
 		max_hp = 3100
-		hp = max_hp
+		apply_boss_big_config("B06")
 		is_elite = true
 		is_boss = true
 		uses_gravity = false
@@ -624,6 +687,7 @@ class BossChronosArbiter extends EnemyBase:
 			sprite_node = vis
 
 		left_prism = BossTitanMech.BossWeaponPart.new()
+		left_prism.hide_bar_when_full = boss_sprite_active()
 		left_prism.setup("左折射棱镜", null, 250, Vector2(-116.0, -96.0), Vector2(76.0, 82.0))
 		left_prism.bar_color = TelegraphBus.COL_PUR.lightened(0.25)
 		left_prism.custom_draw_cb = Callable(self, "_draw_octa_prism_part")
@@ -631,6 +695,7 @@ class BossChronosArbiter extends EnemyBase:
 		add_child(left_prism)
 
 		right_prism = BossTitanMech.BossWeaponPart.new()
+		right_prism.hide_bar_when_full = boss_sprite_active()
 		right_prism.setup("右折射棱镜", null, 250, Vector2(116.0, -96.0), Vector2(76.0, 82.0))
 		right_prism.bar_color = TelegraphBus.COL_PUR.lightened(0.25)
 		right_prism.custom_draw_cb = Callable(self, "_draw_octa_prism_part")
@@ -640,6 +705,11 @@ class BossChronosArbiter extends EnemyBase:
 		_emit_hud(true)
 
 	func _draw_octa_prism_part(part: CanvasItem, is_flashing: bool) -> void:
+		if boss_sprite_active():
+			if is_flashing:
+				var oct_f := PackedVector2Array([Vector2(0, -28), Vector2(20, -6), Vector2(0, 28), Vector2(-20, -6)])
+				part.draw_polyline(CyberUiTheme.close_poly(oct_f), Color(1.0, 1.0, 1.0, 0.8), 2.2, true)
+			return
 		var c := Color.WHITE if is_flashing else TelegraphBus.COL_PUR.lightened(0.2)
 		var oct := PackedVector2Array([Vector2(0, -34), Vector2(24, -8), Vector2(0, 34), Vector2(-24, -8)])
 		part.draw_colored_polygon(oct, Color(0.18, 0.08, 0.34, 0.9))
@@ -667,14 +737,6 @@ class BossChronosArbiter extends EnemyBase:
 	func _exit_tree() -> void:
 		_clear_player_gravity()
 
-	func _on_stance_broken() -> void:
-		_clear_player_gravity()
-		super._on_stance_broken()
-		stance_broken_timer = 3.8
-		stun_timer = 3.8
-		phase = Phase.IDLE_ORBIT
-		phase_timer = 1.3
-
 	func _physics_process(delta: float) -> void:
 		if not _bounds_init and global_position.x > 10.0:
 			arena_min_x = global_position.x - 860.0
@@ -690,23 +752,24 @@ class BossChronosArbiter extends EnemyBase:
 		if is_instance_valid(right_prism):
 			right_prism.position = Vector2(116.0, -96.0 - sin(_anim_t * 3.5) * 10.0)
 
-		if stance_broken_timer > 0.0:
-			global_position.y = move_toward(global_position.y, floor_y - 24.0, 380.0 * delta)
-
 		_tick_anti_corner_coil(delta)
 		super._physics_process(delta)
 		if hp > 0:
 			_emit_hud(true)
+
+	func is_boss_downtime_phase() -> bool:
+		return phase in [Phase.IDLE_ORBIT, Phase.RECOVER]
 
 	func _tick_anti_corner_coil(delta: float) -> void:
 		if _corner_strike_t > 0.0:
 			_corner_strike_t -= delta
 			if _corner_strike_t <= 0.0:
 				VfxManager.spawn_pixelfx("ult_lightning", Vector2(_corner_strike_x, floor_y), 2.3)
+				EnemyBulletVfx.BossRadialWaveVfx.spawn(VfxManager.get_canvas(), Vector2(_corner_strike_x, floor_y), "blue", 145.0, 0.38)
 				AudioSynth.play_sfx("emp_blast", 1.15, 1.25, -1.0)
 				if is_instance_valid(target_player) and absf(target_player.global_position.x - _corner_strike_x) <= CORNER_STRIKE_RADIUS:
 					var push_in := 1.0 if _corner_strike_x < (arena_min_x + arena_max_x) * 0.5 else -1.0
-					target_player.take_damage(42.0, Vector2(push_in * 360.0, -210.0))
+					target_player.take_damage(42.0 * atk_mult, Vector2(push_in * 360.0, -210.0))
 			return
 
 		if hp <= 0 or stance_broken_timer > 0.0 or not is_instance_valid(target_player):
@@ -725,7 +788,6 @@ class BossChronosArbiter extends EnemyBase:
 			_corner_dwell_t = maxf(0.0, _corner_dwell_t - delta * 1.5)
 
 	func _ai_tick(delta: float) -> void:
-		update_boss_sprite(phase != Phase.IDLE_ORBIT)
 		_anim_t += delta
 		if not is_p2 and hp <= int(max_hp * 0.55):
 			is_p2 = true
@@ -740,7 +802,7 @@ class BossChronosArbiter extends EnemyBase:
 		match phase:
 			Phase.IDLE_ORBIT:
 				_clear_player_gravity()
-				var mid_x := (arena_min_x + arena_max_x) * 0.5 + sin(_anim_t * 1.15) * 240.0
+				var mid_x := (arena_min_x + arena_max_x) * 0.5 + sin(_anim_t * 1.15) * 195.0
 				velocity.x = lerp(velocity.x, clampf((mid_x - global_position.x) * 2.4, -210.0, 210.0), 4.0 * delta)
 				phase_timer -= delta
 				if phase_timer <= 0.0:
@@ -772,12 +834,12 @@ class BossChronosArbiter extends EnemyBase:
 					var ceil_y := floor_y - 340.0
 					if not anchored and target_player.global_position.y <= ceil_y + 42.0 and _ceil_hit_icd <= 0.0:
 						_ceil_hit_icd = 1.05
-						target_player.take_damage(48.0, Vector2(0.0, 340.0))
+						target_player.take_damage(48.0 * atk_mult, Vector2(0.0, 340.0))
 						target_player.velocity.y = 320.0
 				if phase_timer <= 0.0:
 					_clear_player_gravity()
-					phase = Phase.IDLE_ORBIT
-					phase_timer = 1.35
+					phase = Phase.RECOVER
+					phase_timer = 0.46
 
 			Phase.CLOCK_HOVER_ORB:
 				velocity.x *= 0.8
@@ -810,10 +872,45 @@ class BossChronosArbiter extends EnemyBase:
 				phase_timer -= delta
 				var u := clampf(1.0 - phase_timer / 1.15, 0.0, 1.0)
 				_hand_angle = lerpf(0.15, PI - 0.15, u)
+				if fmod(_anim_t, 0.08) < delta:
+					var hdir := Vector2.from_angle(_hand_angle)
+					if hdir.y > 0.05:
+						var h_orig := to_global(Vector2(0.0, -96.0))
+						var t_fl := (floor_y - h_orig.y) / hdir.y
+						if t_fl > 10.0 and t_fl < 880.0:
+							VfxManager.spawn_sparks(h_orig + hdir * t_fl, Color(1.0, 0.72, 0.22), 5, 1.05)
 				_check_clock_hand_hit()
 				if phase_timer <= 0.0:
+					var vfx_c := VfxManager.get_canvas()
+					var orig_c := to_global(Vector2(0.0, -96.0))
+					for ri in range(5):
+						var ra := lerpf(0.25, PI - 0.25, float(ri) / 4.0)
+						var rk: String = "purple" if ri % 2 == 0 else "blue"
+						EnemyBulletVfx.BossEnergyBoltNode.spawn(vfx_c, orig_c, Vector2.from_angle(ra) * 540.0, 36.0 * atk_mult, rk, target_player, "PLASMA", 52.0)
+					phase = Phase.RECOVER
+					phase_timer = 0.46
+
+			Phase.RECOVER:
+				velocity.x = move_toward(velocity.x, 0.0, 600.0 * delta)
+				phase_timer -= delta
+				if phase_timer <= 0.0:
 					phase = Phase.IDLE_ORBIT
-					phase_timer = 1.3
+					phase_timer = 1.05
+
+		_sync_chronos_sprite()
+
+	func _sync_chronos_sprite() -> void:
+		if not boss_sprite_active():
+			return
+		var clip: StringName = &"idle"
+		match phase:
+			Phase.SIG_GRAV_WARN, Phase.CLOCK_HAND_CHARGE, Phase.CLOCK_HOVER_ORB, Phase.TIME_DOME_SPEAR:
+				clip = &"attack"
+			Phase.SIG_GRAV_ACTIVE, Phase.CLOCK_HAND_SWEEP:
+				clip = &"cast_sustain"
+			Phase.RECOVER:
+				clip = &"recover"
+		play_boss_clip(clip)
 
 	func _pick_next_move() -> void:
 		_cycle_idx += 1
@@ -853,7 +950,7 @@ class BossChronosArbiter extends EnemyBase:
 		orb.visual_style = "CLOCK"
 		orb.speed = 620.0
 		orb.velocity_vec = aim * orb.speed
-		orb.player_damage = 44.0
+		orb.player_damage = 44.0 * atk_mult
 		orb.reflect_damage = 195
 		orb.reflect_stance_damage = 160.0
 		orb.source_boss = self
@@ -864,25 +961,29 @@ class BossChronosArbiter extends EnemyBase:
 		var canvas := VfxManager.get_canvas()
 		if canvas == null or not is_instance_valid(target_player):
 			return
+		VfxManager.spawn_pixelfx("fx_holy_judgment", global_position + Vector2(0, 30), 2.3)
+		for sa in [-0.36, 0.0, 0.36]:
+			EnemyBulletVfx.BossEnergyBoltNode.spawn(canvas, global_position + Vector2(0, -88), Vector2.DOWN.rotated(float(sa)) * 580.0, 34.0 * atk_mult, "blue", target_player, "PLASMA", 52.0)
 		var bx := target_player.global_position.x
 		for i in range(3):
 			var strike := BossTitanMech.BossArtilleryStrike.new()
 			strike.global_position = Vector2(clampf(bx + float(i - 1) * 165.0, arena_min_x + 55.0, arena_max_x - 55.0), floor_y)
 			strike.player_ref = target_player
+			strike.damage = 38.0 * atk_mult
 			strike.setup_delay(float(i) * 0.14)
 			canvas.add_child(strike)
 
 	func _check_clock_hand_hit() -> void:
 		if _hand_hit_icd > 0.0 or not is_instance_valid(target_player):
 			return
-		var orig := global_position + Vector2(0.0, -96.0)
+		var orig := to_global(Vector2(0.0, -96.0))
 		var dir := Vector2.from_angle(_hand_angle)
 		var p_c := target_player.global_position + Vector2(0, -46)
 		var rel := p_c - orig
 		var proj := rel.dot(dir)
 		if proj > 0.0 and proj < 740.0 and absf(rel.cross(dir)) < 26.0:
 			_hand_hit_icd = 0.42
-			target_player.take_damage(50.0, Vector2(signf(dir.x) * 300.0, -210.0))
+			target_player.take_damage(50.0 * atk_mult, Vector2(signf(dir.x) * 300.0, -210.0))
 
 	func _on_prism_destroyed() -> void:
 		prisms_alive = maxi(0, prisms_alive - 1)
@@ -890,7 +991,7 @@ class BossChronosArbiter extends EnemyBase:
 		VfxManager.spawn_sparks(global_position + Vector2(0, -96), TelegraphBus.COL_PUR, 28, 1.6, true)
 		AudioSynth.play_sfx("explode", 0.85, 0.95, 0.5)
 		GameManager.request_shake(17.0, 0.30)
-		take_damage(210, Vector2.ZERO, true, 0.25, 135.0, true, global_position.x)
+		take_damage(210, Vector2.ZERO, true, 0.0, 135.0, true, global_position.x)
 
 	func _on_boss_defeated() -> void:
 		_clear_player_gravity()
@@ -912,6 +1013,8 @@ class BossChronosArbiter extends EnemyBase:
 		queue_free()
 
 	func _emit_hud(vis: bool) -> void:
+		if vis:
+			sync_boss_hud_meta()
 		var title := "CHRONOS-IV 时空裁决官 [P2 逆时审判]" if is_p2 else "CHRONOS-IV 时空裁决官 // 黄金星盘仲裁者"
 		GameManager.boss_status_updated.emit(vis, title, maxi(0, hp), max_hp, stance, max_stance, stance_broken_timer > 0.0)
 		if not vis:
@@ -929,28 +1032,51 @@ class BossChronosArbiter extends EnemyBase:
 		if hp <= 0:
 			return
 		if _corner_strike_t > 0.0:
-			var strike_x := _corner_strike_x - global_position.x
-			var ground_y := floor_y - global_position.y
-			var warning_rect := Rect2(strike_x - CORNER_STRIKE_RADIUS, ground_y - 136.0, CORNER_STRIKE_RADIUS * 2.0, 140.0)
+			var warning_rect := Rect2(_corner_strike_x - CORNER_STRIKE_RADIUS, floor_y - 136.0, CORNER_STRIKE_RADIUS * 2.0, 140.0)
 			var progress := 1.0 - _corner_strike_t / CORNER_WARNING_DURATION
+			begin_world_draw()
 			TelegraphBus.draw_boss_lightning_zone(self, warning_rect, progress, "离开蓝框", _corner_strike_t)
+			end_world_draw()
 		var c := Vector2(0.0, -96.0)
 		var gold := Color(0.98, 0.82, 0.24)
 		var pur := TelegraphBus.COL_PUR
 
 		# 天顶重力反转：顶部赤红激光电网 + 3座青色重力锚定护罩实体!
 		if phase in [Phase.SIG_GRAV_WARN, Phase.SIG_GRAV_ACTIVE]:
-			var left_l := arena_min_x - global_position.x
+			begin_world_draw()
 			var w_arena := arena_max_x - arena_min_x
-			var ceil_l_y := (floor_y - 345.0) - global_position.y
+			var ceil_y_w := floor_y - 345.0
 			var grid_col := Color(1.0, 0.16, 0.24, 0.88 if phase == Phase.SIG_GRAV_ACTIVE else 0.45)
-			draw_rect(Rect2(left_l, ceil_l_y - 16.0, w_arena, 22.0), Color(1.0, 0.12, 0.2, 0.22), true)
-			draw_line(Vector2(left_l, ceil_l_y), Vector2(left_l + w_arena, ceil_l_y), grid_col, 4.5)
-			var gy := floor_y - global_position.y
+			draw_rect(Rect2(arena_min_x, ceil_y_w - 16.0, w_arena, 22.0), Color(1.0, 0.12, 0.2, 0.22), true)
+			draw_line(Vector2(arena_min_x, ceil_y_w), Vector2(arena_max_x, ceil_y_w), grid_col, 4.5)
+			draw_line(Vector2(arena_min_x, ceil_y_w), Vector2(arena_max_x, ceil_y_w), Color(1.0, 0.96, 0.92, 0.85), 1.6)
+			for ni in range(6):
+				var nu := fposmod(_anim_t * 0.42 + float(ni) / 6.0, 1.0)
+				var nx := arena_min_x + nu * w_arena
+				draw_circle(Vector2(nx, ceil_y_w), 5.5, Color(1.0, 0.25, 0.30, 0.82))
+				draw_circle(Vector2(nx, ceil_y_w), 2.5, Color.WHITE)
+				draw_polyline(PackedVector2Array([Vector2(nx, ceil_y_w + 2.0), Vector2(nx + sin(_anim_t * 14.0 + float(ni)) * 7.0, ceil_y_w + 22.0), Vector2(nx - 4.0, ceil_y_w + 42.0)]), Color(1.0, 0.88, 0.92, 0.72), 1.8, true)
 			for ax in _anchor_world_xs:
-				var alx := ax - global_position.x
-				draw_circle(Vector2(alx, gy - 44.0), 96.0, Color(0.08, 0.92, 1.0, 0.14))
-				draw_arc(Vector2(alx, gy - 44.0), 96.0, PI, TAU, 24, Color(0.25, 0.98, 1.0, 0.78), 2.8, true)
+				var breath := 0.5 + 0.5 * sin(_anim_t * 5.0)
+				draw_circle(Vector2(ax, floor_y - 44.0), 96.0, Color(0.08, 0.92, 1.0, 0.14))
+				draw_arc(Vector2(ax, floor_y - 44.0), 96.0, PI, TAU, 24, Color(0.25, 0.98, 1.0, 0.78), 2.8, true)
+				draw_arc(Vector2(ax, floor_y - 44.0), 72.0 + breath * 10.0, PI, TAU, 20, Color(0.84, 1.0, 1.0, 0.48 + 0.22 * breath), 2.0, true)
+			for s_i in range(8):
+				var su := fposmod(_anim_t * 0.9 + float(s_i) * 0.125, 1.0)
+				var sx := arena_min_x + (float(s_i) + 0.5) / 8.0 * w_arena
+				var sy := lerpf(floor_y - 20.0, ceil_y_w + 20.0, su)
+				draw_line(Vector2(sx, sy), Vector2(sx, sy - 42.0), Color(0.24, 0.96, 1.0, 0.48 * sin(su * PI)), 2.8, true)
+			end_world_draw()
+
+		if boss_sprite_active() and phase != Phase.IDLE_ORBIT:
+			draw_arc(c, 114.0, _anim_t * 0.5, _anim_t * 0.5 + PI * 1.75, 42, Color(gold.r, gold.g, gold.b, 0.58), 3.0, true)
+			for ti in range(12):
+				var ta := _anim_t * 0.5 + float(ti) * TAU / 12.0
+				draw_line(c + Vector2.from_angle(ta) * 98.0, c + Vector2.from_angle(ta) * 113.0, Color(gold.r, gold.g, gold.b, 0.65), 2.2)
+			if is_instance_valid(left_prism):
+				EnemyBulletVfx.draw_charge_orb(self, left_prism.position, "purple", 20.0, 0.65, _anim_t, 0.72)
+			if is_instance_valid(right_prism):
+				EnemyBulletVfx.draw_charge_orb(self, right_prism.position, "purple", 20.0, 0.65, _anim_t + 0.4, 0.72)
 
 		if not boss_sprite_active():
 			# 3. 背部 220px 十二刻度黄金旋转日晷星盘!
@@ -994,7 +1120,8 @@ class BossChronosArbiter extends EnemyBase:
 		if phase == Phase.CLOCK_HAND_CHARGE:
 			TelegraphBus.draw_fan_cone(self, c, Vector2.RIGHT, 0.15, PI - 0.15, 660.0, 1.0 - phase_timer / 0.82, TelegraphBus.SEM_RED)
 		elif phase == Phase.CLOCK_HAND_SWEEP:
-			var end_p := c + Vector2.from_angle(_hand_angle) * 740.0
-			draw_line(c, end_p, Color(1.0, 0.78, 0.15, 0.46), 30.0)
-			draw_line(c, end_p, TelegraphBus.COL_RED, 13.0)
-			draw_line(c, end_p, Color.WHITE, 5.0)
+			var end_p := c + Vector2.from_angle(_hand_angle) * (740.0 / maxf(0.01, absf(scale.x)))
+			EnemyBulletVfx.draw_orb_beam(self, c, end_p, Color(1.0, 0.20, 0.16), Color(1.0, 0.84, 0.26), 16.0, "red", 22.0, _anim_t, 0.96, 3)
+			var min_end := c + Vector2.from_angle(-_hand_angle * 1.45) * (260.0 / maxf(0.01, absf(scale.x)))
+			EnemyBulletVfx.draw_orb_beam(self, c, min_end, gold, Color.WHITE, 9.0, "purple", 14.0, _anim_t, 0.84, 2)
+			draw_arc(c, 34.0, _anim_t * 6.0, _anim_t * 6.0 + TAU, 24, Color(1.0, 0.84, 0.26, 0.72), 2.8, true)

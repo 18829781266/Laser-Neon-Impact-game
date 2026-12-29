@@ -3,7 +3,7 @@ class_name CyberNinja
 ## 精英怪：重制版高精度赛博忍者 (8帧生物力学交替疾跑 run + 拔刀蓄势 telegraph + 等离子太刀居合突刺 iaido_dash)
 
 const NINJA_FRAMES_PATH := "res://assets/sprites/enemies_forge/cyber_ninja_forge/godot/cyber_ninja_forge.tres"
-const RUN_STRIDE_PX: float = 20.5
+const RUN_STRIDE_PX: float = 10.2 # 16 帧 @ ~24.0 FPS 对齐参考视频忍者疾跑节奏
 
 enum State { CHASE, TELEPORT_PREP, SLASH_TELEGRAPH, IAIDO_DASH, RECOVER }
 
@@ -14,8 +14,9 @@ var _anim_t: float = 0.0
 var _slash_dir: float = 1.0
 var _slash_hit_player: bool = false
 var _anim: AnimatedSprite2D = null
-var _run_phase: float = 0.0
+var _run_phase: float = 3.0
 var _was_running: bool = false
+var _idle_hold_t: float = 0.0
 
 func _ready() -> void:
 	super._ready()
@@ -134,19 +135,25 @@ func _play_idle_or_run(delta: float) -> void:
 			var run_fc: int = maxi(1, _anim.sprite_frames.get_frame_count(&"run"))
 			_anim.animation = &"run"
 			_anim.pause()
-			_anim.frame = mini(3 if _run_phase < 4.0 else 7, run_fc - 1)
+			var air_a: int = 5 if run_fc >= 16 else 3
+			var air_b: int = 13 if run_fc >= 16 else 7
+			_anim.frame = mini(air_a if _run_phase < (float(run_fc) * 0.5) else air_b, run_fc - 1)
 		return
-	var spd_x: float = absf(velocity.x)
-	if spd_x > 14.0 and has_run:
+	var fwd_spd: float = maxf(0.0, velocity.x * facing)
+	if fwd_spd > 14.0 and has_run:
+		_idle_hold_t = 0.0
 		if not _was_running:
 			_was_running = true
-			_run_phase = 1.0
 		var run_fc: int = maxi(1, _anim.sprite_frames.get_frame_count(&"run"))
-		_run_phase = fposmod(_run_phase + (spd_x / RUN_STRIDE_PX) * delta, float(run_fc))
+		_run_phase = fposmod(_run_phase + (fwd_spd / RUN_STRIDE_PX) * delta, float(run_fc))
 		_anim.animation = &"run"
 		_anim.pause()
 		_anim.frame = int(_run_phase) % run_fc
 	else:
+		_idle_hold_t += delta
+		if _idle_hold_t < 0.12 and _anim.animation == &"run":
+			_anim.pause()
+			return
 		_was_running = false
 		var idle_name: StringName = &"idle" if _anim.sprite_frames.has_animation(&"idle") else &"telegraph"
 		if _anim.animation != idle_name or not _anim.is_playing():
@@ -185,5 +192,13 @@ func _check_iaido_hit() -> void:
 		_slash_hit_player = true
 		target_player.take_damage(42.0 * atk_mult, Vector2(_slash_dir * 380.0, -180.0))
 
+func _needs_hud_or_custom_redraw() -> bool:
+	return state == State.IAIDO_DASH or super._needs_hud_or_custom_redraw()
+
 func _draw() -> void:
 	super._draw()
+	if is_dead_ragdoll:
+		return
+	if state == State.IAIDO_DASH:
+		var ang := 0.0 if _slash_dir >= 0.0 else PI
+		EnemyBulletVfx.draw_crescent_wave(self, Vector2(_slash_dir * 38.0, -48.0), "pink", 36.0, ang, Color(1.0, 0.24, 0.74), _anim_t, 0.96)

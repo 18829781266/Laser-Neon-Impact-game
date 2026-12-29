@@ -138,6 +138,102 @@ class OverdrivePickup extends Area2D:
 
 
 # =========================================================================
+# 掉落物：翠绿霓虹加血包 (击败小怪概率掉落，落地回弹悬浮，拾取恢复部分血量)
+# =========================================================================
+class HealthPackPickup extends Area2D:
+	const HEAL_RATIO: float = 0.28
+	const MIN_HEAL_HP: float = 24.0
+	const MAX_LIFE: float = 18.0
+
+	var heal_override: float = 0.0
+	var _t: float = 0.0
+	var _vel_y: float = -185.0
+	var _landed: bool = false
+	var _landing_y: float = 594.0
+
+	func _ready() -> void:
+		collision_layer = 0
+		collision_mask = 1 # Player layer
+		z_index = 29
+		var cs := CollisionShape2D.new()
+		var c := CircleShape2D.new()
+		c.radius = 32.0
+		cs.shape = c
+		add_child(cs)
+		var hit_y := maxf(global_position.y + 28.0, 620.0) if global_position.y < 620.0 else global_position.y
+		var space := get_world_2d().direct_space_state
+		if space != null:
+			var q := PhysicsRayQueryParameters2D.create(global_position + Vector2(0.0, -10.0), Vector2(global_position.x, 650.0), 8)
+			q.collide_with_bodies = true
+			q.collide_with_areas = false
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty() and (hit["normal"] as Vector2).y < -0.5:
+				hit_y = (hit["position"] as Vector2).y
+		_landing_y = hit_y - 26.0
+		body_entered.connect(_on_body_entered)
+
+	func _process(delta: float) -> void:
+		_t += delta
+		if _t >= MAX_LIFE:
+			queue_free()
+			return
+		if not _landed:
+			_vel_y += 980.0 * delta
+			global_position.y += _vel_y * delta
+			if _vel_y > 0.0 and global_position.y >= _landing_y:
+				global_position.y = _landing_y
+				_landed = true
+		queue_redraw()
+
+	func apply_to_player(p: PlayerController) -> float:
+		if p == null or p.hp <= 0.0:
+			return 0.0
+		var before_hp := p.hp
+		var amt := heal_override if heal_override > 0.0 else maxf(MIN_HEAL_HP, roundf(p.max_hp * HEAL_RATIO))
+		if p.hp < p.max_hp - 0.01:
+			p.hp = minf(p.max_hp, p.hp + amt)
+		else:
+			p.shield = minf(p.max_shield, p.shield + 10.0)
+		var actual_popup := int(roundf(maxf(10.0, (p.hp - before_hp) if p.hp > before_hp else 10.0)))
+		GameManager.hp_changed.emit(p.hp, p.max_hp, p.shield, p.max_shield)
+		AudioSynth.play_sfx("powerup", 1.12, 1.22, -2.5)
+		VfxManager.spawn_pixelfx("fx_leech_heal", p.global_position, 1.75)
+		VfxManager.spawn_pixelfx("pickup_star", global_position, 2.0)
+		VfxManager.spawn_sparks(global_position, Color(0.18, 1.0, 0.54), 12, 1.05)
+		VfxManager.spawn_damage_number(p.global_position + Vector2(0.0, -76.0), actual_popup, false, Color(0.22, 1.0, 0.56))
+		queue_free()
+		return p.hp - before_hp
+
+	func _on_body_entered(body: Node) -> void:
+		if body is PlayerController:
+			apply_to_player(body as PlayerController)
+
+	func _draw() -> void:
+		var bob := sin(_t * 4.6) * 4.0 if _landed else 0.0
+		var c := Vector2(0.0, bob)
+		var alpha := 0.35 if (_t > MAX_LIFE - 3.0 and fmod(_t * 9.0, 1.0) > 0.55) else 1.0
+		var col := Color(0.18, 1.0, 0.56, alpha)
+		draw_circle(c, 26.0, Color(0.10, 0.96, 0.48, 0.14 * alpha))
+		draw_circle(c, 18.0, Color(0.18, 1.0, 0.58, 0.22 * alpha))
+		# 顶部提手与倒角装甲盒体
+		draw_rect(Rect2(c.x - 8.0, c.y - 19.0, 16.0, 6.0), Color(0.06, 0.16, 0.12, alpha), true)
+		draw_rect(Rect2(c.x - 8.0, c.y - 19.0, 16.0, 6.0), col, false, 1.8)
+		var body_poly := CyberUiTheme.make_chamfer_rect(Rect2(c.x - 18.0, c.y - 14.0, 36.0, 28.0), 5.0, 5.0, 5.0, 5.0)
+		draw_colored_polygon(body_poly, Color(0.04, 0.12, 0.10, 0.95 * alpha))
+		draw_polyline(CyberUiTheme.close_poly(body_poly), col, 2.2, true)
+		# 中央高对比翠绿/炽白十字
+		draw_rect(Rect2(c.x - 9.0, c.y - 3.5, 18.0, 7.0), Color(0.18, 1.0, 0.56, 0.92 * alpha), true)
+		draw_rect(Rect2(c.x - 3.5, c.y - 9.0, 7.0, 18.0), Color(0.18, 1.0, 0.56, 0.92 * alpha), true)
+		draw_rect(Rect2(c.x - 7.5, c.y - 2.0, 15.0, 4.0), Color(0.92, 1.0, 0.96, alpha), true)
+		draw_rect(Rect2(c.x - 2.0, c.y - 7.5, 4.0, 15.0), Color(0.92, 1.0, 0.96, alpha), true)
+		# 4 颗环绕翠绿微粒
+		for i in range(4):
+			var ang := _t * 2.8 + float(i) * (TAU / 4.0)
+			var sp := c + Vector2(cos(ang) * 24.0, sin(ang) * 18.0)
+			draw_circle(sp, 1.8, Color(0.32, 1.0, 0.78, 0.85 * alpha))
+
+
+# =========================================================================
 # 1. 可破坏霓虹军火补给箱
 # =========================================================================
 class SupplyCrate extends Area2D:

@@ -46,6 +46,8 @@ var _rank_badge: RankMedallionWidget
 var _stat_value_lbls: Dictionary = {}
 var _btn_next_stage: CyberUiTheme.CyberActionButton = null
 
+const AUTO_NEXT_STAGE_SEC: float = 2.6
+
 var _hp_ratio: float = 1.0
 var _hp_lag_ratio: float = 1.0
 var _shield_ratio: float = 1.0
@@ -54,6 +56,9 @@ var _current_zone_idx: int = 0
 var _current_zone_cleared: bool = false
 var _is_paused_by_hud: bool = false
 var _is_settlement_open: bool = false
+var _auto_next_stage_id: String = ""
+var _auto_next_timer: float = 0.0
+var _auto_next_bonus_str: String = ""
 
 func _ready() -> void:
 	layer = 15
@@ -69,11 +74,17 @@ func _ready() -> void:
 	GameManager.go_prompt_requested.connect(_on_go_prompt)
 	GameManager.boss_status_updated.connect(_on_boss_status_updated)
 	GameManager.boss_mechanic_updated.connect(_on_boss_mechanic_updated)
+	GameManager.boss_bar_shattered.connect(_on_boss_bar_shattered)
 	GameManager.stage_cleared.connect(_on_stage_cleared)
 	SaveManager.chips_changed.connect(_on_chips_changed)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_settlement_open:
+		if _auto_next_stage_id != "" and event is InputEventKey:
+			var kev := event as InputEventKey
+			if kev.pressed and not kev.echo and kev.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+				_trigger_next_stage()
+				get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("pause_menu"):
 		toggle_pause_menu()
@@ -93,6 +104,13 @@ func bind_player(p: PlayerController) -> void:
 	refresh_active_chips()
 
 func _process(delta: float) -> void:
+	if _is_settlement_open and _auto_next_stage_id != "":
+		_auto_next_timer -= delta
+		if _auto_next_timer <= 0.0:
+			_trigger_next_stage()
+			return
+		_refresh_auto_next_labels()
+
 	if not get_tree().paused:
 		_hp_lag_ratio = move_toward(_hp_lag_ratio, _hp_ratio, 0.55 * delta)
 		if _status_pod:
@@ -187,7 +205,7 @@ func toggle_pause_menu() -> void:
 
 func _open_pause_menu() -> void:
 	_is_paused_by_hud = true
-	GameManager.set_pause_reason("hud_pause", true)
+	get_tree().paused = true
 	AudioSynth.play_sfx("ui_click", 0.92, 1.0, -3.0)
 	if _pause_stats_lbl:
 		var mins := int(GameManager.stage_time) / 60
@@ -215,7 +233,7 @@ func _close_pause_menu() -> void:
 		return
 	_is_paused_by_hud = false
 	_pause_panel.visible = false
-	GameManager.set_pause_reason("hud_pause", false)
+	get_tree().paused = false
 	AudioSynth.play_sfx("ui_click", 1.06, 1.14, -4.0)
 
 func show_defeat_panel() -> void:
@@ -444,7 +462,7 @@ func _build_pause_overlay() -> void:
 	btn_retry.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_is_paused_by_hud = false
-		GameManager.clear_pause_reasons()
+		get_tree().paused = false
 		retry_requested.emit()
 	)
 	frame.add_child(btn_retry)
@@ -466,7 +484,7 @@ func _build_pause_overlay() -> void:
 	btn_menu.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		_is_paused_by_hud = false
-		GameManager.clear_pause_reasons()
+		get_tree().paused = false
 		menu_requested.emit()
 	)
 	frame.add_child(btn_menu)
@@ -569,12 +587,7 @@ func _build_settlement_dashboard() -> void:
 	_btn_next_stage = CyberUiTheme.CyberActionButton.new("⏭  下一关  NEXT STAGE", CyberUiTheme.COL_GOLD, true, 17)
 	_btn_next_stage.position = Vector2(36.0, 444.0)
 	_btn_next_stage.size = Vector2(250.0, 56.0)
-	_btn_next_stage.pressed.connect(func() -> void:
-		AudioSynth.play_sfx("powerup", 1.0, 1.08, -2.0)
-		_is_settlement_open = false
-		GameManager.clear_pause_reasons()
-		next_stage_requested.emit()
-	)
+	_btn_next_stage.pressed.connect(_trigger_next_stage)
 	_settlement_frame.add_child(_btn_next_stage)
 
 	var btn_retry := CyberUiTheme.CyberActionButton.new("↻  再次出击  RETRY", CyberUiTheme.COL_CYAN, false, 17)
@@ -582,6 +595,8 @@ func _build_settlement_dashboard() -> void:
 	btn_retry.size = Vector2(244.0, 56.0)
 	btn_retry.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
+		_auto_next_stage_id = ""
+		_auto_next_timer = 0.0
 		_is_settlement_open = false
 		GameManager.clear_pause_reasons()
 		retry_requested.emit()
@@ -593,11 +608,34 @@ func _build_settlement_dashboard() -> void:
 	btn_menu.size = Vector2(250.0, 56.0)
 	btn_menu.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
+		_auto_next_stage_id = ""
+		_auto_next_timer = 0.0
 		_is_settlement_open = false
 		GameManager.clear_pause_reasons()
 		menu_requested.emit()
 	)
 	_settlement_frame.add_child(btn_menu)
+
+func _trigger_next_stage() -> void:
+	if not _is_settlement_open:
+		return
+	_auto_next_stage_id = ""
+	_auto_next_timer = 0.0
+	_is_settlement_open = false
+	GameManager.clear_pause_reasons()
+	Engine.time_scale = 1.0
+	AudioSynth.play_sfx("powerup", 1.0, 1.08, -2.0)
+	next_stage_requested.emit()
+
+func _refresh_auto_next_labels() -> void:
+	if _auto_next_stage_id == "":
+		return
+	var secs_left := maxi(1, int(ceilf(_auto_next_timer)))
+	if _btn_next_stage:
+		_btn_next_stage.text = "⏭  下一关 %s (%ds)" % [_auto_next_stage_id, secs_left]
+		_btn_next_stage.sub_text = "自动进入 · 按回车/空格立即前往"
+	if _settlement_sub_lbl:
+		_settlement_sub_lbl.text = "TACTICAL DEBRIEF · %d 秒后自动进入 %s（也可点击重玩或返回主菜单）%s" % [secs_left, _auto_next_stage_id, _auto_next_bonus_str]
 
 func _on_char_switched(cid: String) -> void:
 	if _status_pod == null:
@@ -640,13 +678,19 @@ func _on_go_prompt(hint_txt: String) -> void:
 	AudioSynth.play_sfx("powerup", 1.15, 1.25, -4.0)
 
 func _on_boss_status_updated(vis: bool, bname: String, bhp: int, bmax: int, bstance: float, bsmax: float, broken: bool) -> void:
+	var was_vis := _boss_bar.visible
 	_boss_bar.visible = vis
 	if vis:
-		_boss_bar.boss_name = bname
-		_boss_bar.hp_ratio = clampf(float(bhp) / maxf(1.0, float(bmax)), 0.0, 1.0)
-		_boss_bar.stance_ratio = clampf(bstance / maxf(1.0, bsmax), 0.0, 1.0)
-		_boss_bar.is_broken = broken
+		var bars := maxi(1, GameManager.active_boss_bars)
+		var bar_hp := maxi(1, GameManager.active_boss_bar_hp if GameManager.active_boss_bar_hp > 0 else int(roundf(float(bmax) / float(bars))))
+		var c_bar := 0 if bhp <= 0 else clampi(int(ceilf(float(bhp) / float(bar_hp))), 1, bars)
+		var seg_ratio := 0.0 if c_bar <= 0 else clampf(float(bhp - (c_bar - 1) * bar_hp) / float(bar_hp), 0.0, 1.0)
+		_boss_bar.update_multi_bar(bname, bars, c_bar, seg_ratio, clampf(bstance / maxf(1.0, bsmax), 0.0, 1.0), broken, not was_vis)
 		_boss_bar.queue_redraw()
+
+func _on_boss_bar_shattered(_rem_bars: int, _tot_bars: int) -> void:
+	if _boss_bar:
+		_boss_bar.trigger_shatter_flash()
 
 func _on_boss_mechanic_updated(tag_txt: String, tag_col: Color, gauge_ratio: float) -> void:
 	if _boss_bar:
@@ -674,8 +718,7 @@ func _show_dashboard(victory: bool, stats: Dictionary) -> void:
 	_is_paused_by_hud = false
 	_pause_panel.visible = false
 	_is_settlement_open = true
-	GameManager.set_pause_reason("settlement", true)
-	GameManager.set_pause_reason("hud_pause", false)
+	get_tree().paused = true
 	_settlement_panel.visible = true
 
 	var kills: int = int(stats.get("kills", 0))
@@ -698,16 +741,23 @@ func _show_dashboard(victory: bool, stats: Dictionary) -> void:
 			rank = "B"
 		SaveManager.mark_stage_cleared(GameManager.current_stage_id, rank)
 		var next_id := CampaignData.get_next_stage_id(GameManager.current_stage_id)
+		_auto_next_stage_id = next_id
+		_auto_next_timer = AUTO_NEXT_STAGE_SEC if next_id != "" else 0.0
+		_auto_next_bonus_str = bonus_str
 		if _btn_next_stage:
-			_btn_next_stage.visible = (next_id != "" and not GameManager.boss_direct_mode)
-			if next_id != "":
-				_btn_next_stage.text = "⏭  下一关 %s" % next_id
+			_btn_next_stage.visible = (next_id != "")
+			_btn_next_stage.key_hint = "ENTER"
 		_settlement_frame.accent_primary = CyberUiTheme.COL_CYAN
 		_settlement_title_lbl.text = "MISSION COMPLETE // %s 作战圆满达成" % GameManager.current_stage_id
 		_settlement_title_lbl.add_theme_color_override("font_color", CyberUiTheme.COL_CYAN)
-		_settlement_sub_lbl.text = "TACTICAL DEBRIEF TERMINAL · 可前往下一战区或返回主菜单强化工坊" + bonus_str
+		if next_id != "":
+			_refresh_auto_next_labels()
+		else:
+			_settlement_sub_lbl.text = "TACTICAL DEBRIEF TERMINAL · 全战役圆满通关！可再次挑战或返回主菜单" + bonus_str
 	else:
 		rank = "C"
+		_auto_next_stage_id = ""
+		_auto_next_timer = 0.0
 		if _btn_next_stage:
 			_btn_next_stage.visible = false
 		_settlement_frame.accent_primary = CyberUiTheme.COL_PINK
@@ -741,8 +791,8 @@ class TopLeftStatusPod extends Control:
 	var hp_ratio: float = 1.0
 	var hp_lag_ratio: float = 1.0
 	var shield_ratio: float = 1.0
-	var hp_text: String = "240 / 240"
-	var shd_text: String = "110 / 110"
+	var hp_text: String = "96 / 96"
+	var shd_text: String = "36 / 36"
 	var agent_name: String = "雷恩 RYAN"
 	var agent_role: String = "霸体破盾战士"
 	var standby_name: String = "星野"
@@ -805,8 +855,8 @@ class TopLeftStatusPod extends Control:
 		# 底部垂挂工业编织电缆
 		var cable_col := Color(0.035, 0.055, 0.125, 0.94)
 		var cable_hi := Color(0.05, 0.88, 1.0, 0.36)
-		var c1 := PackedVector2Array([Vector2(174.0, 91.0), Vector2(204.0, 106.0), Vector2(246.0, 108.0), Vector2(286.0, 98.0), Vector2(314.0, 91.0)])
-		var c2 := PackedVector2Array([Vector2(218.0, 91.0), Vector2(244.0, 102.0), Vector2(276.0, 101.0), Vector2(302.0, 91.0)])
+		var c1 := PackedVector2Array([Vector2(138.0, 91.0), Vector2(168.0, 106.0), Vector2(210.0, 108.0), Vector2(250.0, 98.0), Vector2(278.0, 91.0)])
+		var c2 := PackedVector2Array([Vector2(182.0, 91.0), Vector2(208.0, 102.0), Vector2(240.0, 101.0), Vector2(266.0, 91.0)])
 		draw_polyline(c1, cable_col, 4.5, true)
 		draw_polyline(c1, cable_hi, 1.2, true)
 		draw_polyline(c2, cable_col, 3.0, true)
@@ -814,17 +864,17 @@ class TopLeftStatusPod extends Control:
 		# 主体装甲斜切八边形底板
 		var body := PackedVector2Array([
 			Vector2(14.0, 0.0),
-			Vector2(364.0, 0.0),
-			Vector2(350.0, 78.0),
-			Vector2(336.0, 92.0),
+			Vector2(320.0, 0.0),
+			Vector2(306.0, 78.0),
+			Vector2(292.0, 92.0),
 			Vector2(0.0, 92.0),
 			Vector2(4.0, 14.0),
 		])
 		draw_colored_polygon(body, Color(0.038, 0.058, 0.132, 0.92))
-		CyberUiTheme.draw_scanlines(self, Rect2(8.0, 4.0, 340.0, 84.0), Color(0.35, 0.85, 1.0, 0.035), 4.0)
+		CyberUiTheme.draw_scanlines(self, Rect2(8.0, 4.0, 296.0, 84.0), Color(0.35, 0.85, 1.0, 0.035), 4.0)
 
 		# 顶部细亮条纹反光
-		draw_line(Vector2(18.0, 2.0), Vector2(356.0, 2.0), Color(1.0, 1.0, 1.0, 0.14), 1.0)
+		draw_line(Vector2(18.0, 2.0), Vector2(312.0, 2.0), Color(1.0, 1.0, 1.0, 0.14), 1.0)
 
 		# 头像深色切角装甲座
 		var av_rect := Rect2(14.0, 8.0, 76.0, 76.0)
@@ -834,23 +884,23 @@ class TopLeftStatusPod extends Control:
 		CyberUiTheme.draw_corner_brackets(self, av_rect.grow(-2.0), 9.0, Color(1.0, 1.0, 1.0, 0.55), 1.3)
 
 		# 双色霓虹外框 (受击时脉冲闪红)
-		var left_cyan := PackedVector2Array([Vector2(204.0, 0.0), Vector2(14.0, 0.0), Vector2(4.0, 14.0), Vector2(0.0, 92.0), Vector2(336.0, 92.0)])
-		var right_pink := PackedVector2Array([Vector2(204.0, 0.0), Vector2(364.0, 0.0), Vector2(350.0, 78.0), Vector2(336.0, 92.0)])
+		var left_cyan := PackedVector2Array([Vector2(184.0, 0.0), Vector2(14.0, 0.0), Vector2(4.0, 14.0), Vector2(0.0, 92.0), Vector2(292.0, 92.0)])
+		var right_pink := PackedVector2Array([Vector2(184.0, 0.0), Vector2(320.0, 0.0), Vector2(306.0, 78.0), Vector2(292.0, 92.0)])
 		var l_col := cyan.lerp(pink, _dmg_flash * 0.75)
 		var r_col := pink.lerp(Color.WHITE, _dmg_flash * 0.45)
 		draw_polyline(left_cyan, Color(l_col.r, l_col.g, l_col.b, 0.22), 5.5, true)
 		draw_polyline(left_cyan, l_col, 2.0, true)
 		draw_polyline(right_pink, Color(r_col.r, r_col.g, r_col.b, 0.22), 5.5, true)
 		draw_polyline(right_pink, r_col, 2.0, true)
-		draw_rect(Rect2(288.0, 90.0, 36.0, 4.0), r_col, true)
+		draw_rect(Rect2(244.0, 90.0, 36.0, 4.0), r_col, true)
 
 		# 顶部名称与职业定位
-		CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(102.0, 23.0), agent_name, HORIZONTAL_ALIGNMENT_LEFT, 130.0, 15, CyberUiTheme.COL_TEXT_PRI, CyberUiTheme.COL_OUTLINE, 3)
-		CyberUiTheme.draw_outlined_string(self, CyberUiTheme.get_body_font(), Vector2(210.0, 22.0), "/ " + agent_role, HORIZONTAL_ALIGNMENT_LEFT, 140.0, 12, accent_col.lightened(0.28), CyberUiTheme.COL_OUTLINE, 2)
+		CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(102.0, 23.0), agent_name, HORIZONTAL_ALIGNMENT_LEFT, 108.0, 14, CyberUiTheme.COL_TEXT_PRI, CyberUiTheme.COL_OUTLINE, 3)
+		CyberUiTheme.draw_outlined_string(self, CyberUiTheme.get_body_font(), Vector2(208.0, 22.0), "/ " + agent_role, HORIZONTAL_ALIGNMENT_LEFT, 102.0, 11, accent_col.lightened(0.28), CyberUiTheme.COL_OUTLINE, 2)
 
-		# 血量条 HP (斜切平行四边形 + 受损延迟白条 + 5段刻度 + 顶高光 + 右对齐精准数值)
+		# 血量条 HP (斜切平行四边形 + 受损延迟白条 + 4段刻度 + 顶高光 + 右对齐精准数值)
 		var bar_x := 100.0
-		var bar_w := 230.0
+		var bar_w := 184.0
 		var low_pulse := (0.5 + 0.5 * sin(_t * 10.0)) if (hp_ratio > 0.0 and hp_ratio <= 0.28) else 0.0
 		CyberUiTheme.draw_slanted_bar(self, bar_x, 34.0, bar_w, 20.0, 5.0, 1.0, Color(0.14, 0.04, 0.11, 0.96))
 		CyberUiTheme.draw_slanted_bar(self, bar_x, 34.0, bar_w, 20.0, 5.0, hp_lag_ratio, Color(1.0, 0.86, 0.94, 0.88))
@@ -862,11 +912,11 @@ class TopLeftStatusPod extends Control:
 			var tip_x := bar_x + bar_w * hp_ratio
 			draw_line(Vector2(tip_x + 5.0, 34.0), Vector2(tip_x, 54.0), Color(1.0, 0.95, 1.0, 0.92), 2.0, true)
 		# 分段刻度线
-		for seg in range(1, 5):
-			var sx := bar_x + bar_w * (float(seg) / 5.0)
+		for seg in range(1, 4):
+			var sx := bar_x + bar_w * (float(seg) / 4.0)
 			draw_line(Vector2(sx + 5.0, 34.0), Vector2(sx, 54.0), Color(0.05, 0.02, 0.08, 0.36), 1.2, true)
 		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(bar_x + 9.0, 49.0), "HP", HORIZONTAL_ALIGNMENT_LEFT, 40.0, 12, Color(1.0, 0.92, 0.96), CyberUiTheme.COL_OUTLINE, 3)
-		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(bar_x + 110.0, 49.0), hp_text, HORIZONTAL_ALIGNMENT_RIGHT, bar_w - 118.0, 13, Color.WHITE, CyberUiTheme.COL_OUTLINE, 3)
+		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(bar_x + 72.0, 49.0), hp_text, HORIZONTAL_ALIGNMENT_RIGHT, bar_w - 80.0, 13, Color.WHITE, CyberUiTheme.COL_OUTLINE, 3)
 
 		# 护盾条 SHD (斜切晶体青蓝条 + 顶高光 + 分段刻度)
 		var sh_x := 96.0
@@ -876,11 +926,11 @@ class TopLeftStatusPod extends Control:
 		if shield_ratio > 0.02 and shield_ratio < 0.995:
 			var stip_x := sh_x + bar_w * shield_ratio
 			draw_line(Vector2(stip_x + 4.5, 60.0), Vector2(stip_x, 78.0), Color(0.95, 1.0, 1.0, 0.92), 2.0, true)
-		for seg2 in range(1, 5):
-			var sx2 := sh_x + bar_w * (float(seg2) / 5.0)
+		for seg2 in range(1, 4):
+			var sx2 := sh_x + bar_w * (float(seg2) / 4.0)
 			draw_line(Vector2(sx2 + 4.5, 60.0), Vector2(sx2, 78.0), Color(0.02, 0.06, 0.12, 0.34), 1.2, true)
 		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(sh_x + 9.0, 73.5), "SHD", HORIZONTAL_ALIGNMENT_LEFT, 44.0, 11, Color(0.90, 0.99, 1.0), CyberUiTheme.COL_OUTLINE, 3)
-		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(sh_x + 110.0, 73.5), shd_text, HORIZONTAL_ALIGNMENT_RIGHT, bar_w - 118.0, 12, Color.WHITE, CyberUiTheme.COL_OUTLINE, 3)
+		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(sh_x + 72.0, 73.5), shd_text, HORIZONTAL_ALIGNMENT_RIGHT, bar_w - 80.0, 12, Color.WHITE, CyberUiTheme.COL_OUTLINE, 3)
 
 		# 底部左侧挂载：待命搭档 [TAB] 快速换人微舱
 		var tag_r := Rect2(14.0, 96.0, 152.0, 32.0)
@@ -1112,6 +1162,7 @@ class CompactIconPill extends Control:
 # =========================================================================
 class ActiveChipsTray extends Control:
 	var _chips: Array[Dictionary] = []
+	var _synergies: Array[Dictionary] = []
 
 	const CHIP_SHORT_MAP := {
 		"ryan_crimson_wave": {"glyph": "⚔", "col": Color(1.0, 0.24, 0.62)},
@@ -1126,6 +1177,14 @@ class ActiveChipsTray extends Control:
 		"ryan_gravity_vortex": {"glyph": "◎", "col": Color(0.84, 0.36, 1.0)},
 		"ryan_execution_guillotine": {"glyph": "✕", "col": Color(1.0, 0.18, 0.42)},
 		"ryan_abyss_resonance": {"glyph": "♛", "col": Color(0.45, 0.72, 1.0)},
+		"ryan_twin_crimson_vortex": {"glyph": "⊗", "col": Color(1.0, 0.24, 0.38)},
+		"ryan_abyss_wave_breach": {"glyph": "≋", "col": Color(0.28, 0.76, 1.0)},
+		"ryan_soul_judgment_pillar": {"glyph": "╿", "col": Color(1.0, 0.84, 0.26)},
+		"ryan_triple_afterimage": {"glyph": "彡", "col": Color(0.76, 0.34, 1.0)},
+		"ryan_thorn_blood_pact": {"glyph": "♥", "col": Color(1.0, 0.16, 0.34)},
+		"ryan_gravity_collapse": {"glyph": "◉", "col": Color(0.70, 0.32, 1.0)},
+		"ryan_thunder_counter_flash": {"glyph": "ϟ", "col": Color(0.32, 0.88, 1.0)},
+		"ryan_frostfire_blades": {"glyph": "✦", "col": Color(1.0, 0.48, 0.28)},
 		"hoshino_prism_split": {"glyph": "⋔", "col": Color(0.06, 0.95, 1.0)},
 		"hoshino_micro_missiles": {"glyph": "»", "col": Color(1.0, 0.56, 0.22)},
 		"hoshino_arc_conductor": {"glyph": "⚡", "col": Color(0.12, 0.94, 1.0)},
@@ -1138,7 +1197,18 @@ class ActiveChipsTray extends Control:
 		"hoshino_heavy_arsenal": {"glyph": "▣", "col": Color(1.0, 0.62, 0.22)},
 		"hoshino_nano_barrier": {"glyph": "+", "col": Color(0.18, 0.96, 0.62)},
 		"hoshino_cannon_overclock": {"glyph": "★", "col": Color(1.0, 0.84, 0.24)},
+		"hoshino_drone_swarm": {"glyph": "◈", "col": Color(1.0, 0.32, 0.76)},
+		"hoshino_scatter_shotgun": {"glyph": "⑂", "col": Color(1.0, 0.56, 0.22)},
+		"hoshino_weakpoint_scope": {"glyph": "⊕", "col": Color(1.0, 0.28, 0.42)},
+		"hoshino_charge_railgun": {"glyph": "═", "col": Color(0.24, 0.92, 1.0)},
+		"hoshino_mothership_swarm": {"glyph": "❖", "col": Color(0.22, 0.88, 1.0)},
+		"hoshino_acid_rounds": {"glyph": "☣", "col": Color(0.46, 1.0, 0.24)},
+		"hoshino_chrono_circuit": {"glyph": "⧖", "col": Color(1.0, 0.82, 0.24)},
+		"hoshino_orbital_beacon": {"glyph": "▼", "col": Color(0.32, 0.84, 1.0)},
 	}
+
+	func _ready() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 	func refresh_from_save() -> void:
 		_chips.clear()
@@ -1147,7 +1217,8 @@ class ActiveChipsTray extends Control:
 			var cid := str(cfg["id"])
 			if SaveManager.has_chip(cid):
 				var meta: Dictionary = CHIP_SHORT_MAP.get(cid, {"glyph": "◆", "col": CyberUiTheme.COL_CYAN})
-				_chips.append({"title": str(cfg["title"]), "glyph": str(meta["glyph"]), "col": meta["col"]})
+				_chips.append({"id": cid, "title": str(cfg["title"]), "glyph": str(meta["glyph"]), "col": meta["col"]})
+		_synergies = SaveManager.get_active_synergies(active_cid)
 		visible = not _chips.is_empty()
 		queue_redraw()
 
@@ -1160,13 +1231,28 @@ class ActiveChipsTray extends Control:
 			var c: Dictionary = _chips[i]
 			var col: Color = c["col"]
 			var title_s := str(c["title"])
-			var pill_w := 24.0 + float(title_s.length()) * 11.5
+			var pill_w := 32.0 + float(title_s.length()) * 11.4
 			cur_x -= pill_w
-			var r := Rect2(cur_x, 2.0, pill_w, 24.0)
+			var r := Rect2(cur_x, 1.0, pill_w, 26.0)
 			var poly := CyberUiTheme.make_chamfer_rect(r, 6.0, 2.0, 6.0, 2.0)
-			CyberUiTheme.draw_cyber_poly(self, poly, Color(0.032, 0.052, 0.125, 0.86), Color(col.r, col.g, col.b, 0.78), 0.14, 1.3)
-			CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(cur_x + 7.0, 18.5), str(c["glyph"]), HORIZONTAL_ALIGNMENT_LEFT, 16.0, 12, col, CyberUiTheme.COL_OUTLINE, 2)
-			CyberUiTheme.draw_outlined_string(self, CyberUiTheme.get_body_font(), Vector2(cur_x + 21.0, 18.0), title_s, HORIZONTAL_ALIGNMENT_LEFT, pill_w - 24.0, 11, CyberUiTheme.COL_TEXT_PRI, CyberUiTheme.COL_OUTLINE, 2)
+			CyberUiTheme.draw_cyber_poly(self, poly, Color(0.032, 0.052, 0.125, 0.88), Color(col.r, col.g, col.b, 0.82), 0.16, 1.3)
+			var tex := ChipSelectModal.get_pixel_icon(str(c["id"]))
+			if tex != null:
+				draw_texture_rect(tex, Rect2(cur_x + 5.0, 4.0, 20.0, 20.0), false)
+			else:
+				CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(cur_x + 7.0, 19.0), str(c["glyph"]), HORIZONTAL_ALIGNMENT_LEFT, 16.0, 12, col, CyberUiTheme.COL_OUTLINE, 2)
+			CyberUiTheme.draw_outlined_string(self, CyberUiTheme.get_body_font(), Vector2(cur_x + 28.0, 18.5), title_s, HORIZONTAL_ALIGNMENT_LEFT, pill_w - 31.0, 11, CyberUiTheme.COL_TEXT_PRI, CyberUiTheme.COL_OUTLINE, 2)
+			cur_x -= 6.0
+
+		for syn in _synergies:
+			var sc: Color = syn["color"] as Color
+			var s_txt := "✦ %s×%d" % [str(syn["archetype"]), int(syn["count"])]
+			var sw := 20.0 + float(s_txt.length()) * 11.2
+			cur_x -= sw
+			var sr := Rect2(cur_x, 1.0, sw, 26.0)
+			var spoly := CyberUiTheme.make_chamfer_rect(sr, 6.0, 2.0, 6.0, 2.0)
+			CyberUiTheme.draw_cyber_poly(self, spoly, Color(sc.r * 0.24, sc.g * 0.20, sc.b * 0.10, 0.94), Color(1.0, 0.84, 0.26, 0.95), 0.22, 1.6)
+			CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(cur_x + 2.0, 18.5), s_txt, HORIZONTAL_ALIGNMENT_CENTER, sw - 4.0, 11, Color(1.0, 0.92, 0.42), CyberUiTheme.COL_OUTLINE, 2)
 			cur_x -= 6.0
 
 
@@ -1519,28 +1605,69 @@ class WeaponHudDial extends Control:
 # 7. 关底巨型 Boss 装甲状态栏 (斜切重装框 + 延时掉血尾迹 + 体势破防警示)
 # =========================================================================
 class BossStatusHudBar extends Control:
+	# 魂系多段循环色板：红 → 橙 → 黄 → 绿 → 青 → 蓝 → 紫 → 品红；最后一段固定紫红决战色。
+	const BAR_CYCLE_COLORS := [
+		Color(1.00, 0.22, 0.36),
+		Color(1.00, 0.54, 0.14),
+		Color(1.00, 0.86, 0.18),
+		Color(0.22, 0.94, 0.48),
+		Color(0.14, 0.92, 0.98),
+		Color(0.28, 0.52, 1.00),
+		Color(0.68, 0.32, 1.00),
+		Color(1.00, 0.26, 0.80),
+	]
+	const FINAL_BAR_COLOR := Color(0.96, 0.12, 0.56)
+
 	var boss_name: String = ""
-	var hp_ratio: float = 1.0
-	var hp_lag_ratio: float = 1.0
+	var total_bars: int = 1
+	var cur_bar: int = 1
+	var cur_bar_ratio: float = 1.0
+	var cur_lag_ratio: float = 1.0
 	var stance_ratio: float = 1.0
 	var is_broken: bool = false
+	var shatter_flash: float = 0.0
 	var mechanic_text: String = ""
 	var mechanic_color: Color = Color(0.2, 0.95, 1.0)
 	var mechanic_ratio: float = -1.0
 	var _t: float = 0.0
 
+	func get_segment_color(rem_idx: int) -> Color:
+		if rem_idx <= 1:
+			return FINAL_BAR_COLOR
+		return BAR_CYCLE_COLORS[posmod(total_bars - rem_idx, BAR_CYCLE_COLORS.size())]
+
+	func update_multi_bar(bname: String, bars: int, c_bar: int, seg_ratio: float, s_ratio: float, broken: bool, reset_lag: bool) -> void:
+		var prev_bar := cur_bar
+		boss_name = bname
+		total_bars = maxi(1, bars)
+		cur_bar = c_bar
+		cur_bar_ratio = clampf(seg_ratio, 0.0, 1.0)
+		stance_ratio = s_ratio
+		is_broken = broken
+		if reset_lag or prev_bar < c_bar:
+			cur_lag_ratio = cur_bar_ratio
+		elif prev_bar > c_bar:
+			cur_lag_ratio = 1.0
+
+	func trigger_shatter_flash() -> void:
+		shatter_flash = 1.0
+		cur_lag_ratio = 1.0
+		queue_redraw()
+
 	func _process(delta: float) -> void:
 		if visible:
 			_t += delta
-			hp_lag_ratio = move_toward(hp_lag_ratio, hp_ratio, 0.45 * delta)
+			cur_lag_ratio = move_toward(cur_lag_ratio, cur_bar_ratio, 0.55 * delta)
+			if shatter_flash > 0.0:
+				shatter_flash = move_toward(shatter_flash, 0.0, 2.4 * delta)
 			queue_redraw()
 
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
 		var poly := CyberUiTheme.make_chamfer_rect(Rect2(0.0, 0.0, w, h), 14.0, 14.0, 8.0, 8.0)
-		var border_col := CyberUiTheme.COL_GOLD if is_broken else CyberUiTheme.COL_PINK
-		CyberUiTheme.draw_cyber_poly(self, poly, Color(0.028, 0.040, 0.106, 0.94), border_col, 0.26, 2.2)
+		var border_col := Color(1.0, 0.94, 0.72) if shatter_flash > 0.25 else (CyberUiTheme.COL_GOLD if is_broken else CyberUiTheme.COL_PINK)
+		CyberUiTheme.draw_cyber_poly(self, poly, Color(0.028, 0.040, 0.106, 0.94), border_col, 0.26 + shatter_flash * 0.45, 2.2 + shatter_flash * 1.6)
 		CyberUiTheme.draw_scanlines(self, Rect2(10.0, 4.0, w - 20.0, h - 8.0), Color(1.0, 0.25, 0.58, 0.03), 4.0)
 
 		CyberUiTheme.draw_hazard_stripes(self, 16.0, 8.0, 3, 4.0, 4.0, 13.0, 4.0, border_col)
@@ -1548,17 +1675,46 @@ class BossStatusHudBar extends Control:
 
 		var f_ui := CyberUiTheme.get_ui_font()
 		var f_num := CyberUiTheme.get_num_font()
-		CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(52.0, 20.0), "⚠ " + boss_name, HORIZONTAL_ALIGNMENT_LEFT, w - 160.0, 14, Color(1.0, 0.94, 0.98), CyberUiTheme.COL_OUTLINE, 3)
-		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(w - 120.0, 20.0), "%d%%" % int(ceilf(hp_ratio * 100.0)), HORIZONTAL_ALIGNMENT_RIGHT, 68.0, 14, CyberUiTheme.COL_PINK_SOFT, CyberUiTheme.COL_OUTLINE, 3)
+		var show_name := boss_name.split(" // ")[0] if total_bars > 1 else boss_name
+		var name_max_w := 240.0 if total_bars > 1 else (w - 160.0)
+		CyberUiTheme.draw_outlined_string(self, f_ui, Vector2(52.0, 20.0), "⚠ " + show_name, HORIZONTAL_ALIGNMENT_LEFT, name_max_w, 13 if total_bars > 1 else 14, Color(1.0, 0.94, 0.98), CyberUiTheme.COL_OUTLINE, 3)
+
+		if total_bars > 1:
+			var gap := 2.0 if total_bars >= 12 else 3.0
+			var pip_w := clampf((148.0 - gap * float(total_bars - 1)) / float(total_bars), 6.0, 10.0)
+			var pip_h := 10.0
+			var px := 296.0
+			var py := 10.0
+			for i in range(total_bars):
+				var rem_i := total_bars - i
+				var p_col := get_segment_color(rem_i)
+				var rx := px + float(i) * (pip_w + gap)
+				if rem_i <= cur_bar:
+					draw_rect(Rect2(rx, py, pip_w, pip_h), p_col, true)
+					draw_rect(Rect2(rx, py, pip_w, pip_h), Color(1.0, 1.0, 1.0, 0.72), false, 1.0)
+				else:
+					draw_rect(Rect2(rx, py, pip_w, pip_h), Color(0.08, 0.06, 0.14, 0.85), true)
+					draw_rect(Rect2(rx, py, pip_w, pip_h), Color(p_col.r, p_col.g, p_col.b, 0.25), false, 1.0)
+			var readout := "×%d  %d%%" % [maxi(0, cur_bar), int(ceilf(cur_bar_ratio * 100.0))]
+			CyberUiTheme.draw_outlined_string(self, f_num, Vector2(w - 146.0, 20.0), readout, HORIZONTAL_ALIGNMENT_RIGHT, 94.0, 13, CyberUiTheme.COL_PINK_SOFT, CyberUiTheme.COL_OUTLINE, 3)
+		else:
+			CyberUiTheme.draw_outlined_string(self, f_num, Vector2(w - 120.0, 20.0), "%d%%" % int(ceilf(cur_bar_ratio * 100.0)), HORIZONTAL_ALIGNMENT_RIGHT, 68.0, 14, CyberUiTheme.COL_PINK_SOFT, CyberUiTheme.COL_OUTLINE, 3)
 
 		var bx := 22.0
 		var bw := w - 44.0
-		CyberUiTheme.draw_slanted_bar(self, bx, 26.0, bw, 15.0, 5.0, 1.0, Color(0.16, 0.035, 0.10, 0.96))
-		CyberUiTheme.draw_slanted_bar(self, bx, 26.0, bw, 15.0, 5.0, hp_lag_ratio, Color(1.0, 0.88, 0.95, 0.85))
-		CyberUiTheme.draw_slanted_bar(self, bx, 26.0, bw, 15.0, 5.0, hp_ratio, Color(1.0, 0.16, 0.48, 1.0))
+		var under_col := get_segment_color(cur_bar - 1).darkened(0.32) if cur_bar > 1 else Color(0.14, 0.03, 0.09, 0.96)
+		var fg_col := get_segment_color(maxi(1, cur_bar))
+		CyberUiTheme.draw_slanted_bar(self, bx, 26.0, bw, 15.0, 5.0, 1.0, under_col)
+		CyberUiTheme.draw_slanted_bar(self, bx, 26.0, bw, 15.0, 5.0, maxf(cur_bar_ratio, cur_lag_ratio), Color(1.0, 0.92, 0.96, 0.85))
+		CyberUiTheme.draw_slanted_bar(self, bx, 26.0, bw, 15.0, 5.0, cur_bar_ratio, fg_col)
 		for s in range(1, 4):
 			var sx := bx + bw * (float(s) / 4.0)
 			draw_line(Vector2(sx + 5.0, 26.0), Vector2(sx, 41.0), Color(0.05, 0.02, 0.08, 0.55), 1.6, true)
+		if shatter_flash > 0.01:
+			CyberUiTheme.draw_slanted_bar(self, bx, 26.0, bw, 15.0, 5.0, 1.0, Color(1.0, 0.98, 0.85, shatter_flash * 0.72))
+			for k in range(5):
+				var fx := bx + bw * (0.14 + float(k) * 0.18)
+				draw_line(Vector2(fx - 12.0, 22.0), Vector2(fx + 10.0, 45.0), Color(1.0, 1.0, 0.92, shatter_flash * 0.92), 2.2)
 
 		var sy := 45.0
 		if is_broken:

@@ -1,4 +1,4 @@
-[gd_resource type="SpriteFrames" load_steps=27 format=3]
+[gd_resource type="SpriteFrames" load_steps=35 format=3]
 
 [ext_resource type="Texture2D" path="ryan_forge-atlas-00.png" id="1_atlas00"]
 
@@ -29,102 +29,142 @@ filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c5"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(3, 535, 576, 528)
+region = Rect2(2903, 3, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c6"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(583, 535, 576, 528)
+region = Rect2(3, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c7"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1163, 535, 576, 528)
+region = Rect2(583, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c8"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1743, 535, 576, 528)
+region = Rect2(1163, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c9"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(2323, 535, 576, 528)
+region = Rect2(1743, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c10"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(3, 1067, 576, 528)
+region = Rect2(2323, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c11"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(583, 1067, 576, 528)
+region = Rect2(2903, 535, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c12"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1163, 1067, 576, 528)
+region = Rect2(3, 1067, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c13"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1743, 1067, 576, 528)
+region = Rect2(583, 1067, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c14"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(2323, 1067, 576, 528)
+region = Rect2(1163, 1067, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c15"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(3, 1599, 576, 528)
+region = Rect2(1743, 1067, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c16"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(583, 1599, 576, 528)
+region = Rect2(2323, 1067, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c17"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1163, 1599, 576, 528)
+region = Rect2(2903, 1067, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c18"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1743, 1599, 576, 528)
+region = Rect2(3, 1599, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c19"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(2323, 1599, 576, 528)
+region = Rect2(583, 1599, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c20"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(3, 2131, 576, 528)
+region = Rect2(1163, 1599, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c21"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(583, 2131, 576, 528)
+region = Rect2(1743, 1599, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c22"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1163, 2131, 576, 528)
+region = Rect2(2323, 1599, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c23"]
 atlas = ExtResource("1_atlas00")
-region = Rect2(1743, 2131, 576, 528)
+region = Rect2(2903, 1599, 576, 528)
 filter_clip = true
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_p0c24"]
 atlas = ExtResource("1_atlas00")
+region = Rect2(3, 2131, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c25"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(583, 2131, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c26"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(1163, 2131, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c27"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(1743, 2131, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c28"]
+atlas = ExtResource("1_atlas00")
 region = Rect2(2323, 2131, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c29"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(2903, 2131, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c30"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(3, 2663, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c31"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(583, 2663, 576, 528)
+filter_clip = true
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_p0c32"]
+atlas = ExtResource("1_atlas00")
+region = Rect2(1163, 2663, 576, 528)
 filter_clip = true
 
 [resource]
@@ -159,29 +199,53 @@ animations = [{
 "speed": 60.0
 }, {
 "frames": [{
-"duration": 3.0,
+"duration": 2.0,
 "texture": SubResource("AtlasTexture_p0c8")
 }, {
 "duration": 3.0,
 "texture": SubResource("AtlasTexture_p0c9")
 }, {
-"duration": 3.0,
+"duration": 2.0,
 "texture": SubResource("AtlasTexture_p0c10")
 }, {
 "duration": 3.0,
 "texture": SubResource("AtlasTexture_p0c11")
 }, {
-"duration": 3.0,
+"duration": 2.0,
 "texture": SubResource("AtlasTexture_p0c12")
 }, {
 "duration": 3.0,
 "texture": SubResource("AtlasTexture_p0c13")
 }, {
-"duration": 3.0,
+"duration": 2.0,
 "texture": SubResource("AtlasTexture_p0c14")
 }, {
 "duration": 3.0,
 "texture": SubResource("AtlasTexture_p0c15")
+}, {
+"duration": 2.0,
+"texture": SubResource("AtlasTexture_p0c16")
+}, {
+"duration": 3.0,
+"texture": SubResource("AtlasTexture_p0c17")
+}, {
+"duration": 2.0,
+"texture": SubResource("AtlasTexture_p0c18")
+}, {
+"duration": 3.0,
+"texture": SubResource("AtlasTexture_p0c19")
+}, {
+"duration": 2.0,
+"texture": SubResource("AtlasTexture_p0c20")
+}, {
+"duration": 3.0,
+"texture": SubResource("AtlasTexture_p0c21")
+}, {
+"duration": 2.0,
+"texture": SubResource("AtlasTexture_p0c22")
+}, {
+"duration": 3.0,
+"texture": SubResource("AtlasTexture_p0c23")
 }],
 "loop": true,
 "name": &"run",
@@ -189,10 +253,10 @@ animations = [{
 }, {
 "frames": [{
 "duration": 6.0,
-"texture": SubResource("AtlasTexture_p0c16")
+"texture": SubResource("AtlasTexture_p0c24")
 }, {
 "duration": 16.0,
-"texture": SubResource("AtlasTexture_p0c17")
+"texture": SubResource("AtlasTexture_p0c25")
 }],
 "loop": false,
 "name": &"jump",
@@ -200,7 +264,7 @@ animations = [{
 }, {
 "frames": [{
 "duration": 10.0,
-"texture": SubResource("AtlasTexture_p0c18")
+"texture": SubResource("AtlasTexture_p0c26")
 }],
 "loop": false,
 "name": &"dash",
@@ -208,13 +272,13 @@ animations = [{
 }, {
 "frames": [{
 "duration": 5.0,
-"texture": SubResource("AtlasTexture_p0c19")
+"texture": SubResource("AtlasTexture_p0c27")
 }, {
 "duration": 4.0,
-"texture": SubResource("AtlasTexture_p0c20")
+"texture": SubResource("AtlasTexture_p0c28")
 }, {
 "duration": 6.0,
-"texture": SubResource("AtlasTexture_p0c21")
+"texture": SubResource("AtlasTexture_p0c29")
 }],
 "loop": false,
 "name": &"attack_1",
@@ -222,10 +286,10 @@ animations = [{
 }, {
 "frames": [{
 "duration": 5.0,
-"texture": SubResource("AtlasTexture_p0c22")
+"texture": SubResource("AtlasTexture_p0c30")
 }, {
 "duration": 7.0,
-"texture": SubResource("AtlasTexture_p0c20")
+"texture": SubResource("AtlasTexture_p0c28")
 }],
 "loop": false,
 "name": &"attack_2",
@@ -233,13 +297,13 @@ animations = [{
 }, {
 "frames": [{
 "duration": 6.0,
-"texture": SubResource("AtlasTexture_p0c19")
+"texture": SubResource("AtlasTexture_p0c27")
 }, {
 "duration": 5.0,
-"texture": SubResource("AtlasTexture_p0c23")
+"texture": SubResource("AtlasTexture_p0c31")
 }, {
 "duration": 9.0,
-"texture": SubResource("AtlasTexture_p0c24")
+"texture": SubResource("AtlasTexture_p0c32")
 }],
 "loop": false,
 "name": &"attack_3",
@@ -247,10 +311,10 @@ animations = [{
 }, {
 "frames": [{
 "duration": 8.0,
-"texture": SubResource("AtlasTexture_p0c22")
+"texture": SubResource("AtlasTexture_p0c30")
 }, {
 "duration": 12.0,
-"texture": SubResource("AtlasTexture_p0c23")
+"texture": SubResource("AtlasTexture_p0c31")
 }],
 "loop": false,
 "name": &"skill_e",
