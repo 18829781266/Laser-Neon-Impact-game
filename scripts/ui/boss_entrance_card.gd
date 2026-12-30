@@ -82,7 +82,8 @@ func _input(event: InputEvent) -> void:
 	var pressed_key := event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo
 	var pressed_mouse := event is InputEventMouseButton and (event as InputEventMouseButton).pressed
 	var pressed_pad := event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed
-	if not (pressed_key or pressed_mouse or pressed_pad):
+	var pressed_touch := event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed
+	if not (pressed_key or pressed_mouse or pressed_pad or pressed_touch):
 		return
 	# 演出期间吞掉输入，避免 Esc 打开暂停菜单或攻击键在 Boss 生成瞬间误触发
 	get_viewport().set_input_as_handled()

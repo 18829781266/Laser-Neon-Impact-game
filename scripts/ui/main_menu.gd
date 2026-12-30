@@ -152,27 +152,27 @@ func _build_menu() -> void:
 	logo_holder.add_child(logo_hbox)
 
 	var logo_neon := Label.new()
-	logo_neon.text = "NEON"
+	logo_neon.text = "霓虹双星"
 	logo_neon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	logo_neon.add_theme_font_override("font", CyberUiTheme.get_display_font())
-	logo_neon.add_theme_font_size_override("font_size", 26)
+	logo_neon.add_theme_font_size_override("font_size", 24)
 	logo_neon.add_theme_color_override("font_color", Color(0.95, 1.0, 1.0))
 	logo_neon.add_theme_color_override("font_outline_color", Color(0.04, 0.88, 1.0))
 	logo_neon.add_theme_constant_override("outline_size", 5)
 	logo_hbox.add_child(logo_neon)
 
 	var logo_brk := Label.new()
-	logo_brk.text = "BREAKER"
+	logo_brk.text = "破界"
 	logo_brk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	logo_brk.add_theme_font_override("font", CyberUiTheme.get_display_font())
-	logo_brk.add_theme_font_size_override("font_size", 26)
+	logo_brk.add_theme_font_size_override("font_size", 24)
 	logo_brk.add_theme_color_override("font_color", Color(1.0, 0.94, 0.99))
 	logo_brk.add_theme_color_override("font_outline_color", Color(0.98, 0.16, 0.56))
 	logo_brk.add_theme_constant_override("outline_size", 5)
 	logo_hbox.add_child(logo_brk)
 
 	_logo_sub_lbl = Label.new()
-	_logo_sub_lbl.text = "霓虹冲击 · CYBER ACTION"
+	_logo_sub_lbl.text = "霓虹双星：破界 · CYBER ACTION"
 	_logo_sub_lbl.position = Vector2(16.0, 47.0)
 	_logo_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	CyberUiTheme.style_num_label(_logo_sub_lbl, 10, CyberUiTheme.COL_CYAN_SOFT, 2)
@@ -227,10 +227,28 @@ func _build_menu() -> void:
 	_util_bar.offset_top = 12.0
 	_util_bar.offset_bottom = 44.0
 	_util_bar.alignment = BoxContainer.ALIGNMENT_END
-	_util_bar.add_theme_constant_override("separation", 7)
+	_util_bar.add_theme_constant_override("separation", 5)
 	add_child(_util_bar)
 
-	var btn_codex := _create_top_pill("◈ 武装图鉴 (40)", 128.0, CyberUiTheme.COL_PINK)
+	var btn_rank := _create_top_pill("榜单", 56.0, CyberUiTheme.COL_GOLD)
+	btn_rank.tooltip_text = "TapTap 战役总积分榜"
+	btn_rank.pressed.connect(func() -> void:
+		AudioSynth.play_sfx("ui_click")
+		if not TapService.open_leaderboard():
+			_show_menu_toast("请在 TapTap 客户端内查看实时排行榜")
+	)
+	_util_bar.add_child(btn_rank)
+
+	var btn_ach := _create_top_pill("成就", 56.0, CyberUiTheme.COL_CYAN)
+	btn_ach.tooltip_text = "TapTap 游戏成就"
+	btn_ach.pressed.connect(func() -> void:
+		AudioSynth.play_sfx("ui_click")
+		if not TapService.show_achievements():
+			_show_menu_toast("请在 TapTap 客户端内查看游戏成就")
+	)
+	_util_bar.add_child(btn_ach)
+
+	var btn_codex := _create_top_pill("图鉴(40)", 84.0, CyberUiTheme.COL_PINK)
 	btn_codex.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		var will_open := not _card_codex_overlay.visible
@@ -243,7 +261,7 @@ func _build_menu() -> void:
 	)
 	_util_bar.add_child(btn_codex)
 
-	_btn_workshop = _create_top_pill("⚡ 义体工坊 ◆120", 158.0, CyberUiTheme.COL_GOLD)
+	_btn_workshop = _create_top_pill("工坊 ◆120", 122.0, CyberUiTheme.COL_GOLD)
 	_btn_workshop.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		var will_open := not _workshop_overlay.visible
@@ -254,7 +272,7 @@ func _build_menu() -> void:
 	)
 	_util_bar.add_child(_btn_workshop)
 
-	var btn_help := _create_top_pill("? 操作指南", 98.0, CyberUiTheme.COL_CYAN)
+	var btn_help := _create_top_pill("? 指南", 74.0, CyberUiTheme.COL_CYAN)
 	btn_help.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		var will_open := not _help_overlay.visible
@@ -263,18 +281,19 @@ func _build_menu() -> void:
 	)
 	_util_bar.add_child(btn_help)
 
-	_btn_bgm = _create_top_pill("♪ 音乐:开", 94.0, CyberUiTheme.COL_PURPLE)
+	_btn_bgm = _create_top_pill("♪ 开", 66.0, CyberUiTheme.COL_PURPLE)
 	_btn_bgm.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
 		AudioSynth.toggle_bgm()
-		_btn_bgm.text = "♪ 音乐:" + ("开" if AudioSynth.bgm_enabled else "关")
+		_btn_bgm.text = "♪ " + ("开" if AudioSynth.bgm_enabled else "关")
 	)
 	_util_bar.add_child(_btn_bgm)
 
-	var btn_quit := _create_top_pill("✕", 42.0, CyberUiTheme.COL_PINK)
-	btn_quit.tooltip_text = "退出游戏"
-	btn_quit.pressed.connect(func() -> void: get_tree().quit())
-	_util_bar.add_child(btn_quit)
+	if not OS.has_feature("web"):
+		var btn_quit := _create_top_pill("✕", 36.0, CyberUiTheme.COL_PINK)
+		btn_quit.tooltip_text = "退出游戏"
+		btn_quit.pressed.connect(func() -> void: get_tree().quit())
+		_util_bar.add_child(btn_quit)
 
 	# 6. 左右并列开放式全息投影角色展示台 (顶空无框阻挡 + 底部三维激光底座 + 下方深色信息台!)
 	var cards_holder := Control.new()
@@ -418,9 +437,27 @@ func _refresh_selection_visuals(trigger_bounce: bool) -> void:
 
 func _refresh_chips_display(total: int) -> void:
 	if _btn_workshop:
-		_btn_workshop.text = "⚡ 义体工坊 ◆%d" % total
+		_btn_workshop.text = "工坊 ◆%d" % total
 	if _workshop_chip_lbl:
 		_workshop_chip_lbl.text = "当前可用芯片：◆ %d" % total
+
+func _show_menu_toast(msg: String) -> void:
+	var lbl := Label.new()
+	lbl.text = msg
+	lbl.anchor_left = 0.5
+	lbl.anchor_right = 0.5
+	lbl.offset_left = -220.0
+	lbl.offset_right = 220.0
+	lbl.offset_top = 74.0
+	lbl.offset_bottom = 104.0
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	CyberUiTheme.style_label(lbl, 14, CyberUiTheme.COL_GOLD, true, 4)
+	add_child(lbl)
+	var tw := create_tween()
+	tw.tween_interval(1.6)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.35)
+	tw.tween_callback(lbl.queue_free)
 
 # =========================================================================
 # 赛博义体强化工坊弹窗 (切角装甲外框 + 进度条 + 自定义发光强化按钮)

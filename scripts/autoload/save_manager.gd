@@ -528,6 +528,8 @@ func mark_stage_cleared(stage_id: String, rank_str: String = "A") -> void:
 	if int(order.get(rank_str, 1)) >= int(order.get(old_r, 0)):
 		cleared_stages[stage_id] = rank_str
 		save_game()
+	if has_node("/root/TapService"):
+		get_node("/root/TapService").call("on_stage_cleared", stage_id, rank_str)
 
 func is_stage_cleared(stage_id: String) -> bool:
 	return cleared_stages.has(stage_id)
@@ -554,6 +556,8 @@ func is_chip_unlocked_for_draft(chip_id: String) -> bool:
 
 func grant_run_chip(chip_id: String) -> void:
 	active_run_chips[chip_id] = true
+	if not get_active_synergies().is_empty() and has_node("/root/TapService"):
+		get_node("/root/TapService").call("on_synergy_activated")
 
 func roll_three_chips(char_id: String = "", exclude_ids: Array = []) -> Array[Dictionary]:
 	var cid: String = char_id if char_id != "" else GameManager.selected_char
@@ -683,6 +687,47 @@ func save_game() -> void:
 	if DirAccess.rename_absolute(tmp_path, save_path) != OK:
 		DirAccess.remove_absolute(save_path)
 		DirAccess.rename_absolute(tmp_path, save_path)
+	if save_path != TEST_SAVE_PATH and has_node("/root/TapService"):
+		get_node("/root/TapService").call("sync_save_to_cloud", data)
+
+## 云存档单向只升不降合并：绝不覆盖本地更高进度
+func merge_cloud_data(d: Dictionary) -> bool:
+	var changed := false
+	var chips_v: Variant = d.get("cyber_chips", 0)
+	if chips_v is int or chips_v is float:
+		var remote_chips := maxi(0, int(chips_v))
+		if remote_chips > cyber_chips:
+			cyber_chips = remote_chips
+			changed = true
+	var upg: Variant = d.get("upgrades", {})
+	if upg is Dictionary:
+		for k in upgrades.keys():
+			var lv_v: Variant = (upg as Dictionary).get(k, 0)
+			if lv_v is int or lv_v is float:
+				var remote_lv := clampi(int(lv_v), 0, 5)
+				if remote_lv > int(upgrades[k]):
+					upgrades[k] = remote_lv
+					changed = true
+	var order := {"S": 4, "A": 3, "B": 2, "C": 1}
+	var cs: Variant = d.get("cleared_stages", {})
+	if cs is Dictionary:
+		for sid in (cs as Dictionary).keys():
+			var rr := str((cs as Dictionary)[sid])
+			var lr := str(cleared_stages.get(sid, ""))
+			if int(order.get(rr, 0)) > int(order.get(lr, 0)):
+				cleared_stages[sid] = rr
+				changed = true
+	var pref: Variant = d.get("preferred_chips", {})
+	if pref is Dictionary:
+		for k in ["hoshino", "ryan"]:
+			if str(preferred_chips.get(k, "")) == "" and str((pref as Dictionary).get(k, "")) != "":
+				preferred_chips[k] = str((pref as Dictionary)[k])
+				changed = true
+	if changed:
+		chips_changed.emit(cyber_chips)
+		upgrades_changed.emit()
+		save_game()
+	return changed
 
 func load_game() -> void:
 	if _try_load(save_path):

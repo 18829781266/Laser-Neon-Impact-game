@@ -32,6 +32,7 @@ var _ult_ring: UltEnergyRing
 var _bottom_dock: BottomKeycapDock
 var _weapon_panel: WeaponHudDial
 var _boss_bar: BossStatusHudBar
+var _touch_controls: MobileTouchControls
 
 var _pause_panel: Control
 var _pause_stats_lbl: Label
@@ -97,6 +98,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func bind_player(p: PlayerController) -> void:
 	player_ref = p
+	if _touch_controls:
+		_touch_controls.player_ref = p
 	_on_char_switched(p.char_id)
 	_on_hp_changed(p.hp, p.max_hp, p.shield, p.max_shield)
 	_on_energy_changed(p.energy, p.max_energy)
@@ -110,6 +113,8 @@ func _process(delta: float) -> void:
 			_trigger_next_stage()
 			return
 		_refresh_auto_next_labels()
+	if _touch_controls:
+		_touch_controls.suppress_overlay = _is_settlement_open or _is_paused_by_hud
 
 	if not get_tree().paused:
 		_hp_lag_ratio = move_toward(_hp_lag_ratio, _hp_ratio, 0.55 * delta)
@@ -375,8 +380,41 @@ func _build_hud() -> void:
 	_boss_bar.visible = false
 	_root.add_child(_boss_bar)
 
+	_touch_controls = MobileTouchControls.new()
+	_root.add_child(_touch_controls)
+	if GameManager.is_touch_mobile_mode():
+		apply_mobile_touch_layout(true)
+
 	_build_pause_overlay()
 	_build_settlement_dashboard()
+
+func apply_mobile_touch_layout(on: bool) -> void:
+	if _bottom_dock:
+		_bottom_dock.visible = not on
+	if _ult_ring:
+		if on:
+			_ult_ring.offset_left = 262.0
+			_ult_ring.offset_right = 386.0
+			_ult_ring.offset_top = -126.0
+			_ult_ring.offset_bottom = -2.0
+		else:
+			_ult_ring.offset_left = 16.0
+			_ult_ring.offset_right = 140.0
+			_ult_ring.offset_top = -132.0
+			_ult_ring.offset_bottom = -8.0
+	if _weapon_panel:
+		if on:
+			_weapon_panel.scale = Vector2(0.80, 0.80)
+			_weapon_panel.offset_left = -670.0
+			_weapon_panel.offset_right = -296.0
+			_weapon_panel.offset_top = -98.0
+			_weapon_panel.offset_bottom = 6.0
+		else:
+			_weapon_panel.scale = Vector2.ONE
+			_weapon_panel.offset_left = -388.0
+			_weapon_panel.offset_right = -14.0
+			_weapon_panel.offset_top = -114.0
+			_weapon_panel.offset_bottom = -10.0
 
 func _build_pause_overlay() -> void:
 	_pause_panel = Control.new()

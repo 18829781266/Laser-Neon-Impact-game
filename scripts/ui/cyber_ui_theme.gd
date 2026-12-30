@@ -17,47 +17,75 @@ const COL_TEXT_SEC := Color(0.78, 0.86, 0.96, 0.94)
 const COL_TEXT_MUTED := Color(0.56, 0.66, 0.80, 0.90)
 const COL_OUTLINE := Color(0.02, 0.035, 0.09, 0.96)
 
+const BUNDLED_CJK_FONT: FontFile = preload("res://assets/fonts/NotoSansSC-VF.ttf")
+
 static var _font_display: Font = null
 static var _font_ui: Font = null
 static var _font_body: Font = null
 static var _font_num: Font = null
 
+static func _make_cjk_variation(weight: int) -> FontVariation:
+	var fv := FontVariation.new()
+	fv.base_font = BUNDLED_CJK_FONT
+	fv.variation_opentype = {"wght": weight}
+	return fv
+
 static func get_display_font() -> Font:
 	if _font_display == null:
-		var sf := SystemFont.new()
-		sf.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei"])
-		sf.font_weight = 800
-		sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-		_font_display = sf
+		var cjk := _make_cjk_variation(800)
+		if OS.has_feature("web"):
+			_font_display = cjk
+		else:
+			var sf := SystemFont.new()
+			sf.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei"])
+			sf.font_weight = 800
+			sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+			sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+			sf.fallbacks = [cjk]
+			_font_display = sf
 	return _font_display
 
 static func get_ui_font() -> Font:
 	if _font_ui == null:
-		var sf := SystemFont.new()
-		sf.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei"])
-		sf.font_weight = 700
-		sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
-		_font_ui = sf
+		var cjk := _make_cjk_variation(700)
+		if OS.has_feature("web"):
+			_font_ui = cjk
+		else:
+			var sf := SystemFont.new()
+			sf.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "SimHei"])
+			sf.font_weight = 700
+			sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+			sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+			sf.fallbacks = [cjk]
+			_font_ui = sf
 	return _font_ui
 
 static func get_body_font() -> Font:
 	if _font_body == null:
-		var sf := SystemFont.new()
-		sf.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC"])
-		sf.font_weight = 500
-		sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		_font_body = sf
+		var cjk := _make_cjk_variation(500)
+		if OS.has_feature("web"):
+			_font_body = cjk
+		else:
+			var sf := SystemFont.new()
+			sf.font_names = PackedStringArray(["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC"])
+			sf.font_weight = 500
+			sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+			sf.fallbacks = [cjk]
+			_font_body = sf
 	return _font_body
 
 static func get_num_font() -> Font:
 	if _font_num == null:
-		var sf := SystemFont.new()
-		sf.font_names = PackedStringArray(["Bahnschrift", "Segoe UI", "Consolas", "Microsoft YaHei UI"])
-		sf.font_weight = 700
-		sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		_font_num = sf
+		var cjk := _make_cjk_variation(700)
+		if OS.has_feature("web"):
+			_font_num = cjk
+		else:
+			var sf := SystemFont.new()
+			sf.font_names = PackedStringArray(["Bahnschrift", "Segoe UI", "Consolas", "Microsoft YaHei UI"])
+			sf.font_weight = 700
+			sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+			sf.fallbacks = [cjk]
+			_font_num = sf
 	return _font_num
 
 static func style_label(lbl: Label, font_size: int, col: Color = COL_TEXT_PRI, bold: bool = true, outline_px: int = 4) -> void:

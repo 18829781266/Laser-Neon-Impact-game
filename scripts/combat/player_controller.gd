@@ -907,12 +907,12 @@ func _process_movement(delta: float) -> void:
 	else:
 		if absf(input_x) > 0.05:
 			velocity.x = move_toward(velocity.x, input_x * move_spd, 2500.0 * delta)
-			if not (char_id == "hoshino" and Input.is_action_pressed("attack") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+			if not (not GameManager.is_touch_mobile_mode() and char_id == "hoshino" and Input.is_action_pressed("attack") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 				facing = signf(input_x)
 		else:
 			velocity.x = move_toward(velocity.x, 0.0, 2700.0 * delta)
 
-	if char_id == "hoshino" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if not GameManager.is_touch_mobile_mode() and char_id == "hoshino" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		var mouse_dx := get_global_mouse_position().x - global_position.x
 		if absf(mouse_dx) > 12.0:
 			facing = signf(mouse_dx)
@@ -1248,7 +1248,7 @@ func _sync_active_gun_vfx_to_muzzle() -> void:
 func _can_hoshino_fire_gun_now() -> bool:
 	if reload_timer > 0.0 and overdrive_charges <= 0:
 		return false
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control() != null:
+	if not GameManager.is_touch_mobile_mode() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control() != null:
 		return false
 	return Input.is_action_pressed("attack") and fire_cooldown <= 0.0
 

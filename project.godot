@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="霓虹冲击：Neon Breaker"
+config/name="霓虹双星：破界"
 config/description="2D横屏赛博废土像素动作闯关游戏 (合金弹头×超合金冲击融合版)"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
@@ -22,6 +22,7 @@ SaveManager="*res://scripts/autoload/save_manager.gd"
 GameManager="*res://scripts/autoload/game_manager.gd"
 AudioSynth="*res://scripts/autoload/audio_synth.gd"
 VfxManager="*res://scripts/autoload/vfx_manager.gd"
+TapService="*res://scripts/autoload/tap_service.gd"
 
 [display]
 
@@ -30,7 +31,12 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[gui]
+
+theme/custom_font="res://assets/fonts/NotoSansSC-VF.ttf"
+
 [rendering]
 
+renderer/rendering_method.mobile="gl_compatibility"
 textures/canvas_textures/default_texture_filter=0
 environment/defaults/default_clear_color=Color(0.06, 0.04, 0.11, 1)

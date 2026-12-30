@@ -31,6 +31,10 @@ var chips_earned_this_run: int = 0
 var stage_time: float = 0.0
 var in_combat_stage: bool = false
 var is_ult_active: bool = false
+var force_mobile_touch: bool = false
+
+func is_touch_mobile_mode() -> bool:
+	return force_mobile_touch or OS.has_feature("web") or OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 
 var _hitstop_end_usec: int = 0
 var _in_hitstop: bool = false
@@ -120,10 +124,12 @@ func _setup_input_map() -> void:
 	_bind_keys("move_down", [KEY_S, KEY_DOWN])
 	_bind_keys("jump", [KEY_SPACE, KEY_W, KEY_K])
 	_bind_keys("attack", [KEY_J, KEY_Z])
-	_bind_mouse("attack", MOUSE_BUTTON_LEFT)
+	if not is_touch_mobile_mode():
+		_bind_mouse("attack", MOUSE_BUTTON_LEFT)
 	_bind_keys("skill", [KEY_E, KEY_F, KEY_I])
 	_bind_keys("dash", [KEY_L, KEY_SHIFT, KEY_X])
-	_bind_mouse("dash", MOUSE_BUTTON_RIGHT)
+	if not is_touch_mobile_mode():
+		_bind_mouse("dash", MOUSE_BUTTON_RIGHT)
 	_bind_keys("ultimate", [KEY_U, KEY_Q, KEY_R])
 	_bind_keys("switch_char", [KEY_TAB, KEY_C])
 	_bind_keys("pause_menu", [KEY_ESCAPE])
