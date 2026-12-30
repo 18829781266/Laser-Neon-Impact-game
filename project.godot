@@ -15,6 +15,10 @@ config/description="2D横屏赛博废土像素动作闯关游戏 (合金弹头×
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
 config/icon="res://assets/ui/neon_breaker_icon.png"
+boot_splash/bg_color=Color(0.0588235, 0.0392157, 0.109804, 1)
+boot_splash/image="res://assets/ui/loading_poster.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
 
 [autoload]
 
