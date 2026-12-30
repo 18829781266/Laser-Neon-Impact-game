@@ -290,7 +290,7 @@ func _build_menu() -> void:
 	_util_bar.add_child(_btn_bgm)
 
 	if not OS.has_feature("web"):
-		var btn_quit := _create_top_pill("✕", 36.0, CyberUiTheme.COL_PINK)
+		var btn_quit := _create_top_pill("×", 36.0, CyberUiTheme.COL_PINK)
 		btn_quit.tooltip_text = "退出游戏"
 		btn_quit.pressed.connect(func() -> void: get_tree().quit())
 		_util_bar.add_child(btn_quit)
@@ -346,8 +346,8 @@ func _build_menu() -> void:
 	_card_ryan.card_activated.connect(_on_card_activated)
 	cards_holder.add_child(_card_ryan)
 
-	# 7. 底部对称三联战术部署终端：[🗺 战役选关(25关)] + [▶ 确认部署出击] + [⚔ 领主直通(8 BOSS)]
-	var btn_campaign := CyberUiTheme.CyberActionButton.new("🗺  战役选关 (25关)", CyberUiTheme.COL_CYAN, false, 15)
+	# 7. 底部对称三联战术部署终端：[❖ 战役选关(25关)] + [▶ 确认部署出击] + [★ 领主直通(8 BOSS)]
+	var btn_campaign := CyberUiTheme.CyberActionButton.new("❖  战役选关 (25关)", CyberUiTheme.COL_CYAN, false, 15)
 	btn_campaign.anchor_left = 0.5
 	btn_campaign.anchor_right = 0.5
 	btn_campaign.anchor_top = 1.0
@@ -376,7 +376,7 @@ func _build_menu() -> void:
 	_start_btn.pressed.connect(_launch_mission)
 	add_child(_start_btn)
 
-	var btn_boss_rush := CyberUiTheme.CyberActionButton.new("⚔  领主直通 (8 BOSS)", CyberUiTheme.COL_GOLD, false, 15)
+	var btn_boss_rush := CyberUiTheme.CyberActionButton.new("★  领主直通 (8 BOSS)", CyberUiTheme.COL_GOLD, false, 15)
 	btn_boss_rush.anchor_left = 0.5
 	btn_boss_rush.anchor_right = 0.5
 	btn_boss_rush.anchor_top = 1.0
@@ -492,7 +492,7 @@ func _build_workshop_modal() -> void:
 	_workshop_overlay.add_child(frame)
 
 	var title := Label.new()
-	title.text = "⚡ 赛博义体强化工坊"
+	title.text = "◆ 赛博义体强化工坊"
 	title.position = Vector2(36.0, 20.0)
 	title.size = Vector2(420.0, 36.0)
 	CyberUiTheme.style_label(title, 26, CyberUiTheme.COL_CYAN, true, 5)
@@ -1313,13 +1313,13 @@ func _build_stage_select_modal() -> void:
 	frame.add_child(title)
 
 	var sub := Label.new()
-	sub.text = "点击任意关卡立即以当前所选角色出击 · 带 👑 标记为关底领主决战关 (S03/S06/S10/S15/S18/S20/S23/S25)"
+	sub.text = "点击任意关卡立即以当前所选角色出击 · 带 ★ 标记为关底领主决战关 (S03/S06/S10/S15/S18/S20/S23/S25)"
 	sub.position = Vector2(38.0, 50.0)
 	sub.size = Vector2(960.0, 18.0)
 	CyberUiTheme.style_label(sub, 12, CyberUiTheme.COL_TEXT_MUTED, false, 2)
 	frame.add_child(sub)
 
-	var close_btn := _create_top_pill("✕ 关闭", 88.0, CyberUiTheme.COL_PINK)
+	var close_btn := _create_top_pill("× 关闭", 88.0, CyberUiTheme.COL_PINK)
 	close_btn.position = Vector2(1002.0, 18.0)
 	close_btn.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
@@ -1372,7 +1372,7 @@ func _build_stage_select_modal() -> void:
 			var is_boss_st := boss_id != ""
 			var card_col := CyberUiTheme.COL_GOLD if is_boss_st else t_col
 			var rank_str := SaveManager.get_stage_rank(sid)
-			var head_txt := ("👑 %s [%s]" % [sid, boss_id]) if is_boss_st else sid
+			var head_txt := ("★ %s [%s]" % [sid, boss_id]) if is_boss_st else sid
 			if rank_str != "":
 				head_txt += " ★" + rank_str
 			var clean_name := str(cfg.get("title", sid)).trim_prefix(sid + " · ")
@@ -1432,7 +1432,7 @@ func _build_boss_select_modal() -> void:
 	CyberUiTheme.style_label(sub, 12, CyberUiTheme.COL_TEXT_MUTED, false, 2)
 	frame.add_child(sub)
 
-	var close_btn := _create_top_pill("✕ 关闭", 88.0, CyberUiTheme.COL_PINK)
+	var close_btn := _create_top_pill("× 关闭", 88.0, CyberUiTheme.COL_PINK)
 	close_btn.position = Vector2(1002.0, 18.0)
 	close_btn.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
@@ -1486,7 +1486,7 @@ func _build_boss_select_modal() -> void:
 		CyberUiTheme.style_label(desc_lbl, 12, Color(0.80, 0.88, 0.98), false, 2)
 		card.add_child(desc_lbl)
 
-		var fight_btn := CyberUiTheme.CyberActionButton.new("⚔  立即讨伐  >>", b_col, true, 14)
+		var fight_btn := CyberUiTheme.CyberActionButton.new("★  立即讨伐  >>", b_col, true, 14)
 		fight_btn.position = Vector2(16.0, 174.0)
 		fight_btn.size = Vector2(220.0, 40.0)
 		var target_sid := str(b["stage_id"])
@@ -1534,7 +1534,7 @@ func _build_card_codex_modal() -> void:
 	CyberUiTheme.style_label(title, 22, CyberUiTheme.COL_CYAN, true, 4)
 	frame.add_child(title)
 
-	var close_btn := _create_top_pill("✕ 关闭", 88.0, CyberUiTheme.COL_PINK)
+	var close_btn := _create_top_pill("× 关闭", 88.0, CyberUiTheme.COL_PINK)
 	close_btn.position = Vector2(1002.0, 16.0)
 	close_btn.pressed.connect(func() -> void:
 		AudioSynth.play_sfx("ui_click")
@@ -1542,7 +1542,7 @@ func _build_card_codex_modal() -> void:
 	)
 	frame.add_child(close_btn)
 
-	_codex_tab_hoshino = CyberUiTheme.CyberActionButton.new("⚡ 星野 HOSHINO (20)", CyberUiTheme.COL_CYAN, false, 13)
+	_codex_tab_hoshino = CyberUiTheme.CyberActionButton.new("◆ 星野 HOSHINO (20)", CyberUiTheme.COL_CYAN, false, 13)
 	_codex_tab_hoshino.position = Vector2(36.0, 52.0)
 	_codex_tab_hoshino.size = Vector2(198.0, 32.0)
 	_codex_tab_hoshino.pressed.connect(func() -> void:
@@ -1553,7 +1553,7 @@ func _build_card_codex_modal() -> void:
 	)
 	frame.add_child(_codex_tab_hoshino)
 
-	_codex_tab_ryan = CyberUiTheme.CyberActionButton.new("⚔ 雷恩 RYAN (20)", CyberUiTheme.COL_PINK, false, 13)
+	_codex_tab_ryan = CyberUiTheme.CyberActionButton.new("★ 雷恩 RYAN (20)", CyberUiTheme.COL_PINK, false, 13)
 	_codex_tab_ryan.position = Vector2(246.0, 52.0)
 	_codex_tab_ryan.size = Vector2(184.0, 32.0)
 	_codex_tab_ryan.pressed.connect(func() -> void:
@@ -1625,7 +1625,7 @@ func _refresh_card_codex() -> void:
 	var pref_card := SaveManager.get_chip_by_id(pref_id)
 	var pref_txt := ("当前首发锁定：★ " + str(pref_card.get("title", ""))) if not pref_card.is_empty() else "当前首发锁定：未设置（点击任意卡片底部可锁定局内必出倾向）"
 	if _codex_arch != "" and SaveManager.ARCHETYPE_META.has(_codex_arch):
-		_codex_syn_lbl.text = "✦ 【%s】2件共鸣：%s   ·   %s" % [_codex_arch, str(SaveManager.ARCHETYPE_META[_codex_arch]["bonus"]), pref_txt]
+		_codex_syn_lbl.text = "❖ 【%s】2件共鸣：%s   ·   %s" % [_codex_arch, str(SaveManager.ARCHETYPE_META[_codex_arch]["bonus"]), pref_txt]
 	else:
 		_codex_syn_lbl.text = "同流派集齐 2 张激活流派共鸣（每人 4 流派 × 5 张）   ·   %s" % pref_txt
 

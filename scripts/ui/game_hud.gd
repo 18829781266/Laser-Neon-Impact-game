@@ -115,6 +115,8 @@ func _process(delta: float) -> void:
 		_refresh_auto_next_labels()
 	if _touch_controls:
 		_touch_controls.suppress_overlay = _is_settlement_open or _is_paused_by_hud
+	if GameManager.is_touch_mobile_mode():
+		_update_mobile_top_right_avoidance()
 
 	if not get_tree().paused:
 		_hp_lag_ratio = move_toward(_hp_lag_ratio, _hp_ratio, 0.55 * delta)
@@ -393,28 +395,74 @@ func apply_mobile_touch_layout(on: bool) -> void:
 		_bottom_dock.visible = not on
 	if _ult_ring:
 		if on:
-			_ult_ring.offset_left = 262.0
-			_ult_ring.offset_right = 386.0
-			_ult_ring.offset_top = -126.0
-			_ult_ring.offset_bottom = -2.0
+			_ult_ring.anchor_left = 0.5
+			_ult_ring.anchor_right = 0.5
+			_ult_ring.scale = Vector2(0.80, 0.80)
+			_ult_ring.offset_left = -222.0
+			_ult_ring.offset_right = -98.0
+			_ult_ring.offset_top = -106.0
+			_ult_ring.offset_bottom = 18.0
 		else:
+			_ult_ring.anchor_left = 0.0
+			_ult_ring.anchor_right = 0.0
+			_ult_ring.scale = Vector2.ONE
 			_ult_ring.offset_left = 16.0
 			_ult_ring.offset_right = 140.0
 			_ult_ring.offset_top = -132.0
 			_ult_ring.offset_bottom = -8.0
 	if _weapon_panel:
 		if on:
-			_weapon_panel.scale = Vector2(0.80, 0.80)
-			_weapon_panel.offset_left = -670.0
-			_weapon_panel.offset_right = -296.0
-			_weapon_panel.offset_top = -98.0
-			_weapon_panel.offset_bottom = 6.0
+			_weapon_panel.anchor_left = 0.5
+			_weapon_panel.anchor_right = 0.5
+			_weapon_panel.scale = Vector2(0.74, 0.74)
+			_weapon_panel.offset_left = -94.0
+			_weapon_panel.offset_right = 280.0
+			_weapon_panel.offset_top = -86.0
+			_weapon_panel.offset_bottom = 18.0
 		else:
+			_weapon_panel.anchor_left = 1.0
+			_weapon_panel.anchor_right = 1.0
 			_weapon_panel.scale = Vector2.ONE
 			_weapon_panel.offset_left = -388.0
 			_weapon_panel.offset_right = -14.0
 			_weapon_panel.offset_top = -114.0
 			_weapon_panel.offset_bottom = -10.0
+	if on:
+		_update_mobile_top_right_avoidance()
+	else:
+		if _top_right_bar:
+			_top_right_bar.offset_left = -352.0
+			_top_right_bar.offset_right = -16.0
+		if _chips_tray:
+			_chips_tray.offset_left = -336.0
+			_chips_tray.offset_right = -16.0
+		if _combo_meter:
+			_combo_meter.offset_left = -266.0
+			_combo_meter.offset_right = -18.0
+		if _top_banner:
+			_top_banner.offset_left = -226.0
+			_top_banner.offset_right = 226.0
+
+func _update_mobile_top_right_avoidance() -> void:
+	if _root == null:
+		return
+	var w := _root.size.x
+	if w < 10.0:
+		w = get_viewport().get_visible_rect().size.x
+	var right_margin := 136.0 if w >= 1380.0 else 112.0
+	if _top_right_bar:
+		_top_right_bar.offset_right = -right_margin
+		_top_right_bar.offset_left = -right_margin - 336.0
+	if _chips_tray:
+		_chips_tray.offset_right = -right_margin
+		_chips_tray.offset_left = -right_margin - 320.0
+	if _combo_meter:
+		_combo_meter.offset_right = -right_margin - 2.0
+		_combo_meter.offset_left = -right_margin - 250.0
+	if _top_banner:
+		var bw := 190.0 if w < 1380.0 else 226.0
+		_top_banner.offset_left = -bw
+		_top_banner.offset_right = bw
 
 func _build_pause_overlay() -> void:
 	_pause_panel = Control.new()
@@ -494,7 +542,7 @@ func _build_pause_overlay() -> void:
 	btn_resume.pressed.connect(_close_pause_menu)
 	frame.add_child(btn_resume)
 
-	var btn_retry := CyberUiTheme.CyberActionButton.new("↻  重新挑战本关  RESTART", CyberUiTheme.COL_GOLD, false, 16)
+	var btn_retry := CyberUiTheme.CyberActionButton.new("◆  重新挑战本关  RESTART", CyberUiTheme.COL_GOLD, false, 16)
 	btn_retry.position = Vector2(56.0, 228.0)
 	btn_retry.size = Vector2(424.0, 48.0)
 	btn_retry.pressed.connect(func() -> void:
@@ -516,7 +564,7 @@ func _build_pause_overlay() -> void:
 	)
 	frame.add_child(_pause_bgm_btn)
 
-	var btn_menu := CyberUiTheme.CyberActionButton.new("⌂  返回主界面 / 强化工坊  MENU", CyberUiTheme.COL_PINK, false, 16)
+	var btn_menu := CyberUiTheme.CyberActionButton.new("❖  返回主界面 / 强化工坊  MENU", CyberUiTheme.COL_PINK, false, 16)
 	btn_menu.position = Vector2(56.0, 352.0)
 	btn_menu.size = Vector2(424.0, 48.0)
 	btn_menu.pressed.connect(func() -> void:
@@ -622,13 +670,13 @@ func _build_settlement_dashboard() -> void:
 	_rank_badge.pivot_offset = Vector2(126.0, 146.0)
 	_settlement_frame.add_child(_rank_badge)
 
-	_btn_next_stage = CyberUiTheme.CyberActionButton.new("⏭  下一关  NEXT STAGE", CyberUiTheme.COL_GOLD, true, 17)
+	_btn_next_stage = CyberUiTheme.CyberActionButton.new("▶  下一关  NEXT STAGE", CyberUiTheme.COL_GOLD, true, 17)
 	_btn_next_stage.position = Vector2(36.0, 444.0)
 	_btn_next_stage.size = Vector2(250.0, 56.0)
 	_btn_next_stage.pressed.connect(_trigger_next_stage)
 	_settlement_frame.add_child(_btn_next_stage)
 
-	var btn_retry := CyberUiTheme.CyberActionButton.new("↻  再次出击  RETRY", CyberUiTheme.COL_CYAN, false, 17)
+	var btn_retry := CyberUiTheme.CyberActionButton.new("◆  再次出击  RETRY", CyberUiTheme.COL_CYAN, false, 17)
 	btn_retry.position = Vector2(304.0, 444.0)
 	btn_retry.size = Vector2(244.0, 56.0)
 	btn_retry.pressed.connect(func() -> void:
@@ -641,7 +689,7 @@ func _build_settlement_dashboard() -> void:
 	)
 	_settlement_frame.add_child(btn_retry)
 
-	var btn_menu := CyberUiTheme.CyberActionButton.new("⌂  主菜单 / 选关工坊", CyberUiTheme.COL_PINK, false, 17)
+	var btn_menu := CyberUiTheme.CyberActionButton.new("❖  主菜单 / 选关工坊", CyberUiTheme.COL_PINK, false, 17)
 	btn_menu.position = Vector2(566.0, 444.0)
 	btn_menu.size = Vector2(250.0, 56.0)
 	btn_menu.pressed.connect(func() -> void:
@@ -670,7 +718,7 @@ func _refresh_auto_next_labels() -> void:
 		return
 	var secs_left := maxi(1, int(ceilf(_auto_next_timer)))
 	if _btn_next_stage:
-		_btn_next_stage.text = "⏭  下一关 %s (%ds)" % [_auto_next_stage_id, secs_left]
+		_btn_next_stage.text = "▶  下一关 %s (%ds)" % [_auto_next_stage_id, secs_left]
 		_btn_next_stage.sub_text = "自动进入 · 按回车/空格立即前往"
 	if _settlement_sub_lbl:
 		_settlement_sub_lbl.text = "TACTICAL DEBRIEF · %d 秒后自动进入 %s（也可点击重玩或返回主菜单）%s" % [secs_left, _auto_next_stage_id, _auto_next_bonus_str]
@@ -1122,7 +1170,7 @@ class TopRightUtilityBar extends Control:
 		_kills = kills_v
 		_bgm_on = bgm_v
 		if _btn_bgm:
-			_btn_bgm.icon_text = "♪" if _bgm_on else "✕♪"
+			_btn_bgm.icon_text = "♪" if _bgm_on else "×♪"
 			_btn_bgm.accent = CyberUiTheme.COL_CYAN if _bgm_on else Color(0.55, 0.62, 0.74, 0.85)
 		if dirty:
 			queue_redraw()
@@ -1147,7 +1195,7 @@ class TopRightUtilityBar extends Control:
 		draw_line(Vector2(82.0, 8.0), Vector2(78.0, 26.0), Color(0.40, 0.60, 0.80, 0.42), 1.2, true)
 		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(88.0, 22.0), "%02d:%02d" % [mins, secs], HORIZONTAL_ALIGNMENT_LEFT, 54.0, 13, CyberUiTheme.COL_TEXT_SEC, CyberUiTheme.COL_OUTLINE, 2)
 		draw_line(Vector2(144.0, 8.0), Vector2(140.0, 26.0), Color(0.40, 0.60, 0.80, 0.42), 1.2, true)
-		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(148.0, 22.0), "✦%d" % _kills, HORIZONTAL_ALIGNMENT_LEFT, 50.0, 13, CyberUiTheme.COL_PINK_SOFT, CyberUiTheme.COL_OUTLINE, 2)
+		CyberUiTheme.draw_outlined_string(self, f_num, Vector2(148.0, 22.0), "❖%d" % _kills, HORIZONTAL_ALIGNMENT_LEFT, 50.0, 13, CyberUiTheme.COL_PINK_SOFT, CyberUiTheme.COL_OUTLINE, 2)
 
 
 class CompactIconPill extends Control:
@@ -1203,17 +1251,17 @@ class ActiveChipsTray extends Control:
 	var _synergies: Array[Dictionary] = []
 
 	const CHIP_SHORT_MAP := {
-		"ryan_crimson_wave": {"glyph": "⚔", "col": Color(1.0, 0.24, 0.62)},
+		"ryan_crimson_wave": {"glyph": "★", "col": Color(1.0, 0.24, 0.62)},
 		"ryan_whirlwind_slash": {"glyph": "❂", "col": Color(1.0, 0.42, 0.72)},
 		"ryan_iaido_flash": {"glyph": "»", "col": Color(0.95, 0.30, 0.85)},
 		"ryan_magma_fissure": {"glyph": "▲", "col": Color(1.0, 0.48, 0.16)},
 		"ryan_phantom_clone": {"glyph": "◈", "col": Color(0.92, 0.28, 0.78)},
-		"ryan_floating_blades": {"glyph": "✦", "col": Color(1.0, 0.32, 0.68)},
+		"ryan_floating_blades": {"glyph": "❖", "col": Color(1.0, 0.32, 0.68)},
 		"ryan_blood_thirst": {"glyph": "+", "col": Color(1.0, 0.22, 0.48)},
 		"ryan_aegis_thorns": {"glyph": "❖", "col": Color(1.0, 0.62, 0.22)},
 		"ryan_parry_judgment": {"glyph": "★", "col": Color(1.0, 0.86, 0.24)},
 		"ryan_gravity_vortex": {"glyph": "◎", "col": Color(0.84, 0.36, 1.0)},
-		"ryan_execution_guillotine": {"glyph": "✕", "col": Color(1.0, 0.18, 0.42)},
+		"ryan_execution_guillotine": {"glyph": "×", "col": Color(1.0, 0.18, 0.42)},
 		"ryan_abyss_resonance": {"glyph": "♛", "col": Color(0.45, 0.72, 1.0)},
 		"ryan_twin_crimson_vortex": {"glyph": "⊗", "col": Color(1.0, 0.24, 0.38)},
 		"ryan_abyss_wave_breach": {"glyph": "≋", "col": Color(0.28, 0.76, 1.0)},
@@ -1222,10 +1270,10 @@ class ActiveChipsTray extends Control:
 		"ryan_thorn_blood_pact": {"glyph": "♥", "col": Color(1.0, 0.16, 0.34)},
 		"ryan_gravity_collapse": {"glyph": "◉", "col": Color(0.70, 0.32, 1.0)},
 		"ryan_thunder_counter_flash": {"glyph": "ϟ", "col": Color(0.32, 0.88, 1.0)},
-		"ryan_frostfire_blades": {"glyph": "✦", "col": Color(1.0, 0.48, 0.28)},
+		"ryan_frostfire_blades": {"glyph": "❖", "col": Color(1.0, 0.48, 0.28)},
 		"hoshino_prism_split": {"glyph": "⋔", "col": Color(0.06, 0.95, 1.0)},
 		"hoshino_micro_missiles": {"glyph": "»", "col": Color(1.0, 0.56, 0.22)},
-		"hoshino_arc_conductor": {"glyph": "⚡", "col": Color(0.12, 0.94, 1.0)},
+		"hoshino_arc_conductor": {"glyph": "◆", "col": Color(0.12, 0.94, 1.0)},
 		"hoshino_rail_piercer": {"glyph": "⌖", "col": Color(0.28, 0.98, 1.0)},
 		"hoshino_orbit_drone": {"glyph": "◈", "col": Color(0.22, 0.88, 1.0)},
 		"hoshino_cryo_rounds": {"glyph": "❄", "col": Color(0.45, 0.95, 1.0)},
@@ -1284,7 +1332,7 @@ class ActiveChipsTray extends Control:
 
 		for syn in _synergies:
 			var sc: Color = syn["color"] as Color
-			var s_txt := "✦ %s×%d" % [str(syn["archetype"]), int(syn["count"])]
+			var s_txt := "❖ %s×%d" % [str(syn["archetype"]), int(syn["count"])]
 			var sw := 20.0 + float(s_txt.length()) * 11.2
 			cur_x -= sw
 			var sr := Rect2(cur_x, 1.0, sw, 26.0)

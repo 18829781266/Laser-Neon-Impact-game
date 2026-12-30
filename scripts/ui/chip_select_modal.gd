@@ -115,7 +115,7 @@ func _build_ui() -> void:
 	CyberUiTheme.style_label(sub_lbl, 12, Color(0.76, 0.86, 0.98, 0.96), false, 2)
 	_pod_frame.add_child(sub_lbl)
 
-	_reroll_btn = CyberUiTheme.CyberActionButton.new("↻ 重随 [R] (1)", CyberUiTheme.COL_GOLD, false, 12)
+	_reroll_btn = CyberUiTheme.CyberActionButton.new("◆ 重随 [R] (1)", CyberUiTheme.COL_GOLD, false, 12)
 	_reroll_btn.position = Vector2(POD_W - 158.0, 36.0)
 	_reroll_btn.size = Vector2(134.0, 28.0)
 	_reroll_btn.slanted = true
@@ -134,7 +134,7 @@ func _build_ui() -> void:
 func _update_reroll_button() -> void:
 	if _reroll_btn == null:
 		return
-	_reroll_btn.text = "↻ 重随 [R] (%d)" % _rerolls_left
+	_reroll_btn.text = "◆ 重随 [R] (%d)" % _rerolls_left
 	_reroll_btn.disabled = _rerolls_left <= 0
 	_reroll_btn.modulate = Color(1.0, 1.0, 1.0, 1.0) if _rerolls_left > 0 else Color(0.65, 0.70, 0.78, 0.55)
 
@@ -386,7 +386,7 @@ class CyberChipCard extends Control:
 		var after_cnt := int(_syn_info.get("after_count", 0))
 		if after_cnt >= 2:
 			var syn_lbl := Label.new()
-			syn_lbl.text = ("✦共鸣×%d" % after_cnt)
+			syn_lbl.text = ("❖共鸣×%d" % after_cnt)
 			syn_lbl.position = Vector2(CARD_W - 88.0, 74.0)
 			syn_lbl.size = Vector2(68.0, 16.0)
 			syn_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -417,7 +417,7 @@ class CyberChipCard extends Control:
 		var syn_hint := Label.new()
 		var syn_bonus := str(_syn_info.get("bonus", ""))
 		if after_cnt >= 2:
-			syn_hint.text = "✦ " + syn_bonus
+			syn_hint.text = "❖ " + syn_bonus
 			CyberUiTheme.style_label(syn_hint, 9, Color(1.0, 0.86, 0.34), false, 1)
 		elif syn_bonus != "":
 			syn_hint.text = "共鸣：" + syn_bonus

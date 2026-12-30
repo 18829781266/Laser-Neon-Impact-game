@@ -1,5 +1,5 @@
 """Post-process Godot 4.3 Web export index.html for TapTap mobile landscape H5."""
-import os, re, shutil, sys
+import os, re, shutil
 
 repo = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 build_dir = os.path.join(repo, "build_h5")
@@ -20,7 +20,7 @@ if '<meta name="viewport"' in html:
 else:
     html = html.replace("<head>", "<head>\n\t" + viewport_tag, 1)
 
-# Mobile safe-area fullscreen CSS + prevent text selection/pull-to-refresh
+# Mobile safe-area fullscreen CSS + prevent text selection/pull-to-refresh + safe-area inset probe
 mobile_css = """<style id="neon-mobile-h5">
 html, body {
   margin: 0;
@@ -41,7 +41,41 @@ html, body {
   height: 100dvh !important;
   touch-action: none;
 }
-</style>"""
+#neon-safe-probe {
+  position: fixed;
+  pointer-events: none;
+  visibility: hidden;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+</style>
+<script id="neon-safe-area-js">
+(function () {
+  var _probe = null;
+  function getProbe() {
+    if (_probe && _probe.isConnected) return _probe;
+    if (!document.body) return null;
+    _probe = document.getElementById("neon-safe-probe");
+    if (!_probe) {
+      _probe = document.createElement("div");
+      _probe.id = "neon-safe-probe";
+      document.body.appendChild(_probe);
+    }
+    return _probe;
+  }
+  globalThis.NeonSafeArea = {
+    getInsets: function () {
+      var el = getProbe();
+      if (!el || typeof getComputedStyle !== "function") return [0, 0, 0, 0];
+      var cs = getComputedStyle(el);
+      var l = parseFloat(cs.paddingLeft) || 0;
+      var r = parseFloat(cs.paddingRight) || 0;
+      var t = parseFloat(cs.paddingTop) || 0;
+      var b = parseFloat(cs.paddingBottom) || 0;
+      return [l, r, t, b];
+    }
+  };
+})();
+</script>"""
 
 if 'id="neon-mobile-h5"' not in html:
     html = html.replace("</head>", mobile_css + '\n<script src="tap_bridge.js"></script>\n</head>', 1)
