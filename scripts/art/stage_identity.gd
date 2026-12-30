@@ -9,14 +9,26 @@ var t: float = 0.0
 var variant: int = 0
 var _vis_l: float = -100000.0 # 本帧可见横坐标区间 (含余量)，区间外建筑跳过绘制
 var _vis_r: float = 100000.0
+var _fast_bg: bool = false
+var _redraw_accum: float = 0.0
+var _last_cam_x: float = -99999.0
 const INK := Color(0.045, 0.065, 0.12, 0.80)
 const MID := Color(0.09, 0.13, 0.21, 0.88)
 
 func _ready() -> void:
 	variant = maxi(0, int(stage_id.trim_prefix("S")) - 1)
+	_fast_bg = OS.has_feature("web") or OS.has_feature("mobile")
 
 func _process(delta: float) -> void:
 	t += delta
+	if _fast_bg:
+		_redraw_accum += delta
+		var cam_x := (get_canvas_transform().affine_inverse() * Vector2.ZERO).x
+		if absf(cam_x - _last_cam_x) >= 6.0 or _redraw_accum >= 0.10:
+			_last_cam_x = cam_x
+			_redraw_accum = 0.0
+			queue_redraw()
+		return
 	queue_redraw()
 
 func _box(x: float, y: float, w: float, h: float, col: Color, edge: Color) -> void:
@@ -31,13 +43,16 @@ func _box(x: float, y: float, w: float, h: float, col: Color, edge: Color) -> vo
 
 func _pipe(points: Array, width: float = 12.0, glow: Color = Color(0.30, 0.52, 0.66)) -> void:
 	var p := PackedVector2Array(points)
-	draw_polyline(p, Color(0.02, 0.035, 0.06), width + 4, true)
-	draw_polyline(p, Color(0.16, 0.22, 0.29), width, true)
-	draw_polyline(p, glow, 1.5, true)
+	var aa := not _fast_bg
+	draw_polyline(p, Color(0.02, 0.035, 0.06), width + 4, aa)
+	draw_polyline(p, Color(0.16, 0.22, 0.29), width, aa)
+	draw_polyline(p, glow, 1.5, aa)
 
 func _ring(c: Vector2, r: float, col: Color, width: float = 3.0) -> void:
-	draw_arc(c, r, 0.0, TAU, 64, Color(col.r, col.g, col.b, 0.12), width * 3, true)
-	draw_arc(c, r, t * 0.09, t * 0.09 + PI * 1.8, 64, col, width, true)
+	var segs := 28 if _fast_bg else 64
+	var aa := not _fast_bg
+	draw_arc(c, r, 0.0, TAU, segs, Color(col.r, col.g, col.b, 0.12), width * 3, aa)
+	draw_arc(c, r, t * 0.09, t * 0.09 + PI * 1.8, segs, col, width, aa)
 
 func _windows(x: float, y: float, w: float, h: float, col: Color, spacing: float = 28.0) -> void:
 	for xx in range(int(x + 12), int(x + w - 8), int(spacing)):
@@ -113,7 +128,7 @@ func _maglev(col: Color) -> void:
 		# 车顶流线型舱体、受电弓、轨道消隐线和远处风力机。
 		var hull := PackedVector2Array([Vector2(x, 566), Vector2(x + 70, 520), Vector2(x + 560, 520), Vector2(x + 670, 572), Vector2(x + 640, 616), Vector2(x + 18, 616)])
 		draw_colored_polygon(hull, Color(0.07, 0.14, 0.20, 0.94))
-		draw_polyline(CyberUiTheme.close_poly(hull), col, 2, true)
+		draw_polyline(CyberUiTheme.close_poly(hull), col, 2, not _fast_bg)
 		for w in range(7):
 			_box(x + 98 + w * 65, 537, 49, 22, Color(0.05, 0.15, 0.24), Color(0.30, 0.87, 0.96, 0.45))
 		_pipe([Vector2(x + 250, 520), Vector2(x + 300, 421), Vector2(x + 365, 520)], 7, col)
@@ -145,7 +160,7 @@ func _hive(col: Color) -> void:
 				for v in range(6):
 					hex.append(p + Vector2.from_angle(v * TAU / 6) * 31)
 				draw_colored_polygon(hex, Color(0.05, 0.19, 0.16, 0.65))
-				draw_polyline(CyberUiTheme.close_poly(hex), Color(col.r, col.g, col.b, 0.38), 1.5, true)
+				draw_polyline(CyberUiTheme.close_poly(hex), Color(col.r, col.g, col.b, 0.38), 1.5, not _fast_bg)
 		var lift_y := 250 + sin(t * 0.4 + i) * 55
 		_box(x + 100, lift_y, 165, 20, Color(0.18, 0.27, 0.28), col)
 		draw_string(CyberUiTheme.get_num_font(), Vector2(x + 118, lift_y - 8), "LIFT %02d" % (i + variant), HORIZONTAL_ALIGNMENT_LEFT, 140, 13, Color(0.40, 1.0, 0.67, 0.7))
@@ -160,7 +175,7 @@ func _storm(col: Color) -> void:
 		_box(cx - 60, 204, 120, 416, Color(0.055, 0.06, 0.13), Color(0.37, 0.30, 0.51))
 		var roof := PackedVector2Array([Vector2(cx - 83, 210), Vector2(cx, 125), Vector2(cx + 83, 210)])
 		draw_colored_polygon(roof, MID)
-		draw_polyline(CyberUiTheme.close_poly(roof), col, 2, true)
+		draw_polyline(CyberUiTheme.close_poly(roof), col, 2, not _fast_bg)
 		draw_line(Vector2(cx, 127), Vector2(cx, 63), Color(0.49, 0.46, 0.66), 4)
 		core_clock(Vector2(cx, 277), 45, col, i + variant)
 		for s in [-1.0, 1.0]:
@@ -171,7 +186,7 @@ func _storm(col: Color) -> void:
 
 func core_clock(c: Vector2, r: float, col: Color, offset: int) -> void:
 	draw_circle(c, r, Color(0.03, 0.04, 0.10))
-	draw_arc(c, r, 0, TAU, 40, Color(col.r, col.g, col.b, 0.68), 3, true)
+	draw_arc(c, r, 0, TAU, 24 if _fast_bg else 40, Color(col.r, col.g, col.b, 0.68), 3, not _fast_bg)
 	for i in range(12):
 		var a := i * TAU / 12
 		draw_line(c + Vector2.from_angle(a) * (r - 7), c + Vector2.from_angle(a) * r, col, 1.5)

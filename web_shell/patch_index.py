@@ -50,6 +50,18 @@ html, body {
 </style>
 <script id="neon-safe-area-js">
 (function () {
+  var _rawDpr = Number(window.devicePixelRatio) || 1;
+  // Cap WebGL2 backing-store pixel ratio so dpr=3 phones render crisp ~720p-class instead of 2556x1179+
+  try {
+    Object.defineProperty(window, "devicePixelRatio", {
+      configurable: true,
+      get: function () {
+        var shortSide = Math.max(1, Math.min(window.innerWidth || 720, window.innerHeight || 720));
+        var target = Math.max(1.0, Math.min(1.5, 720 / shortSide));
+        return Math.min(_rawDpr, target);
+      }
+    });
+  } catch (e) {}
   var _probe = null;
   function getProbe() {
     if (_probe && _probe.isConnected) return _probe;
@@ -63,6 +75,7 @@ html, body {
     return _probe;
   }
   globalThis.NeonSafeArea = {
+    getRawDpr: function () { return _rawDpr; },
     getInsets: function () {
       var el = getProbe();
       if (!el || typeof getComputedStyle !== "function") return [0, 0, 0, 0];
@@ -77,7 +90,15 @@ html, body {
 })();
 </script>"""
 
-if 'id="neon-mobile-h5"' not in html:
+if 'id="neon-mobile-h5"' in html:
+    html = re.sub(
+        r'<style id="neon-mobile-h5">.*?</script>',
+        mobile_css,
+        html,
+        count=1,
+        flags=re.DOTALL,
+    )
+else:
     html = html.replace("</head>", mobile_css + '\n<script src="tap_bridge.js"></script>\n</head>', 1)
 
 # Ensure title is Chinese store name

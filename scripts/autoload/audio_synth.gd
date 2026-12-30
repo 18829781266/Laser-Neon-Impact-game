@@ -9,6 +9,7 @@ const BOSS_WARNING_USER: AudioStreamMP3 = preload("res://assets/audio/boss_warni
 
 var _sfx_cache: Dictionary = {}
 var _warned_unknown_sfx: Dictionary = {}
+var _sfx_last_msec: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _rr_idx: int = 0
 var _beam_loop_player: AudioStreamPlayer
@@ -20,8 +21,9 @@ var bgm_enabled: bool = true
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# 24 路独立复音通道，确保高频连射 + 32枚导弹呼啸与连环命中绝不吞音断音!
-	for i in range(24):
+	# Cap WebAudio polyphony on Web/mobile to reduce single-threaded WASM mixing overhead
+	var voice_count := 10 if (OS.has_feature("web") or OS.has_feature("mobile")) else 24
+	for i in range(voice_count):
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -5.0
 		add_child(p)
@@ -69,6 +71,11 @@ func play_sfx(sfx_name: String, pitch_min: float = 0.95, pitch_max: float = 1.05
 			_warned_unknown_sfx[sfx_name] = true
 			push_warning("AudioSynth: unknown sfx '%s'" % sfx_name)
 		return
+	var now_ms := Time.get_ticks_msec()
+	var min_gap_ms := 38 if (OS.has_feature("web") or OS.has_feature("mobile")) else 16
+	if now_ms - int(_sfx_last_msec.get(sfx_name, -999)) < min_gap_ms:
+		return
+	_sfx_last_msec[sfx_name] = now_ms
 	for p in _players:
 		if not p.playing:
 			p.stream = _sfx_cache[sfx_name]

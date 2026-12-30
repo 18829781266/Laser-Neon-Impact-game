@@ -23,6 +23,9 @@ static var _font_display: Font = null
 static var _font_ui: Font = null
 static var _font_body: Font = null
 static var _font_num: Font = null
+static var _is_web: bool = OS.has_feature("web") or OS.has_feature("mobile")
+static var _keycap_base_st: StyleBoxFlat = null
+static var _keycap_cap_st: StyleBoxFlat = null
 
 static func _make_cjk_variation(weight: int) -> FontVariation:
 	var fv := FontVariation.new()
@@ -160,12 +163,19 @@ static func draw_cyber_poly(
 ) -> void:
 	ci.draw_colored_polygon(poly, bg_col)
 	var cl := close_poly(poly)
+	if _is_web:
+		if glow_alpha > 0.005:
+			ci.draw_polyline(cl, Color(border_col.r, border_col.g, border_col.b, glow_alpha), border_w * 2.4, false)
+		ci.draw_polyline(cl, border_col, border_w, false)
+		return
 	if glow_alpha > 0.005:
 		ci.draw_polyline(cl, Color(border_col.r, border_col.g, border_col.b, glow_alpha * 0.45), border_w * 4.5, true)
 		ci.draw_polyline(cl, Color(border_col.r, border_col.g, border_col.b, glow_alpha), border_w * 2.2, true)
 	ci.draw_polyline(cl, border_col, border_w, true)
 
 static func draw_scanlines(ci: CanvasItem, rect: Rect2, col: Color = Color(0.4, 0.85, 1.0, 0.035), step: float = 4.0) -> void:
+	if _is_web:
+		return
 	var y := rect.position.y + 2.0
 	while y < rect.end.y - 1.0:
 		ci.draw_line(Vector2(rect.position.x + 2.0, y), Vector2(rect.end.x - 2.0, y), col, 1.0)
@@ -176,10 +186,11 @@ static func draw_corner_brackets(ci: CanvasItem, rect: Rect2, arm: float, col: C
 	var y0 := rect.position.y
 	var x1 := rect.end.x
 	var y1 := rect.end.y
-	ci.draw_polyline(PackedVector2Array([Vector2(x0, y0 + arm), Vector2(x0, y0), Vector2(x0 + arm, y0)]), col, width, true)
-	ci.draw_polyline(PackedVector2Array([Vector2(x1 - arm, y0), Vector2(x1, y0), Vector2(x1, y0 + arm)]), col, width, true)
-	ci.draw_polyline(PackedVector2Array([Vector2(x1, y1 - arm), Vector2(x1, y1), Vector2(x1 - arm, y1)]), col, width, true)
-	ci.draw_polyline(PackedVector2Array([Vector2(x0 + arm, y1), Vector2(x0, y1), Vector2(x0, y1 - arm)]), col, width, true)
+	var aa := not _is_web
+	ci.draw_polyline(PackedVector2Array([Vector2(x0, y0 + arm), Vector2(x0, y0), Vector2(x0 + arm, y0)]), col, width, aa)
+	ci.draw_polyline(PackedVector2Array([Vector2(x1 - arm, y0), Vector2(x1, y0), Vector2(x1, y0 + arm)]), col, width, aa)
+	ci.draw_polyline(PackedVector2Array([Vector2(x1, y1 - arm), Vector2(x1, y1), Vector2(x1 - arm, y1)]), col, width, aa)
+	ci.draw_polyline(PackedVector2Array([Vector2(x0 + arm, y1), Vector2(x0, y1), Vector2(x0, y1 - arm)]), col, width, aa)
 
 static func draw_hazard_stripes(ci: CanvasItem, x0: float, y0: float, count: int, stripe_w: float, gap: float, h: float, skew: float, col: Color, flip_x: bool = false) -> void:
 	for i in range(count):
@@ -210,28 +221,30 @@ static func draw_keycap(
 	font_size: int = 11
 ) -> void:
 	var r := Rect2(center - sz * 0.5, sz)
-	# 底部 3D 立体阴影基座
-	var base_st := StyleBoxFlat.new()
-	base_st.bg_color = Color(0.015, 0.025, 0.06, 0.96)
-	base_st.corner_radius_top_left = 4
-	base_st.corner_radius_top_right = 4
-	base_st.corner_radius_bottom_left = 4
-	base_st.corner_radius_bottom_right = 4
-	ci.draw_style_box(base_st, Rect2(r.position + Vector2(0.0, 2.0), r.size))
+	# 底部 3D 立体阴影基座（缓存 StyleBoxFlat，避免每帧重复分配）
+	if _keycap_base_st == null:
+		_keycap_base_st = StyleBoxFlat.new()
+		_keycap_base_st.bg_color = Color(0.015, 0.025, 0.06, 0.96)
+		_keycap_base_st.corner_radius_top_left = 4
+		_keycap_base_st.corner_radius_top_right = 4
+		_keycap_base_st.corner_radius_bottom_left = 4
+		_keycap_base_st.corner_radius_bottom_right = 4
+	ci.draw_style_box(_keycap_base_st, Rect2(r.position + Vector2(0.0, 2.0), r.size))
 
 	# 键帽主体
-	var cap_st := StyleBoxFlat.new()
-	cap_st.bg_color = Color(0.075, 0.115, 0.215, 0.97) if lit else Color(0.05, 0.07, 0.14, 0.90)
-	cap_st.border_color = Color(accent.r, accent.g, accent.b, 0.88 if lit else 0.35)
-	cap_st.border_width_left = 1
-	cap_st.border_width_right = 1
-	cap_st.border_width_top = 1
-	cap_st.border_width_bottom = 2
-	cap_st.corner_radius_top_left = 4
-	cap_st.corner_radius_top_right = 4
-	cap_st.corner_radius_bottom_left = 4
-	cap_st.corner_radius_bottom_right = 4
-	ci.draw_style_box(cap_st, r)
+	if _keycap_cap_st == null:
+		_keycap_cap_st = StyleBoxFlat.new()
+		_keycap_cap_st.border_width_left = 1
+		_keycap_cap_st.border_width_right = 1
+		_keycap_cap_st.border_width_top = 1
+		_keycap_cap_st.border_width_bottom = 2
+		_keycap_cap_st.corner_radius_top_left = 4
+		_keycap_cap_st.corner_radius_top_right = 4
+		_keycap_cap_st.corner_radius_bottom_left = 4
+		_keycap_cap_st.corner_radius_bottom_right = 4
+	_keycap_cap_st.bg_color = Color(0.075, 0.115, 0.215, 0.97) if lit else Color(0.05, 0.07, 0.14, 0.90)
+	_keycap_cap_st.border_color = Color(accent.r, accent.g, accent.b, 0.88 if lit else 0.35)
+	ci.draw_style_box(_keycap_cap_st, r)
 
 	# 顶部高光细线
 	ci.draw_line(

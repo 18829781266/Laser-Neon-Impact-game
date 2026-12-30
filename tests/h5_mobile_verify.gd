@@ -127,6 +127,27 @@ func _run() -> void:
 		tc.release_all()
 		_check(not Input.is_action_pressed("move_right") and not Input.is_action_pressed("attack"), "release_all clears stuck actions")
 
+		# 4. Mobile performance guards self-check
+		await _wait_frames(4)
+		var rc_before: int = tc._redraw_count
+		await _wait_frames(15)
+		var rc_after: int = tc._redraw_count
+		_check(rc_after == rc_before, "idle MobileTouchControls suppresses redundant redraws (%d == %d)" % [rc_after, rc_before])
+
+		AudioSynth._sfx_last_msec.erase("bullet_hit")
+		AudioSynth.play_sfx("bullet_hit")
+		var t_first := int(AudioSynth._sfx_last_msec.get("bullet_hit", -1))
+		AudioSynth.play_sfx("bullet_hit")
+		var t_second := int(AudioSynth._sfx_last_msec.get("bullet_hit", -2))
+		_check(t_first >= 0 and t_first == t_second, "AudioSynth deduplicates back-to-back same-frame SFX")
+
+		var swarm := TacticalProjectiles.RyanMagmaPiranhaSwarm.new()
+		swarm.global_position = player.global_position
+		stage.add_child(swarm)
+		await _wait_frames(20)
+		_check(is_instance_valid(swarm) and swarm.get_fish_count() == 32, "RyanMagmaPiranhaSwarm runs 20 frames with 32 fish")
+		swarm.queue_free()
+
 	GameManager.force_mobile_touch = false
 	if failures.is_empty():
 		print("ALL H5 MOBILE CHECKS PASSED!")

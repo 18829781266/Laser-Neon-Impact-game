@@ -31,6 +31,11 @@ var _mouse_captured_kind: String = "" # "", "joy", or action_id
 var _t: float = 0.0
 var _web_insets: Array = [0.0, 0.0, 0.0, 0.0] # [left, right, top, bottom] in canvas units
 var _inset_poll_t: float = 0.0
+var _cached_layout: Dictionary = {}
+var _cached_size: Vector2 = Vector2.ZERO
+var _cached_insets: Array = []
+var _last_draw_sig: Array = []
+var _redraw_count: int = 0
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -73,6 +78,8 @@ func get_layout() -> Dictionary:
 		vp = get_viewport_rect().size
 	if vp.x < 10.0 or vp.y < 10.0:
 		vp = Vector2(1280.0, 720.0)
+	if not _cached_layout.is_empty() and vp == _cached_size and _web_insets == _cached_insets:
+		return _cached_layout
 	var w := vp.x
 	var h := vp.y
 	var aspect := w / maxf(1.0, h)
@@ -99,7 +106,9 @@ func get_layout() -> Dictionary:
 		{"id": "ultimate", "pos": atk_pos + Vector2(-204.0 * s, -58.0 * s), "r": 38.0 * s, "col": COL_ULT},
 		{"id": "switch_char", "pos": atk_pos + Vector2(4.0 * s, -224.0 * s), "r": 30.0 * s, "col": COL_SWITCH},
 	]
-	return {
+	_cached_size = vp
+	_cached_insets = _web_insets.duplicate()
+	_cached_layout = {
 		"size": vp,
 		"scale": s,
 		"safe_l": safe_l,
@@ -112,6 +121,7 @@ func get_layout() -> Dictionary:
 		"joy_zone": joy_zone,
 		"buttons": buttons,
 	}
+	return _cached_layout
 
 func release_all() -> void:
 	_joy_finger = -1
@@ -142,9 +152,42 @@ func _process(delta: float) -> void:
 		if not should_show:
 			release_all()
 	if visible:
+		var lay := get_layout()
 		if _joy_finger == -1 and _mouse_captured_kind != "joy":
-			_joy_origin = get_layout()["joy_base"] as Vector2
-		queue_redraw()
+			_joy_origin = lay["joy_base"] as Vector2
+		var char_id := "hoshino"
+		var ult_q := 0
+		var dash_q := 0
+		var skill_q := 0
+		var emp_c := 0
+		var ult_pulse_step := -1
+		if is_instance_valid(player_ref):
+			char_id = player_ref.char_id
+			var ult_r := clampf(player_ref.energy / maxf(1.0, player_ref.max_energy), 0.0, 1.0)
+			ult_q = int(ult_r * 60.0)
+			var max_dash := 0.48 if char_id == "hoshino" else 0.62
+			dash_q = int(clampf(maxf(0.0, player_ref.dash_cooldown) / max_dash, 0.0, 1.0) * 60.0)
+			skill_q = int(clampf(maxf(0.0, player_ref.skill_cooldown) / maxf(0.1, player_ref.skill_max_cd), 0.0, 1.0) * 60.0)
+			emp_c = player_ref.emp_charges
+			if ult_r >= 0.999:
+				ult_pulse_step = int(_t * 15.0)
+		var sig := [
+			lay["size"],
+			_web_insets,
+			char_id,
+			emp_c,
+			ult_q,
+			dash_q,
+			skill_q,
+			_joy_finger,
+			_joy_dir,
+			_mouse_captured_kind,
+			ult_pulse_step,
+		]
+		if sig != _last_draw_sig:
+			_last_draw_sig = sig
+			_redraw_count += 1
+			queue_redraw()
 
 func _to_local_pt(screen_pos: Vector2) -> Vector2:
 	return get_global_transform_with_canvas().affine_inverse() * screen_pos

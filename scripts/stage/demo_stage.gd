@@ -132,6 +132,9 @@ func _process(delta: float) -> void:
 				_activate_zone(_current_zone + 1)
 
 func _setup_neon_glow_environment() -> void:
+	# Skip full-screen multi-pass HDR glow/adjustment on WebGL2/mobile; sprites & UI already carry baked glow
+	if OS.has_feature("web") or OS.has_feature("mobile"):
+		return
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CANVAS
@@ -728,16 +731,19 @@ class CyberStageAtmosphere extends Node2D:
 	var _motes: Array[Dictionary] = []
 
 	func _ready() -> void:
-		for i in range(40):
+		var lite := OS.has_feature("web") or OS.has_feature("mobile")
+		var mist_count := 18 if lite else 40
+		var mote_count := 28 if lite else 68
+		for i in range(mist_count):
 			_mist_puffs.append({
-				"x": float(i) * (stage_w / 40.0) + randf_range(-40.0, 40.0),
+				"x": float(i) * (stage_w / float(mist_count)) + randf_range(-40.0, 40.0),
 				"y": floor_y - randf_range(16.0, 48.0),
 				"rx": randf_range(75.0, 145.0),
 				"ry": randf_range(16.0, 32.0),
 				"spd": randf_range(10.0, 24.0),
 				"a": randf_range(0.045, 0.095),
 			})
-		for j in range(68):
+		for j in range(mote_count):
 			_motes.append({
 				"x": randf_range(40.0, stage_w - 40.0),
 				"y": randf_range(70.0, floor_y - 24.0),
@@ -767,6 +773,11 @@ class CyberStageAtmosphere extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
+		var inv := get_canvas_transform().affine_inverse()
+		var vp_w := get_viewport_rect().size.x
+		var vis_l := (inv * Vector2.ZERO).x - 180.0
+		var vis_r := (inv * Vector2(vp_w, 0.0)).x + 180.0
+
 		var mist_col := Color(0.58, 0.72, 0.96, 1.0)
 		if arena_id == "A04":
 			mist_col = Color(0.35, 0.95, 0.68, 1.0)
@@ -775,6 +786,8 @@ class CyberStageAtmosphere extends Node2D:
 
 		for m in _mist_puffs:
 			var cx: float = float(m["x"])
+			if cx < vis_l or cx > vis_r:
+				continue
 			var cy: float = float(m["y"]) + sin(_t * 1.2 + cx * 0.01) * 4.0
 			var rx: float = float(m["rx"])
 			var ry: float = float(m["ry"])
@@ -785,6 +798,8 @@ class CyberStageAtmosphere extends Node2D:
 
 		for d in _motes:
 			var dx: float = float(d["x"])
+			if dx < vis_l or dx > vis_r:
+				continue
 			var dy: float = float(d["y"])
 			if arena_id == "A05":
 				draw_line(Vector2(dx, dy), Vector2(dx - 8.0, dy + 28.0), Color(0.65, 0.78, 1.0, 0.28), 1.4)

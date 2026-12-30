@@ -60,6 +60,7 @@ var _is_settlement_open: bool = false
 var _auto_next_stage_id: String = ""
 var _auto_next_timer: float = 0.0
 var _auto_next_bonus_str: String = ""
+var _last_wp_sig: Array = []
 
 func _ready() -> void:
 	layer = 15
@@ -120,25 +121,43 @@ func _process(delta: float) -> void:
 
 	if not get_tree().paused:
 		_hp_lag_ratio = move_toward(_hp_lag_ratio, _hp_ratio, 0.55 * delta)
-		if _status_pod:
+		if _status_pod and absf(_status_pod.hp_lag_ratio - _hp_lag_ratio) > 0.001:
 			_status_pod.hp_lag_ratio = _hp_lag_ratio
 			_status_pod.queue_redraw()
 
 		if is_instance_valid(player_ref):
-			_weapon_panel.char_id = player_ref.char_id
-			_weapon_panel.ammo = player_ref.ammo
-			_weapon_panel.max_ammo = player_ref.max_ammo
-			_weapon_panel.reloading = player_ref.reload_timer > 0.0
-			_weapon_panel.reload_progress = clampf(1.0 - player_ref.reload_timer / 1.05, 0.0, 1.0) if player_ref.reload_timer > 0.0 else 1.0
+			var reloading := player_ref.reload_timer > 0.0
+			var reload_p := clampf(1.0 - player_ref.reload_timer / 1.05, 0.0, 1.0) if reloading else 1.0
 			var max_dash_cd := 0.48 if player_ref.char_id == "hoshino" else 0.62
-			_weapon_panel.dash_cd_ratio = clampf(player_ref.dash_cooldown / max_dash_cd, 0.0, 1.0)
-			_weapon_panel.dash_cd_sec = maxf(0.0, player_ref.dash_cooldown)
-			_weapon_panel.skill_cd_ratio = clampf(player_ref.skill_cooldown / maxf(0.1, player_ref.skill_max_cd), 0.0, 1.0)
-			_weapon_panel.skill_cd_sec = maxf(0.0, player_ref.skill_cooldown)
-			_weapon_panel.emp_charges = player_ref.emp_charges
-			_weapon_panel.emp_max_charges = PlayerController.EMP_MAX_CHARGES
-			_weapon_panel.emp_busy = (player_ref.char_id == "hoshino" and player_ref.has_method("is_emp_busy") and bool(player_ref.call("is_emp_busy")))
-			_weapon_panel.queue_redraw()
+			var dash_r := clampf(player_ref.dash_cooldown / max_dash_cd, 0.0, 1.0)
+			var skill_r := clampf(player_ref.skill_cooldown / maxf(0.1, player_ref.skill_max_cd), 0.0, 1.0)
+			var emp_b := (player_ref.char_id == "hoshino" and player_ref.has_method("is_emp_busy") and bool(player_ref.call("is_emp_busy")))
+			var wp_sig := [
+				player_ref.char_id,
+				player_ref.ammo,
+				player_ref.max_ammo,
+				reloading,
+				int(reload_p * 60.0),
+				int(dash_r * 60.0),
+				int(skill_r * 60.0),
+				player_ref.emp_charges,
+				emp_b,
+			]
+			if wp_sig != _last_wp_sig:
+				_last_wp_sig = wp_sig
+				_weapon_panel.char_id = player_ref.char_id
+				_weapon_panel.ammo = player_ref.ammo
+				_weapon_panel.max_ammo = player_ref.max_ammo
+				_weapon_panel.reloading = reloading
+				_weapon_panel.reload_progress = reload_p
+				_weapon_panel.dash_cd_ratio = dash_r
+				_weapon_panel.dash_cd_sec = maxf(0.0, player_ref.dash_cooldown)
+				_weapon_panel.skill_cd_ratio = skill_r
+				_weapon_panel.skill_cd_sec = maxf(0.0, player_ref.skill_cooldown)
+				_weapon_panel.emp_charges = player_ref.emp_charges
+				_weapon_panel.emp_max_charges = PlayerController.EMP_MAX_CHARGES
+				_weapon_panel.emp_busy = emp_b
+				_weapon_panel.queue_redraw()
 			_hurt_overlay.low_hp = _hp_ratio > 0.0 and _hp_ratio <= 0.25
 
 		if _combo_meter and _combo_meter.visible:

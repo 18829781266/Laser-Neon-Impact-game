@@ -42,6 +42,12 @@ func _apply_sprite_art() -> void:
 		return
 	sprite.visible = true
 	sprite.z_index = 1
+	# Skip 5-tap outline/polish fragment shader on WebGL2/mobile for new pixel-art enemies so they batch cleanly
+	if (OS.has_feature("web") or OS.has_feature("mobile")) and host.new_enemy_sprite_active:
+		sprite.material = null
+		_needs_per_frame = false
+		queue_redraw()
+		return
 	var mat_key := "%s_%d" % [code, 1 if host.new_enemy_sprite_active else 0]
 	if _material_cache.has(mat_key):
 		polish = _material_cache[mat_key] as ShaderMaterial

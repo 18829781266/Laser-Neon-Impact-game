@@ -12,6 +12,8 @@ var _live_sparks: int = 0
 var _live_shells: int = 0
 var _live_ghosts: int = 0
 var _live_popups: int = 0
+var _live_pixelfx: int = 0
+var _is_mobile_web: bool = false
 var _cached_enemies_frame: int = -1
 var _cached_enemies: Array[Node] = []
 var _cached_targets_frame: int = -1
@@ -21,8 +23,10 @@ const MAX_LIVE_SPARKS: int = 26
 const MAX_LIVE_SHELLS: int = 18
 const MAX_LIVE_GHOSTS: int = 16
 const MAX_LIVE_POPUPS: int = 24
+const MAX_LIVE_PIXELFX_MOBILE: int = 18
 
 func _ready() -> void:
+	_is_mobile_web = OS.has_feature("web") or OS.has_feature("mobile")
 	_load_pixelfx_bank()
 
 ## 同帧共享敌人列表，避免多枚投射物/技能每帧重复分配与拼接数组。
@@ -119,6 +123,8 @@ func spawn_pixelfx(
 	var parent := get_canvas()
 	if parent == null:
 		return null
+	if _is_mobile_web and _live_pixelfx >= MAX_LIVE_PIXELFX_MOBILE:
+		return null
 
 	var meta: Dictionary = _pxfx_bank[fx_key]
 	var player := PixelFxSpritePlayer.new()
@@ -142,6 +148,8 @@ func spawn_pixelfx(
 		hdr_boost,
 		max_duration
 	)
+	_live_pixelfx += 1
+	player.tree_exited.connect(func() -> void: _live_pixelfx = maxi(0, _live_pixelfx - 1))
 	parent.add_child(player)
 	return player
 
@@ -209,7 +217,8 @@ func spawn_beam_pixelfx(
 
 ## 弹出伤害数字 (纯数字街头霓虹描边 + 抛物线弹跳 + 暴击钻石脉冲角标)
 func spawn_damage_number(world_pos: Vector2, amount: int, is_crit: bool = false, custom_color: Color = Color.WHITE) -> void:
-	if amount <= 0 or _live_popups >= MAX_LIVE_POPUPS:
+	var max_pop := 10 if _is_mobile_web else MAX_LIVE_POPUPS
+	if amount <= 0 or _live_popups >= max_pop:
 		return
 	var parent := get_canvas()
 	if parent == null:
@@ -220,14 +229,15 @@ func spawn_damage_number(world_pos: Vector2, amount: int, is_crit: bool = false,
 	pop.is_crit = is_crit
 	pop.custom_color = custom_color
 	pop.z_index = 62 if is_crit else 60
-	pop.lightweight = _live_popups > 14
+	pop.lightweight = _is_mobile_web or _live_popups > 14
 	_live_popups += 1
 	pop.tree_exited.connect(func() -> void: _live_popups = maxi(0, _live_popups - 1))
 	parent.add_child(pop)
 
 ## 星野开火弹壳物理抛射 + 落地清脆叮当彩蛋 (PRD 3.1)
 func spawn_shell_casing(world_pos: Vector2, eject_dir: float, floor_y: float = 560.0) -> void:
-	if _live_shells >= MAX_LIVE_SHELLS:
+	var max_sh := 5 if _is_mobile_web else MAX_LIVE_SHELLS
+	if _live_shells >= max_sh:
 		return
 	var parent := get_canvas()
 	if parent == null:
@@ -243,7 +253,8 @@ func spawn_shell_casing(world_pos: Vector2, eject_dir: float, floor_y: float = 5
 
 ## 霓虹火花 / 受击飞溅 / 机械零件破碎特效 (PRD 3.2)
 func spawn_sparks(world_pos: Vector2, color: Color = COLOR_NEON_PINK, count: int = 12, speed_scale: float = 1.0, mechanical_debris: bool = false) -> void:
-	if _live_sparks >= MAX_LIVE_SPARKS:
+	var max_sp := 10 if _is_mobile_web else MAX_LIVE_SPARKS
+	if _live_sparks >= max_sp:
 		return
 	var parent := get_canvas()
 	if parent == null:
@@ -251,7 +262,7 @@ func spawn_sparks(world_pos: Vector2, color: Color = COLOR_NEON_PINK, count: int
 	var burst := SparkBurst.new()
 	burst.global_position = world_pos
 	burst.base_color = color
-	burst.particle_count = maxi(4, count / 2) if _live_sparks > 12 else count
+	burst.particle_count = maxi(3, count / 2) if (_is_mobile_web or _live_sparks > 12) else count
 	burst.speed_mult = speed_scale
 	burst.has_debris = mechanical_debris
 	burst.z_index = 45
@@ -261,7 +272,8 @@ func spawn_sparks(world_pos: Vector2, color: Color = COLOR_NEON_PINK, count: int
 
 ## 角色冲刺/挥砍高帧率霓虹残影 (同时兼容 AnimatedSprite2D 与 Sprite2D!)
 func spawn_afterimage(source_sprites: Array, tint: Color = Color(1.0, 0.18, 0.62, 0.55)) -> void:
-	if _live_ghosts >= MAX_LIVE_GHOSTS:
+	var max_gh := 5 if _is_mobile_web else MAX_LIVE_GHOSTS
+	if _live_ghosts >= max_gh:
 		return
 	var parent := get_canvas()
 	if parent == null:
@@ -536,7 +548,7 @@ class CyberDamagePopupNode extends Node2D:
 		var shadow_off := Vector2(2.6, 3.6) if is_crit else Vector2(1.8, 2.5)
 		draw_string(_font, pos_base + shadow_off, _txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, Color(0.03, 0.01, 0.09, 0.94 * a))
 
-		var outline_w: int = 9 if is_crit else 6
+		var outline_w: int = 4 if lightweight else (9 if is_crit else 6)
 		draw_string_outline(_font, pos_base, _txt, HORIZONTAL_ALIGNMENT_CENTER, box_w, _font_sz, outline_w, Color(0.05, 0.02, 0.12, 0.98 * a))
 
 		var fill_col: Color

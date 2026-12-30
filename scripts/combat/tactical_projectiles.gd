@@ -1032,6 +1032,7 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 	var fish_list: Array[Dictionary] = []
 	var last_dive_time: float = 0.0
 	var total_splash_count: int = 0
+	var _web_lite: bool = OS.has_feature("web") or OS.has_feature("mobile")
 
 	var _t: float = 0.0
 	var _sfx_player: AudioStreamPlayer = null
@@ -1090,8 +1091,9 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 	func _init_swarm() -> void:
 		var cx: float = _crater_cx()
 
-		# 1. Flanking cool slate-blue floor steam clouds (22 clouds)
-		for i in range(22):
+		# 1. Flanking cool slate-blue floor steam clouds
+		var steam_n := 10 if _web_lite else 22
+		for i in range(steam_n):
 			var side: float = -1.0 if i % 2 == 0 else 1.0
 			_steam_clouds.append({
 				"side": side,
@@ -1104,32 +1106,32 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 				"alpha": _rng.randf_range(0.10, 0.19),
 			})
 
-		# 2. 18 churning short-lived curly flame bouquets at the crater mouth
-		for _i in range(18):
+		# 2. Churning short-lived curly flame bouquets at the crater mouth
+		for _i in range(10 if _web_lite else 18):
 			var bw: Dictionary = {}
 			_respawn_billow(bw, true)
 			_base_billows.append(bw)
 
-		# 3. 74 physics-driven dispersing flame clumps across a wide 148 deg fan
-		for _i in range(74):
+		# 3. Physics-driven dispersing flame clumps across a wide 148 deg fan
+		for _i in range(38 if _web_lite else 74):
 			var w: Dictionary = {}
 			_respawn_wisp(w, true)
 			_scatter_flames.append(w)
 
-		# 4. 24 bubbling molten blisters along the crater floor
-		for i in range(24):
+		# 4. Bubbling molten blisters along the crater floor
+		for i in range(12 if _web_lite else 24):
 			var bl: Dictionary = {}
 			_respawn_blister(bl, true)
 			_blisters.append(bl)
 
-		# 5. 64 radial flying ember sparks
-		for i in range(64):
+		# 5. Radial flying ember sparks
+		for i in range(28 if _web_lite else 64):
 			var sp: Dictionary = {}
 			_respawn_spark(sp, true)
 			_sparks.append(sp)
 
-		# 6. 16 shattered obsidian rock shards on opening ground breach
-		for i in range(16):
+		# 6. Shattered obsidian rock shards on opening ground breach
+		for i in range(8 if _web_lite else 16):
 			var ang: float = _rng.randf_range(-PI * 0.86, -PI * 0.14)
 			var spd: float = _rng.randf_range(240.0, 580.0)
 			_shards.append({
@@ -1479,7 +1481,7 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 		queue_redraw()
 
 	func _spawn_smoke_puff(sx: float, sy: float) -> void:
-		if _smoke_puffs.size() >= MAX_SMOKE:
+		if _smoke_puffs.size() >= (10 if _web_lite else MAX_SMOKE):
 			return
 		_smoke_puffs.append({
 			"pos": Vector2(sx, sy),
@@ -1491,12 +1493,13 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 		})
 
 	func _spawn_crown_splash(sx: float, scale: float) -> void:
-		if _crown_splashes.size() >= MAX_CROWNS:
+		if _crown_splashes.size() >= (14 if _web_lite else MAX_CROWNS):
 			return
 		var lobes: Array[Dictionary] = []
+		var lobes_per_side := 2 if _web_lite else 3
 		for side_i in range(2):
 			var is_right: bool = side_i == 1
-			for _k in range(3):
+			for _k in range(lobes_per_side):
 				var ang: float = deg_to_rad(_rng.randf_range(-68.0, -16.0) if is_right else _rng.randf_range(-164.0, -112.0))
 				var spd: float = _rng.randf_range(120.0, 250.0) * scale
 				lobes.append({
@@ -1518,9 +1521,12 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 		_spawn_crown_splash(dx, 1.08 if is_leader else _rng.randf_range(0.68, 0.88))
 		_spawn_smoke_puff(dx, -6.0)
 
+		var max_blobs := 90 if _web_lite else MAX_BLOBS
 		var blob_n: int = _rng.randi_range(16, 20) if is_leader else _rng.randi_range(8, 14)
+		if _web_lite:
+			blob_n = maxi(4, blob_n / 2)
 		for _k in range(blob_n):
-			if _blobs.size() >= MAX_BLOBS:
+			if _blobs.size() >= max_blobs:
 				break
 			var ang: float = _rng.randf_range(-PI * 0.84, -PI * 0.16)
 			var spd: float = _rng.randf_range(210.0, 440.0 if is_leader else 360.0)
@@ -1532,8 +1538,10 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 				"life": _rng.randf_range(0.24, 0.44),
 			})
 
-		for _k in range(6 if is_leader else 4):
-			if _droplets.size() >= 140:
+		var max_drops := 60 if _web_lite else 140
+		var drop_n := (3 if is_leader else 2) if _web_lite else (6 if is_leader else 4)
+		for _k in range(drop_n):
+			if _droplets.size() >= max_drops:
 				break
 			_droplets.append({
 				"pos": Vector2(dx, -2.0),
@@ -1543,7 +1551,7 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 				"life": _rng.randf_range(0.28, 0.48),
 			})
 
-		if _rings.size() < 24:
+		if _rings.size() < (12 if _web_lite else 24):
 			_rings.append({
 				"x": dx,
 				"max_rx": 54.0 if is_leader else 34.0,
@@ -1551,7 +1559,7 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 				"life": 0.24,
 			})
 
-		if _flamelets.size() < MAX_FLAMELETS:
+		if _flamelets.size() < (22 if _web_lite else MAX_FLAMELETS):
 			_flamelets.append({
 				"x": dx,
 				"h": _rng.randf_range(34.0, 56.0) if is_leader else _rng.randf_range(22.0, 40.0),
@@ -1567,9 +1575,10 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 		return clampf((DURATION - _t) / (DURATION - FADE_START), 0.0, 1.0)
 
 	func _draw_ellipse(center: Vector2, rx: float, ry: float, col: Color, segs: int = 18) -> void:
+		var use_segs := mini(segs, 10) if _web_lite else segs
 		var pts := PackedVector2Array()
-		for i in range(segs):
-			var a: float = float(i) * (TAU / float(segs))
+		for i in range(use_segs):
+			var a: float = float(i) * (TAU / float(use_segs))
 			pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
 		draw_colored_polygon(pts, col)
 
@@ -1591,8 +1600,9 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 			_draw_ellipse(sm["pos"] as Vector2, sr * 1.15, sr * 0.72, Color(0.40, 0.22, 0.20, sma), 14)
 
 		# -- Layer 2: Soft ambient fire glow + churning curly flame bouquets + naturally dispersing clumps --
-		for gi in range(5):
-			var gu: float = float(gi) / 4.0
+		var glow_layers := 3 if _web_lite else 5
+		for gi in range(glow_layers):
+			var gu: float = float(gi) / float(maxi(1, glow_layers - 1))
 			_draw_ellipse(
 				Vector2(cx, lerpf(-78.0, -24.0, gu)),
 				lerpf(288.0, 128.0, gu) * pulse,
@@ -1646,8 +1656,8 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 		else:
 			draw_texture_rect(TEX_FISSURE, Rect2(-340.0, -52.0, 680.0, 110.0), false, Color(1.0, 0.90, 0.82, fade))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		for ci in range(5):
-			var cu: float = float(ci) / 4.0
+		for ci in range(glow_layers):
+			var cu: float = float(ci) / float(maxi(1, glow_layers - 1))
 			_draw_ellipse(
 				Vector2(cx, 5.0),
 				lerpf(196.0, 66.0, cu) * pulse,
@@ -1721,28 +1731,39 @@ class RyanMagmaPiranhaSwarm extends Node2D:
 			if f_alpha <= 0.02:
 				continue
 
-			# 3 short tapered curved motion speed lines hugging the tail
+			# Motion speed lines hugging the tail (compact single streak on WebGL2/mobile)
 			if trail.size() >= 2:
-				var vnorm: Vector2 = vel.normalized()
-				var side := Vector2(-vnorm.y, vnorm.x)
-				var offsets := [-sz * 0.20, 0.0, sz * 0.20]
-				for li in range(3):
-					for ti in range(trail.size() - 1):
+				if _web_lite:
+					var seg_n := mini(2, trail.size() - 1)
+					for ti in range(seg_n):
 						var frac: float = 1.0 - float(ti) / float(trail.size())
-						var p_a: Vector2 = trail[ti] + side * (float(offsets[li]) * frac)
-						var frac_b: float = 1.0 - float(ti + 1) / float(trail.size())
-						var p_b: Vector2 = trail[ti + 1] + side * (float(offsets[li]) * frac_b)
+						var p_a: Vector2 = trail[ti]
+						var p_b: Vector2 = trail[ti + 1]
 						if p_a.distance_to(p_b) > 42.0:
 							p_b = p_a + (p_b - p_a).normalized() * 42.0
-						var lcol: Color = Color(1.0, 0.92, 0.52, 0.44 * frac * f_alpha) if li == 1 else Color(1.0, 0.38, 0.06, 0.38 * frac * f_alpha)
-						draw_line(p_a, p_b, lcol, (1.8 if li == 1 else 1.2) * frac)
+						draw_line(p_a, p_b, Color(1.0, 0.66, 0.22, 0.42 * frac * f_alpha), 1.8 * frac)
+				else:
+					var vnorm: Vector2 = vel.normalized()
+					var side := Vector2(-vnorm.y, vnorm.x)
+					var offsets := [-sz * 0.20, 0.0, sz * 0.20]
+					for li in range(3):
+						for ti in range(trail.size() - 1):
+							var frac: float = 1.0 - float(ti) / float(trail.size())
+							var p_a: Vector2 = trail[ti] + side * (float(offsets[li]) * frac)
+							var frac_b: float = 1.0 - float(ti + 1) / float(trail.size())
+							var p_b: Vector2 = trail[ti + 1] + side * (float(offsets[li]) * frac_b)
+							if p_a.distance_to(p_b) > 42.0:
+								p_b = p_a + (p_b - p_a).normalized() * 42.0
+							var lcol: Color = Color(1.0, 0.92, 0.52, 0.44 * frac * f_alpha) if li == 1 else Color(1.0, 0.38, 0.06, 0.38 * frac * f_alpha)
+							draw_line(p_a, p_b, lcol, (1.8 if li == 1 else 1.2) * frac)
 
-			for ti in range(trail.size()):
-				var frac: float = 1.0 - float(ti) / float(maxi(1, trail.size()))
-				var pt: Vector2 = trail[ti]
-				var r_t: float = sz * 0.12 * frac
-				draw_circle(pt, r_t * 1.25, Color(0.92, 0.18, 0.03, 0.18 * frac * f_alpha))
-				draw_circle(pt, r_t * 0.72, Color(1.0, 0.52, 0.08, 0.22 * frac * f_alpha))
+			if not _web_lite:
+				for ti in range(trail.size()):
+					var frac: float = 1.0 - float(ti) / float(maxi(1, trail.size()))
+					var pt: Vector2 = trail[ti]
+					var r_t: float = sz * 0.12 * frac
+					draw_circle(pt, r_t * 1.25, Color(0.92, 0.18, 0.03, 0.18 * frac * f_alpha))
+					draw_circle(pt, r_t * 0.72, Color(1.0, 0.52, 0.08, 0.22 * frac * f_alpha))
 
 			var flip_x: bool = vel.x < 0.0
 			var ang: float = atan2(vel.y, vel.x) - BASE_SPRITE_ANGLE if not flip_x else -(atan2(vel.y, absf(vel.x)) - BASE_SPRITE_ANGLE)

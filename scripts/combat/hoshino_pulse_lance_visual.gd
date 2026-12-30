@@ -11,6 +11,7 @@ var is_crit: bool = false
 var mode_tint: Color = Color.WHITE
 var _sprite: Sprite2D = null
 var _t: float = 0.0
+var _mobile_lite: bool = OS.has_feature("web") or OS.has_feature("mobile")
 
 func _ready() -> void:
 	name = "HoshinoPulseLance"
@@ -33,9 +34,17 @@ func _process(delta: float) -> void:
 	var emerge_u := clampf(_t * 34.0, 0.0, 1.0)
 	position.x = lerpf(MUZZLE_CLEARANCE_PX, 0.0, emerge_u)
 	scale = Vector2(BASE_SCALE * lerpf(0.62, 1.0, emerge_u), BASE_SCALE)
+	if _mobile_lite:
+		if emerge_u >= 1.0:
+			position.x = 0.0
+			scale = Vector2(BASE_SCALE, BASE_SCALE)
+			set_process(false)
+		return
 	queue_redraw()
 
 func _draw() -> void:
+	if _mobile_lite:
+		return
 	for i in range(2):
 		var drift := fmod(_t * 92.0 + float(i) * 14.0, 22.0)
 		var x := -66.0 - drift
